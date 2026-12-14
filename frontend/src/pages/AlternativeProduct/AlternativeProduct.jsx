@@ -58,6 +58,14 @@ function AlternativeProduct() {
   // Lower Section Table Search / Filter (Second Grid)
   const [recordsFilter, setRecordsFilter] = useState('');
 
+  // Product list: items similar to the typed Item Code (shown below the Item Code row)
+  const [similarItems, setSimilarItems] = useState([]);
+  const [similarQuery, setSimilarQuery] = useState('');
+  const [similarLoading, setSimilarLoading] = useState(false);
+  const similarTimerRef = useRef(null);
+  // Item Code field: press Enter 3 times to add the item to the first grid
+  const enterCountRef = useRef(0);
+
   // Main Item Search Modal State
   const [mainItemModal, setMainItemModal] = useState({
     isOpen: false,
@@ -224,10 +232,35 @@ function AlternativeProduct() {
   };
 
   // Handle Main Item Code Input (as user types or selects)
+  // Search Item Master for items similar to the typed code and show them in the product list
+  const searchSimilarItems = (query) => {
+    if (similarTimerRef.current) clearTimeout(similarTimerRef.current);
+    const q = String(query || '').trim();
+    setSimilarQuery(q);
+    if (!q) {
+      setSimilarItems([]);
+      setSimilarLoading(false);
+      return;
+    }
+    setSimilarLoading(true);
+    similarTimerRef.current = setTimeout(async () => {
+      try {
+        const res = await api.get(`/items?search=${encodeURIComponent(q)}&limit=50`);
+        setSimilarItems(res.data?.data || []);
+      } catch (err) {
+        setSimilarItems([]);
+      } finally {
+        setSimilarLoading(false);
+      }
+    }, 250);
+  };
+
   const handleItemCodeInputChange = (e) => {
     const val = e.target.value;
     setFormData((prev) => ({ ...prev, itemCode: val }));
     setAlreadyAltState(null);
+    searchSimilarItems(val);
+    enterCountRef.current = 0;
 
     const trimmed = val.trim().toUpperCase();
     if (!trimmed) {
@@ -538,7 +571,7 @@ function AlternativeProduct() {
 
     showNotification(
       isFirstItem
-        ? `Added '${item.code}' as Primary Item. Now enter the alternative product and click [Add].`
+        ? `Added '${item.code}' as Primary Item. Now enter the alternative product and press Enter 3 times.`
         : `Added '${item.code}' to alternative products grid.`,
       'success'
     );
@@ -720,6 +753,7 @@ function AlternativeProduct() {
 
   // BUTTON: NEW
   const handleNew = () => {
+    searchSimilarItems('');
     setFormData({
       itemCode: '',
       description: '',
@@ -1084,20 +1118,33 @@ function AlternativeProduct() {
                   ref={itemCodeInputRef}
                   type="text"
                   name="itemCode"
-                  list="alt-item-code-datalist"
                   className="alt-prod-input"
                   style={{ width: '185px', fontWeight: '700', color: '#000080' }}
                   value={formData.itemCode}
                   onChange={handleItemCodeInputChange}
                   onBlur={handleItemCodeBlur}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    if (!formData.itemCode.trim()) {
+                      enterCountRef.current = 0;
+                      showNotification('Please enter or select an Item Code first', 'error');
+                      return;
+                    }
+                    enterCountRef.current += 1;
+                    if (enterCountRef.current === 1) {
+                      handleItemCodeBlur(); // load the item's description
+                    }
+                    if (enterCountRef.current >= 3) {
+                      enterCountRef.current = 0;
                       handleAddItemToFirstGrid();
+                    } else {
+                      const left = 3 - enterCountRef.current;
+                      showNotification(`Press Enter ${left} more time${left === 1 ? '' : 's'} to add this item`, 'info');
                     }
                   }}
                   placeholder={loadingItems ? 'Loading all items...' : 'Enter / Search Item Code...'}
-                  title="Type or select Item Code, then click Add or press Enter"
+                  title="Type or select Item Code, then click Add or press Enter 3 times"
                   autoComplete="off"
                 />
                 <button
@@ -1111,20 +1158,16 @@ function AlternativeProduct() {
                 <button
                   type="button"
                   className="alt-prod-btn-classic alt-add-btn"
-                  onClick={handleAddItemToFirstGrid}
-                  title="Add item to the first grid"
+                  onClick={() => {
+                    enterCountRef.current = 0;
+                    handleAddItemToFirstGrid();
+                  }}
+                  title="Add item to the first grid (or press Enter 3 times in Item Code)"
                 >
                   Add
                 </button>
               </div>
 
-              <datalist id="alt-item-code-datalist">
-                {itemsList.slice(0, 100).map((item) => (
-                  <option key={item._id || item.code} value={item.code}>
-                    {item.description ? `${item.description}` : item.code}
-                  </option>
-                ))}
-              </datalist>
 
               <div className="alt-prod-btn-group">
                 <button
@@ -1153,15 +1196,6 @@ function AlternativeProduct() {
                 >
                   Delete
                 </button>
-                <button
-                  type="button"
-                  className="alt-prod-btn-classic"
-                  style={{ color: '#000080', fontWeight: 'bold' }}
-                  onClick={() => navigate('/reports?tab=alternative_products')}
-                  title="View Alternative Products Report in Reports Center"
-                >
-                  Reports
-                </button>
               </div>
             </div>
 
@@ -1188,6 +1222,72 @@ function AlternativeProduct() {
               )}
             </div>
           </div>
+
+          {/* Product List: items similar to the typed Item Code */}
+          {similarQuery && (
+            <div className="alt-prod-section-box">
+              <div className="section-header-bar">
+                <div className="section-title">
+                  <span>PRODUCT LIST</span>
+                  <span className="section-subtitle">
+                    {similarLoading
+                      ? `(searching "${similarQuery}"...)`
+                      : `(${similarItems.length} item${similarItems.length === 1 ? '' : 's'} matching "${similarQuery}" - click an item to select it, then click Add)`}
+                  </span>
+                </div>
+              </div>
+              <div className="table-viewport" style={{ maxHeight: '190px' }}>
+                <table className="alt-prod-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '40px', textAlign: 'center' }}>#</th>
+                      <th style={{ width: '140px' }}>Item Code</th>
+                      <th>Description</th>
+                      <th style={{ width: '90px', textAlign: 'center' }}>Stock</th>
+                      <th style={{ width: '110px' }}>Location</th>
+                      <th style={{ width: '110px', textAlign: 'right' }}>Selling Price</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {!similarLoading && similarItems.length === 0 ? (
+                      <tr>
+                        <td colSpan="6" className="empty-table-message">
+                          <span>No items found matching "{similarQuery}".</span>
+                        </td>
+                      </tr>
+                    ) : (
+                      similarItems.map((itm, idx) => {
+                        const isSel = itm.code?.toUpperCase() === formData.itemCode?.trim().toUpperCase();
+                        const stock = itm.quantity !== undefined ? itm.quantity : (itm.stockInHand || 0);
+                        return (
+                          <tr
+                            key={itm._id || itm.code}
+                            className={isSel ? 'selected' : ''}
+                            style={{ cursor: 'pointer' }}
+                            onClick={() => {
+                              handleSelectMainItem(itm);
+                              enterCountRef.current = 1; // item already loaded: 2 more Enters to add
+                              itemCodeInputRef.current?.focus();
+                            }}
+                            title="Click to select this item"
+                          >
+                            <td style={{ textAlign: 'center', color: isSel ? '#fff' : '#666' }}>{idx + 1}</td>
+                            <td style={{ fontWeight: '700', color: isSel ? '#fff' : '#000080' }}>{itm.code}</td>
+                            <td>{itm.description}</td>
+                            <td style={{ textAlign: 'center', fontWeight: 'bold' }}>{stock}</td>
+                            <td>{itm.rackBin || itm.location || '-'}</td>
+                            <td style={{ textAlign: 'right' }}>
+                              {Number(itm.finalSellingPrice || itm.sellingPrice || 0).toFixed(2)}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* Upper Bordered Section: First Grid (Alternative Products Table) */}
           <div className="alt-prod-section-box upper">
@@ -1229,7 +1329,7 @@ function AlternativeProduct() {
                     <tr>
                       <td colSpan="8" className="empty-table-message">
                         <span>
-                          No items loaded in First Grid yet. Enter an Item Code above and click <strong>[Add]</strong> to add items to this alternative group.
+                          No items loaded in First Grid yet. Enter an Item Code above and press <strong>Enter 3 times</strong> to add items to this alternative group.
                         </span>
                       </td>
                     </tr>
