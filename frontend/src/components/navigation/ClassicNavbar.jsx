@@ -27,7 +27,7 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
       label: 'Stock Control System',
       hasDropdown: true,
       defaultPath: '/grn',
-      permitted: isAdmin || hasPermission('grn') || hasPermission('good-return-note') || hasPermission('damage'),
+      permitted: isAdmin || hasPermission('grn') || hasPermission('good-return-note') || hasPermission('damage') || hasPermission('stock-adjustment') || hasPermission('gtn'),
     },
     {
       id: 'sales-service',
@@ -78,6 +78,7 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
         { id: 'top-selling', label: '🔥 Top Selling Items Report', path: '/reports?tab=top_selling' },
         { id: 'non-moving', label: '⏳ Non Moving Inventory Report', path: '/reports?tab=non_moving' },
         { id: 'goods-return-notes', label: '↩️ Goods Return Notes (G.R.E.N.)', path: '/reports?tab=goods_return_notes' },
+        { id: 'stock-adjustments-report', label: '🔧 Stock Adjustment Report', path: '/reports?tab=stock_adjustments', badge: 'New' },
         { id: 'open-reports-center', label: '📊 Open Reports Center', path: '/reports', badge: 'Hub' },
       ]
     : [];
@@ -95,6 +96,8 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
     { id: 'good-receive-note', label: '📥 Good Receive Note (GRN)', path: '/grn', permKey: 'grn' },
     { id: 'good-return-note', label: '↩️ Good Return Note (GREN)', path: '/good-return-note', permKey: 'good-return-note' },
     { id: 'damage', label: '⚠️ Damage', path: '/damage', permKey: 'damage' },
+    { id: 'stock-adjustment', label: '🔧 Stock Adjustment', path: '/stock-adjustment', permKey: 'stock-adjustment' },
+    { id: 'gtn', label: '🔀 Good Transfer Note (GTN)', path: '/gtn', permKey: 'gtn' },
   ].filter((item) => isAdmin || !item.permKey || hasPermission(item.permKey));
 
   const salesServiceDropdownItems = [

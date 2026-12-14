@@ -14,6 +14,8 @@ export const SYSTEM_MODULES = [
   { id: 'grn', label: 'Good Receive Note (GRN)', category: 'Stock Control', path: '/grn' },
   { id: 'good-return-note', label: 'Good Return Note (GREN)', category: 'Stock Control', path: '/good-return-note' },
   { id: 'damage', label: 'Damage', category: 'Stock Control', path: '/damage' },
+  { id: 'stock-adjustment', label: 'Stock Adjustment', category: 'Stock Control', path: '/stock-adjustment' },
+  { id: 'gtn', label: 'Good Transfer Note (GTN)', category: 'Stock Control', path: '/gtn' },
 
   // Sales and Service
   { id: 'invoice', label: 'Create Invoice', category: 'Sales & Service', path: '/invoice' },

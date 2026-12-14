@@ -39,7 +39,7 @@ function MainMenu({ onMenuSelect }) {
       label: 'Stock Control System',
       hasDropdown: true,
       defaultPath: '/grn',
-      permitted: isAdmin || hasPermission('grn') || hasPermission('good-return-note') || hasPermission('damage'),
+      permitted: isAdmin || hasPermission('grn') || hasPermission('good-return-note') || hasPermission('damage') || hasPermission('stock-adjustment') || hasPermission('gtn'),
     },
     {
       id: 'sales-service',

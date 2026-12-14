@@ -45,6 +45,16 @@ const itemSchema = new mongoose.Schema(
       trim: true,
       default: 'Main Store',
     },
+    locationStocks: {
+      type: [
+        {
+          _id: false,
+          location: { type: String, trim: true, required: true },
+          quantity: { type: Number, default: 0, min: 0 },
+        },
+      ],
+      default: [],
+    },
     masterPack: {
       type: String,
       trim: true,

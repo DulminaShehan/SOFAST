@@ -17,6 +17,8 @@ import Damage from './pages/Damage/Damage';
 import CustomerDamageReturn from './pages/CustomerDamageReturn/CustomerDamageReturn';
 import DamageClaim from './pages/DamageClaim/DamageClaim';
 import GoodReturnNote from './pages/GoodReturnNote/GoodReturnNote';
+import StockAdjustment from './pages/StockAdjustment/StockAdjustment';
+import GoodTransferNote from './pages/GoodTransferNote/GoodTransferNote';
 import PrinterSetup from './pages/PrinterSetup/PrinterSetup';
 import NewUser from './pages/NewUser/NewUser';
 import Approvement from './pages/Approvement/Approvement';
@@ -157,6 +159,12 @@ function App() {
         <Route path="/stock-control/supplier-damage-claim" element={<Navigate to="/damage" replace />} />
         <Route path="/damage-stock" element={<Navigate to="/damage" replace />} />
         <Route path="/stock-control/damage-stock" element={<Navigate to="/damage" replace />} />
+        <Route path="/stock-adjustment" element={<ProtectedModuleRoute permission="stock-adjustment"><StockAdjustment /></ProtectedModuleRoute>} />
+        <Route path="/stock-control/stock-adjustment" element={<ProtectedModuleRoute permission="stock-adjustment"><StockAdjustment /></ProtectedModuleRoute>} />
+        <Route path="/gtn" element={<ProtectedModuleRoute permission="gtn"><GoodTransferNote /></ProtectedModuleRoute>} />
+        <Route path="/good-transfer-note" element={<ProtectedModuleRoute permission="gtn"><GoodTransferNote /></ProtectedModuleRoute>} />
+        <Route path="/stock-control/gtn" element={<ProtectedModuleRoute permission="gtn"><GoodTransferNote /></ProtectedModuleRoute>} />
+        <Route path="/stock-control/good-transfer-note" element={<ProtectedModuleRoute permission="gtn"><GoodTransferNote /></ProtectedModuleRoute>} />
 
         {/* Returns & Exchanges */}
         <Route path="/customer-damage-return" element={<ProtectedRoute><CustomerDamageReturn /></ProtectedRoute>} />

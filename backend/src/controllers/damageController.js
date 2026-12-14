@@ -5,6 +5,10 @@ import Grn from '../models/Grn.js';
 import Supplier from '../models/Supplier.js';
 import DamageStockMovement from '../models/DamageStockMovement.js';
 
+// Escape user-entered codes before using them in a RegExp (codes can contain + . ( ) etc.)
+const escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const exactCodeRegex = (code) => new RegExp(`^${escapeRegex(String(code).trim())}$`, 'i');
+
 /**
  * Get next sequential damage record number (e.g. DMGN-0003)
  * Inspects docnumbers docType 'DMGN' and existing 'damages' collection.
@@ -66,7 +70,7 @@ export const getItemPurchaseCost = async (req, res, next) => {
     }
 
     const cleanCode = itemCode.trim();
-    const codeRegex = new RegExp(`^${cleanCode}$`, 'i');
+    const codeRegex = exactCodeRegex(cleanCode);
 
     // 1. Look up item in Item Master (by code or barcode)
     const item = await Item.findOne({
@@ -91,7 +95,8 @@ export const getItemPurchaseCost = async (req, res, next) => {
         { 'lineItems.code': codeRegex },
         { 'lineItems.itemCode': codeRegex },
       ],
-      status: { $ne: 'cancelled' },
+      status: { $nin: ['cancelled', 'deleted', 'draft', 'reversed'] },
+      isPosted: { $ne: false },
     })
       .sort({ date: -1, createdAt: -1 })
       .lean();
@@ -238,9 +243,9 @@ export const getDamageByNumber = async (req, res, next) => {
     const query = {
       $or: [
         { damageNumber: cleanNum },
-        { damageNumber: new RegExp(`^${cleanNum}$`, 'i') },
+        { damageNumber: exactCodeRegex(cleanNum) },
         { damageNo: cleanNum },
-        { damageNo: new RegExp(`^${cleanNum}$`, 'i') },
+        { damageNo: exactCodeRegex(cleanNum) },
       ],
     };
 
@@ -256,7 +261,7 @@ export const getDamageByNumber = async (req, res, next) => {
       const legacyNote = await db.collection('damageclaimreturnnotes').findOne({
         $or: [
           { damageNo: cleanNum },
-          { damageNo: new RegExp(`^${cleanNum}$`, 'i') },
+          { damageNo: exactCodeRegex(cleanNum) },
         ],
       });
 
@@ -380,6 +385,7 @@ export const createDamage = async (req, res, next) => {
 
     const validatedLines = [];
     let calculatedTotalValue = 0;
+    const requestedByItem = new Map(); // itemId -> total qty requested across all rows
 
     for (let i = 0; i < rawItems.length; i++) {
       const row = rawItems[i];
@@ -400,7 +406,7 @@ export const createDamage = async (req, res, next) => {
       }
 
       // Check item in Item Master
-      const itemRecord = await Item.findOne({ code: new RegExp(`^${itmCode}$`, 'i') });
+      const itemRecord = await Item.findOne({ code: exactCodeRegex(itmCode) });
       if (!itemRecord) {
         return res.status(404).json({
           success: false,
@@ -408,12 +414,15 @@ export const createDamage = async (req, res, next) => {
         });
       }
 
-      // Validate stock availability
+      // Validate stock availability (total of every row for this item, not just this row)
       const available = Math.max(0, Number(itemRecord.quantity !== undefined ? itemRecord.quantity : itemRecord.stockInHand || 0));
-      if (available < qty) {
+      const idKey = String(itemRecord._id);
+      const totalRequested = (requestedByItem.get(idKey) || 0) + qty;
+      requestedByItem.set(idKey, totalRequested);
+      if (available < totalRequested) {
         return res.status(400).json({
           success: false,
-          message: `Row #${i + 1} (${itmCode}): Insufficient stock. Available: ${available}, Requested: ${qty}`,
+          message: `Row #${i + 1} (${itemRecord.code}): Insufficient stock. Available: ${available}, Requested: ${totalRequested}`,
         });
       }
 
@@ -435,8 +444,47 @@ export const createDamage = async (req, res, next) => {
       });
     }
 
-    // 3. Atomically update inventory and log stock movements
     const db = mongoose.connection.db;
+
+    // 4. Calculate sequential numerical 'no'
+    const numMatch = effectiveDamageNumber.match(/^DMGN-(\d+)$/i);
+    const numericNo = numMatch && numMatch[1] ? parseInt(numMatch[1], 10) : undefined;
+
+    // 5. Save Damage record
+    const damageRecord = new Damage({
+      no: numericNo,
+      damageNumber: effectiveDamageNumber,
+      damageNo: effectiveDamageNumber,
+      date: date ? new Date(date) : new Date(),
+      supplierCode: (supplierCode || '').trim(),
+      supplierName: (supplierName || '').trim(),
+      lineItems: validatedLines,
+      items: validatedLines,
+      notes: validatedLines,
+      note: (note || '').trim(),
+      remarks: (remarks || note || '').trim(),
+      totalValue: Math.round(calculatedTotalValue * 100) / 100,
+      stockDeducted: true,
+      status: 'active',
+      recordedBy: req.user?.username || req.user?.userCode || 'Admin',
+    });
+
+    // Save the record FIRST: the unique damageNumber index rejects a duplicate/double
+    // submission here, before any stock is touched, so stock can never be deducted twice.
+    try {
+      await damageRecord.save();
+    } catch (saveErr) {
+      if (saveErr && saveErr.code === 11000) {
+        return res.status(409).json({
+          success: false,
+          message: `Damage record '${effectiveDamageNumber}' already exists. Use 'Update' to modify it or click 'New' for a new record.`,
+        });
+      }
+      throw saveErr;
+    }
+
+
+    // 6. Update inventory (exactly once, after the record is saved) and log stock movements
 
     for (const line of validatedLines) {
       // Deduct from sellable stock, increment damagedStock
@@ -494,32 +542,7 @@ export const createDamage = async (req, res, next) => {
       }
     }
 
-    // 4. Calculate sequential numerical 'no'
-    const numMatch = effectiveDamageNumber.match(/^DMGN-(\d+)$/i);
-    const numericNo = numMatch && numMatch[1] ? parseInt(numMatch[1], 10) : undefined;
-
-    // 5. Save Damage record
-    const damageRecord = new Damage({
-      no: numericNo,
-      damageNumber: effectiveDamageNumber,
-      damageNo: effectiveDamageNumber,
-      date: date ? new Date(date) : new Date(),
-      supplierCode: (supplierCode || '').trim(),
-      supplierName: (supplierName || '').trim(),
-      lineItems: validatedLines,
-      items: validatedLines,
-      notes: validatedLines,
-      note: (note || '').trim(),
-      remarks: (remarks || note || '').trim(),
-      totalValue: Math.round(calculatedTotalValue * 100) / 100,
-      stockDeducted: true,
-      status: 'active',
-      recordedBy: req.user?.username || req.user?.userCode || 'Admin',
-    });
-
-    await damageRecord.save();
-
-    // 6. Update sequence in docnumbers
+    // 7. Update sequence in docnumbers
     if (numericNo && numericNo < 1000000) {
       await db.collection('docnumbers').updateOne(
         { docType: 'DMGN' },
@@ -611,7 +634,7 @@ export const updateDamage = async (req, res, next) => {
         });
       }
 
-      const itemRecord = await Item.findOne({ code: new RegExp(`^${itmCode}$`, 'i') });
+      const itemRecord = await Item.findOne({ code: exactCodeRegex(itmCode) });
       if (!itemRecord) {
         return res.status(404).json({
           success: false,
@@ -640,15 +663,18 @@ export const updateDamage = async (req, res, next) => {
       });
     }
 
-    // Stock Safety: calculate net differences per item
+    // Stock Safety: calculate net differences per item.
+    // Pass 1 validates every item; pass 2 applies. A failed check therefore never
+    // leaves the stock half-adjusted.
     const allCodes = new Set([...oldItemsMap.keys(), ...newItemsMap.keys()]);
+    const pendingAdjustments = [];
     for (const codeUpper of allCodes) {
       const oldQty = oldItemsMap.get(codeUpper) || 0;
       const newQty = newItemsMap.get(codeUpper) || 0;
-      const delta = newQty - oldQty; // positive: need more stock deducted; negative: restore stock
+      const delta = Math.round((newQty - oldQty) * 1000) / 1000; // positive: deduct more; negative: restore
 
       if (delta !== 0) {
-        const itemRecord = await Item.findOne({ code: new RegExp(`^${codeUpper}$`, 'i') });
+        const itemRecord = await Item.findOne({ code: exactCodeRegex(codeUpper) });
         if (itemRecord) {
           if (delta > 0) {
             const available = Math.max(0, Number(itemRecord.quantity !== undefined ? itemRecord.quantity : itemRecord.stockInHand || 0));
@@ -659,20 +685,23 @@ export const updateDamage = async (req, res, next) => {
               });
             }
           }
-
-          // Apply delta: if delta > 0, deducts sellable and increases damagedStock; if delta < 0, restores sellable
-          await Item.updateOne(
-            { _id: itemRecord._id },
-            {
-              $inc: {
-                quantity: -delta,
-                stockInHand: -delta,
-                damagedStock: delta,
-              },
-            }
-          );
+          pendingAdjustments.push({ id: itemRecord._id, delta });
         }
       }
+    }
+
+    for (const { id, delta } of pendingAdjustments) {
+      // delta > 0 deducts sellable and increases damagedStock; delta < 0 restores sellable
+      await Item.updateOne(
+        { _id: id },
+        {
+          $inc: {
+            quantity: -delta,
+            stockInHand: -delta,
+            damagedStock: delta,
+          },
+        }
+      );
     }
 
     // Update fields

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import Item from '../models/Item.js';
+import { getItemLocationStocks } from '../utils/locationStock.js';
 
 const isDbConnected = () => mongoose.connection.readyState === 1;
 
@@ -136,6 +137,7 @@ const normalizeItem = (item) => {
     finalSellingPrice,
     value: item.value !== undefined ? Number(item.value) : (stock * (Number(item.averageCost || item.lastGrnPrice) || 0)),
     rackBin: item.rackBin || item.bin || '',
+    locationStocks: getItemLocationStocks(item).locations,
     costPrice: item.costPrice !== undefined ? Number(item.costPrice) : (item.averageCost !== undefined ? Number(item.averageCost) : 0),
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,

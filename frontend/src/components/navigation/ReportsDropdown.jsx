@@ -20,6 +20,7 @@ function ReportsDropdown({ onItemClick }) {
     { id: 'top-selling', label: '🔥 Top Selling Items Report', path: '/reports?tab=top_selling' },
     { id: 'non-moving', label: '⏳ Non Moving Inventory Report', path: '/reports?tab=non_moving' },
     { id: 'goods-return-notes', label: '↩️ Goods Return Notes (G.R.E.N.)', path: '/reports?tab=goods_return_notes' },
+    { id: 'stock-adjustments-report', label: '🔧 Stock Adjustment Report', path: '/reports?tab=stock_adjustments' },
     { id: 'open-reports-center', label: '📊 Open Reports Center', path: '/reports' },
   ];
 

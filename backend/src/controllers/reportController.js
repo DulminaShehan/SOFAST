@@ -9,6 +9,9 @@ import InvoiceReturn from '../models/InvoiceReturn.js';
 import SupplierReturn from '../models/SupplierReturn.js';
 import Supplier from '../models/Supplier.js';
 import Customer from '../models/Customer.js';
+import StockAdjustment from '../models/StockAdjustment.js';
+import AdjustmentType from '../models/AdjustmentType.js';
+import { getItemLocationStocks } from '../utils/locationStock.js';
 
 const isDbConnected = () => mongoose.connection.readyState === 1;
 
@@ -2525,6 +2528,7 @@ export const getStockReport = async (req, res, next) => {
         category: 1,
         subCategory: 1,
         location: 1,
+        locationStocks: 1,
         rackBin: 1,
         quantity: 1,
         stockInHand: 1,
@@ -2575,7 +2579,12 @@ export const getStockReport = async (req, res, next) => {
         : (qty > 0 ? Number((qty * unitValuation).toFixed(2)) : 0);
       const grnDate = itm.lastGrnDate || itm.lastGrn || '';
 
-      const locationDisplay = String(itm.rackBin || itm.location || '').trim() || 'Main Store';
+      const { locations: locStocks } = getItemLocationStocks(itm);
+      const baseLocDisplay = String(itm.rackBin || itm.location || '').trim() || 'Main Store';
+      const locationDisplay =
+        locStocks.length > 1
+          ? locStocks.map((l) => `${l.location} (${l.quantity})`).join(', ')
+          : (locStocks[0]?.location || baseLocDisplay);
 
       return {
         _id: itm._id,
@@ -2584,6 +2593,7 @@ export const getStockReport = async (req, res, next) => {
         category: (itm.category || '').toUpperCase().trim() || 'GENERAL',
         subCategory: (itm.subCategory || '').trim() || 'N/A',
         location: locationDisplay,
+        locationStocks: locStocks,
         rackBin: String(itm.rackBin || '').trim(),
         availableStock: qty,
         damagedStock: Number(itm.damagedStock) || 0,
@@ -3413,5 +3423,170 @@ export const getInvoiceReport = async (req, res, next) => {
     });
   }
 };
+
+/**
+ * @route   GET /api/reports/stock-adjustments
+ * @desc    Get Stock Adjustment Report (manual stock additions & deductions)
+ */
+export const getStockAdjustmentReport = async (req, res) => {
+  try {
+    if (!isDbConnected()) {
+      return res.status(200).json({
+        success: true,
+        reportType: 'stock_adjustments',
+        reportTitle: 'STOCK ADJUSTMENT REPORT',
+        company: COMPANY_HEADER,
+        adjustments: [],
+        flatItems: [],
+        adjustTypes: [],
+        summary: {
+          totalAdjustments: 0,
+          totalItemsCount: 0,
+          totalAddedQty: 0,
+          totalRemovedQty: 0,
+          netQtyChange: 0,
+        },
+      });
+    }
+
+    const {
+      startDate = '',
+      endDate = '',
+      adjustType = 'All',
+      direction = 'All',
+      search = '',
+      sortBy = 'date_desc',
+    } = req.query;
+
+    const query = { status: { $ne: 'deleted' } };
+
+    if (startDate || endDate) {
+      query.date = {};
+      if (startDate) query.date.$gte = String(startDate).trim();
+      if (endDate) query.date.$lte = String(endDate).trim();
+    }
+
+    if (adjustType && adjustType !== 'All') {
+      query.adjustType = adjustType;
+    }
+
+    if (direction && direction !== 'All') {
+      query.adjustDirection = direction === 'deduct' ? 'deduct' : 'add';
+    }
+
+    const [rawAdjustments, typeDocs] = await Promise.all([
+      StockAdjustment.find(query).sort({ date: -1, createdAt: -1 }).lean(),
+      AdjustmentType.find({ isActive: { $ne: false } }).sort({ name: 1 }).lean(),
+    ]);
+
+    const q = String(search || '').trim().toLowerCase();
+
+    const filteredAdjustments = rawAdjustments.filter((adj) => {
+      if (!q) return true;
+      const headerMatch =
+        String(adj.adjustmentNumber || '').toLowerCase().includes(q) ||
+        String(adj.adjustType || '').toLowerCase().includes(q) ||
+        String(adj.remark || '').toLowerCase().includes(q) ||
+        String(adj.createdBy || '').toLowerCase().includes(q);
+      if (headerMatch) return true;
+      return (adj.lineItems || []).some(
+        (li) =>
+          String(li.code || '').toLowerCase().includes(q) ||
+          String(li.description || '').toLowerCase().includes(q) ||
+          String(li.barcode || '').toLowerCase().includes(q) ||
+          String(li.category || '').toLowerCase().includes(q) ||
+          String(li.rackBin || '').toLowerCase().includes(q)
+      );
+    });
+
+    if (sortBy === 'date_asc') {
+      filteredAdjustments.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.no || 0) - (b.no || 0));
+    } else if (sortBy === 'adj_desc') {
+      filteredAdjustments.sort((a, b) => String(b.adjustmentNumber || '').localeCompare(String(a.adjustmentNumber || ''), undefined, { numeric: true }));
+    } else if (sortBy === 'adj_asc') {
+      filteredAdjustments.sort((a, b) => String(a.adjustmentNumber || '').localeCompare(String(b.adjustmentNumber || ''), undefined, { numeric: true }));
+    } else if (sortBy === 'qty_desc') {
+      filteredAdjustments.sort((a, b) => (b.totalQuantity || 0) - (a.totalQuantity || 0));
+    } else {
+      filteredAdjustments.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.no || 0) - (a.no || 0));
+    }
+
+    let totalAddedQty = 0;
+    let totalRemovedQty = 0;
+    const flatItems = [];
+
+    filteredAdjustments.forEach((adj) => {
+      const dir = adj.adjustDirection === 'deduct' ? 'deduct' : 'add';
+      (adj.lineItems || []).forEach((li) => {
+        const matchesLine =
+          !q ||
+          String(adj.adjustmentNumber || '').toLowerCase().includes(q) ||
+          String(adj.adjustType || '').toLowerCase().includes(q) ||
+          String(adj.remark || '').toLowerCase().includes(q) ||
+          String(li.code || '').toLowerCase().includes(q) ||
+          String(li.description || '').toLowerCase().includes(q) ||
+          String(li.barcode || '').toLowerCase().includes(q) ||
+          String(li.category || '').toLowerCase().includes(q) ||
+          String(li.rackBin || '').toLowerCase().includes(q);
+
+        if (!matchesLine) return;
+
+        const qty = Number(li.quantity || 0);
+        if (dir === 'deduct') totalRemovedQty += qty;
+        else totalAddedQty += qty;
+
+        flatItems.push({
+          adjustmentId: adj._id,
+          adjustmentNumber: adj.adjustmentNumber,
+          date: adj.date,
+          adjustType: adj.adjustType,
+          adjustDirection: dir,
+          remark: adj.remark || '',
+          createdBy: adj.createdBy || 'admin',
+          code: li.code,
+          description: li.description,
+          barcode: li.barcode || '',
+          category: li.category || '',
+          rackBin: li.rackBin || '',
+          previousStock: Number(li.previousStock ?? 0),
+          quantity: qty,
+          newStock: Number(li.newStock ?? 0),
+        });
+      });
+    });
+
+    const round2 = (n) => Math.round(Number(n || 0) * 100) / 100;
+    const distinctTypes = Array.from(
+      new Set([
+        ...typeDocs.map((t) => t.name),
+        ...rawAdjustments.map((a) => a.adjustType),
+      ].filter(Boolean))
+    ).sort();
+
+    return res.status(200).json({
+      success: true,
+      reportType: 'stock_adjustments',
+      reportTitle: 'STOCK ADJUSTMENT REPORT',
+      company: COMPANY_HEADER,
+      adjustments: filteredAdjustments,
+      flatItems,
+      adjustTypes: distinctTypes,
+      summary: {
+        totalAdjustments: filteredAdjustments.length,
+        totalItemsCount: flatItems.length,
+        totalAddedQty: round2(totalAddedQty),
+        totalRemovedQty: round2(totalRemovedQty),
+        netQtyChange: round2(totalAddedQty - totalRemovedQty),
+      },
+    });
+  } catch (error) {
+    console.error('[Stock Adjustment Report Error]:', error.message);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to retrieve Stock Adjustment Report: ' + error.message,
+    });
+  }
+};
+
 
 

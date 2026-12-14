@@ -14,6 +14,7 @@ import {
   getStockReport,
   getDashboardMetrics,
   getInvoiceReport,
+  getStockAdjustmentReport,
 } from '../controllers/reportController.js';
 import { getManualItems } from '../controllers/manualItemController.js';
 
@@ -76,5 +77,10 @@ router.get('/invoice-report', getInvoiceReport);
 // Manual Stock Report
 router.get('/manual-stock', getManualItems);
 router.get('/manual-stock-report', getManualItems);
+
+// Stock Adjustment Report
+router.get('/stock-adjustments', getStockAdjustmentReport);
+router.get('/stock-adjustment', getStockAdjustmentReport);
+router.get('/adjustments', getStockAdjustmentReport);
 
 export default router;

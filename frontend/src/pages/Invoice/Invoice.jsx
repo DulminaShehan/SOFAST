@@ -131,6 +131,7 @@ function Invoice() {
     secondDesc: '',
     location: 'Main Store',
     storedLocation: 'Main Store',
+    locationStocks: [],
     totalStoredStock: '',
     rackBin: '',
     availableQty: '',
@@ -1999,6 +2000,10 @@ function Invoice() {
       secondDesc: item.secondDesc || '',
       location: actualLocation,
       storedLocation: actualLocation,
+      locationStocks:
+        Array.isArray(item.locationStocks) && item.locationStocks.length > 0
+          ? item.locationStocks
+          : [{ location: actualLocation, quantity: storedStock }],
       totalStoredStock: storedStock,
       availableQty: storedStock, // actual database stock!
       quantity: validQty, // customer purchase quantity (editable)
@@ -5103,6 +5108,50 @@ function Invoice() {
                     Add Item
                   </button>
                 </div>
+
+                {/* Read-Only Location-Wise Stock Display */}
+                {itemEntry.code && invoiceHeader.jobType !== 'Labour' && Array.isArray(itemEntry.locationStocks) && itemEntry.locationStocks.length > 0 && (
+                  <div
+                    style={{
+                      marginTop: '4px',
+                      marginLeft: '95px',
+                      border: '1px solid #9db3cf',
+                      backgroundColor: '#f8fafc',
+                      borderRadius: '2px',
+                      padding: '3px 6px',
+                      maxWidth: '340px',
+                      fontSize: '11px',
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, color: '#000080', marginBottom: '2px' }}>
+                      Location-Wise Stock ({itemEntry.code})
+                    </div>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
+                      <thead>
+                        <tr style={{ backgroundColor: '#e2ecf8', color: '#0f2a4a' }}>
+                          <th style={{ textAlign: 'left', padding: '2px 5px', border: '1px solid #cbd5e1' }}>Location</th>
+                          <th style={{ textAlign: 'right', padding: '2px 5px', border: '1px solid #cbd5e1' }}>Available Qty</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {itemEntry.locationStocks.map((ls) => (
+                          <tr key={ls.location} style={{ backgroundColor: '#ffffff' }}>
+                            <td style={{ padding: '2px 5px', border: '1px solid #e2e8f0' }}>{ls.location}</td>
+                            <td style={{ padding: '2px 5px', border: '1px solid #e2e8f0', textAlign: 'right', fontWeight: 600 }}>
+                              {ls.quantity}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr style={{ backgroundColor: '#ecfdf5', fontWeight: 700, color: '#065f46' }}>
+                          <td style={{ padding: '2px 5px', border: '1px solid #cbd5e1' }}>Total</td>
+                          <td style={{ padding: '2px 5px', border: '1px solid #cbd5e1', textAlign: 'right' }}>
+                            {itemEntry.locationStocks.reduce((s, l) => s + Number(l.quantity || 0), 0)}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </div>
 

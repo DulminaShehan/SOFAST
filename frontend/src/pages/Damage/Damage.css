@@ -1,774 +1,572 @@
-/* SOFAST POS - Data Entry of Damage Form
-   Classic Windows VB6 / ERP Desktop Layout and Styling
-   Matches the exact reference UI layout, grey background, blue labels, 3D borders, and large table area.
+/* SOFAST POS — Damage Note (Stock Damage)
+   Blue & white classic desktop ERP styling (matches GRN / G.R.E.N. screens).
+   Layout:
+   - Title bar, ERP navbar
+   - Header card: Date, Supplier, Damage No. + Add a Note / New / Save / Update
+   - Add Damage Item card
+   - Damage Items table (fills remaining height)
+   - Bottom: Remarks + Summary with green Total Value box
 */
 
 .damage-window-wrapper {
+  --dmg-navy: #0f2a4a;
+  --dmg-blue: #1f5fae;
+  --dmg-blue-dark: #174a8b;
+  --dmg-blue-head: #2a6fc0;
+  --dmg-bg: #e9eef5;
+  --dmg-border: #c3d1e4;
+  --dmg-grid: #dce4ef;
+  --dmg-row-alt: #f7faff;
+  --dmg-hover: #e6f0fc;
+  --dmg-input-h: 28px;
+
   width: 100%;
-  min-height: 100vh;
+  height: 100vh;
   display: flex;
   flex-direction: column;
-  background-color: #d4d0c8;
+  background-color: var(--dmg-bg);
   font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
+  color: var(--dmg-navy);
   box-sizing: border-box;
   margin: 0;
   padding: 0;
-  overflow-x: hidden;
+  overflow: hidden;
+}
+
+.damage-window-wrapper *,
+.damage-window-wrapper *::before,
+.damage-window-wrapper *::after {
+  box-sizing: border-box;
 }
 
 /* 1. Window Title Bar */
 .damage-window-titlebar {
   display: flex;
-  flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  height: 28px;
-  min-height: 28px;
-  background-color: #ffffff;
-  border-bottom: 1px solid #999999;
-  color: #000000;
-  padding: 0 0 0 8px;
-  box-sizing: border-box;
-  width: 100%;
+  height: 30px;
+  min-height: 30px;
+  background-color: #006ecb;
+  color: #ffffff;
+  padding: 0 0 0 10px;
   flex-shrink: 0;
 }
 
 .damage-titlebar-left {
   display: flex;
-  flex-direction: row;
   align-items: center;
   gap: 6px;
 }
 
-.damage-titlebar-icon {
-  width: 16px;
-  height: 16px;
-  fill: #f59e0b;
-  flex-shrink: 0;
-}
-
 .damage-titlebar-text {
   font-size: 12px;
-  font-weight: 400;
-  color: #000000;
-  letter-spacing: 0.1px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
 }
 
 .damage-titlebar-controls {
   display: flex;
-  flex-direction: row;
   height: 100%;
 }
 
 .damage-titlebar-btn {
   background: transparent;
+  color: #ffffff;
   border: none;
-  width: 32px;
+  width: 42px;
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   font-size: 13px;
-  color: #555555;
   cursor: pointer;
-  outline: none;
-  transition: background-color 0.1s;
-}
-
-.damage-titlebar-btn:hover {
-  background-color: #e5e5e5;
-  color: #000000;
 }
 
 .damage-titlebar-btn.close:hover {
   background-color: #e81123;
-  color: #ffffff;
 }
 
-/* 2. Top Navigation Menubar (SOFAST Standard ERP Nav) */
-.damage-menubar-container {
-  position: relative;
-  background-color: #f6f6f6;
-  border-bottom: 1px solid #b5b5b5;
-  height: 26px;
-  min-height: 26px;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  padding: 0 4px;
-  box-sizing: border-box;
-  width: 100%;
-  flex-shrink: 0;
-  z-index: 100;
-}
-
-.damage-menubar {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  height: 100%;
-  width: 100%;
-}
-
-.damage-menubar-item {
-  position: relative;
-  height: 100%;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  margin: 0;
-  padding: 0;
-}
-
-.damage-menubar-btn {
-  background: transparent;
-  border: 1px solid transparent;
-  color: #000000;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  font-size: 12px;
-  font-weight: 400;
-  padding: 2px 8px;
-  height: 20px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  outline: none;
-  white-space: nowrap;
-  border-radius: 2px;
-}
-
-.damage-menubar-btn:hover,
-.damage-menubar-btn.active {
-  background-color: #dbeafe;
-  border-color: #93c5fd;
-  color: #1d4ed8;
-}
-
-/* Dropdown Menu */
-.damage-dropdown-menu {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  background-color: #ffffff;
-  border: 1px solid #716f64;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-  list-style: none;
-  margin: 1px 0 0 0;
-  padding: 3px;
-  min-width: 210px;
-  z-index: 200;
-}
-
-.damage-dropdown-entry {
-  margin: 0;
-  padding: 0;
-}
-
-.damage-dropdown-item-btn {
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  border: none;
-  border-radius: 2px;
-  color: #000000;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  font-size: 12px;
-  padding: 5px 10px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.damage-dropdown-item-btn:hover {
-  background-color: #2563eb;
-  color: #ffffff;
-}
-
-/* 3. Main Form Canvas */
+/* 2. Main area */
 .damage-main-content {
   flex: 1;
-  padding: 10px 14px;
-  box-sizing: border-box;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px 10px;
+  overflow: auto;
+  position: relative;
 }
 
-/* Outer Border Frame (Matches the screenshot's grey frame box) */
-.damage-outer-frame {
-  background-color: #d4d0c8;
-  border: 2px solid #808080;
-  border-top-color: #808080;
-  border-left-color: #808080;
-  border-right-color: #ffffff;
-  border-bottom-color: #ffffff;
-  box-shadow: inset 1px 1px 0 #404040, inset -1px -1px 0 #dfdfdf;
-  padding: 12px 16px 14px 16px;
-  box-sizing: border-box;
+/* Cards */
+.damage-card {
+  background: #ffffff;
+  border: 1px solid var(--dmg-border);
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgba(15, 42, 74, 0.06);
+}
+
+.damage-card-title {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-height: calc(100vh - 90px);
-}
-
-/* Notification Banner */
-.damage-notification {
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(#2a6fc0, #1f5fae);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
   padding: 5px 10px;
-  font-size: 11px;
-  font-weight: 700;
-  border-radius: 2px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  box-sizing: border-box;
-}
-
-.damage-notification.success {
-  background-color: #d1fae5;
-  color: #065f46;
-  border: 1px solid #10b981;
-}
-
-.damage-notification.error {
-  background-color: #fee2e2;
-  color: #991b1b;
-  border: 1px solid #ef4444;
-}
-
-.damage-notification.info {
-  background-color: #e0f2fe;
-  color: #075985;
-  border: 1px solid #0284c7;
-}
-
-/* ==========================================================
-   4. Header Fields (Date, Supplier, Damage No, Buttons)
-   ========================================================== */
-.damage-header-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* Row 1: Date & Supplier */
-.damage-header-row-1 {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 16px;
-  width: 100%;
-}
-
-.damage-date-group {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-  width: 250px;
-  flex-shrink: 0;
-}
-
-.damage-blue-label {
-  color: #000080;
-  font-weight: 700;
-  font-size: 12px;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
+  border-radius: 3px 3px 0 0;
   letter-spacing: 0.2px;
-  white-space: nowrap;
 }
 
-.damage-activex-date-box {
-  position: relative;
-  display: flex;
-  align-items: center;
-  background-color: #ffffff;
-  border: 1px solid #7f9db9;
-  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.15);
-  height: 23px;
-  width: 135px;
-  box-sizing: border-box;
-}
-
-.damage-date-input {
-  width: 100%;
-  height: 100%;
-  border: none;
-  background: transparent;
-  padding: 0 4px;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
+.damage-card-title-count {
+  font-weight: 400;
   font-size: 11px;
-  color: #000000;
-  outline: none;
+  opacity: 0.9;
 }
 
-/* Supplier selection control */
-.damage-supplier-group {
+/* Notification */
+.damage-notification {
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-  flex: 1;
-}
-
-.damage-activex-supplier-box {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  flex: 1;
-  background-color: #ffffff;
-  border: 1px solid #7f9db9;
-  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.15);
-  height: 23px;
-  box-sizing: border-box;
-  padding: 0 4px;
-  cursor: pointer;
-  position: relative;
-}
-
-.damage-supplier-text {
-  flex: 1;
-  font-size: 11px;
-  color: #000000;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  outline: none;
-  border: none;
-  background: transparent;
-  padding: 0;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-}
-
-.damage-supplier-placeholder {
-  color: #555555;
-  font-style: italic;
-}
-
-.damage-lookup-trigger-btn {
-  background: #e1e1e1;
-  border: 1px solid #999999;
-  border-radius: 2px;
-  font-size: 10px;
-  padding: 1px 6px;
-  color: #333333;
-  cursor: pointer;
-  height: 17px;
-  margin-left: 4px;
-  outline: none;
-}
-
-.damage-lookup-trigger-btn:hover {
-  background: #d0d0d0;
-  color: #000000;
-}
-
-/* Row 2: Damage No & Buttons */
-.damage-header-row-2 {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
   justify-content: space-between;
-  width: 100%;
-}
-
-.damage-no-group {
-  display: flex;
-  flex-direction: row;
   align-items: center;
-  gap: 6px;
-  width: 280px;
+  gap: 10px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 4px;
+  border: 1px solid;
   flex-shrink: 0;
 }
 
-.damage-combobox-wrapper {
-  position: relative;
-  display: flex;
-  align-items: center;
-  background-color: #ffffff;
-  border: 1px solid #7f9db9;
-  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.15);
-  height: 23px;
-  width: 135px;
-  box-sizing: border-box;
-}
+.damage-notification.success { background: #e8f6ec; border-color: #9fd3ad; color: #1d6b34; }
+.damage-notification.error   { background: #fdecec; border-color: #f1a9a9; color: #a61b1b; }
+.damage-notification.info    { background: #e8f1fc; border-color: #a9c6ec; color: #174a8b; }
 
-.damage-select-input {
-  width: 100%;
-  height: 100%;
+.damage-notification-close {
+  background: none;
   border: none;
-  background: transparent;
-  padding: 0 4px;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  font-size: 11px;
+  cursor: pointer;
   font-weight: 700;
-  color: #000000;
-  outline: none;
-  cursor: pointer;
+  color: inherit;
 }
 
-/* 4 Action Buttons */
-.damage-buttons-group {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-}
-
-.damage-classic-btn {
-  background: linear-gradient(180deg, #fefefe 0%, #e7e7e7 50%, #dcdcdc 100%);
-  border: 1px solid #707070;
-  border-top-color: #ffffff;
-  border-left-color: #ffffff;
-  border-right-color: #707070;
-  border-bottom-color: #707070;
-  box-shadow: 1px 1px 0 #404040;
-  border-radius: 3px;
-  padding: 3px 14px;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  font-size: 12px;
-  font-weight: 500;
-  color: #000000;
-  cursor: pointer;
-  outline: none;
-  min-width: 72px;
-  height: 25px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  white-space: nowrap;
-  user-select: none;
-}
-
-.damage-classic-btn:hover {
-  background: linear-gradient(180deg, #ffffff 0%, #eeeeee 50%, #e4e4e4 100%);
-  border-color: #3c7fb1;
-}
-
-.damage-classic-btn:active {
-  border-top-color: #707070;
-  border-left-color: #707070;
-  border-right-color: #ffffff;
-  border-bottom-color: #ffffff;
-  box-shadow: inset 1px 1px 1px rgba(0, 0, 0, 0.3);
-  background: #d8d8d8;
-  padding: 4px 13px 2px 15px;
-}
-
-.damage-classic-btn:disabled {
-  color: #888888;
-  border-color: #a0a0a0;
-  background: #e0e0e0;
-  box-shadow: none;
-  cursor: not-allowed;
-}
-
-/* ==========================================================
-   5. Damage Item Entry Fields (Item Code, Description, Reference, Qty, Cost)
-   ========================================================== */
-.damage-item-entry-section {
+/* Fields */
+.damage-field {
   display: flex;
   flex-direction: column;
-  margin-top: 6px;
-}
-
-/* Column Labels Row */
-.damage-column-labels-row {
-  display: flex;
-  flex-direction: row;
-  align-items: flex-end;
-  gap: 0;
-  padding-bottom: 2px;
-  width: 100%;
-}
-
-.col-header {
-  color: #000080;
-  font-weight: 700;
-  font-size: 12px;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-}
-
-.col-item-code {
-  width: 160px;
-  flex-shrink: 0;
-  text-align: center;
-}
-
-.col-description {
-  flex: 1;
-  text-align: center;
-  padding: 0 10px;
-}
-
-.col-reference {
-  width: 180px;
-  flex-shrink: 0;
-  text-align: center;
-}
-
-.col-qty {
-  width: 85px;
-  flex-shrink: 0;
-  text-align: center;
-}
-
-.col-cost {
-  width: 110px;
-  flex-shrink: 0;
-  text-align: center;
-}
-
-/* Input Row */
-.damage-item-inputs-row {
-  display: flex;
-  flex-direction: row;
-  align-items: stretch;
-  gap: 0;
-  width: 100%;
-  height: 25px;
-}
-
-.damage-input-cell {
-  background-color: #ffffff;
-  border: 1px solid #7f9db9;
-  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.15);
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
+  gap: 3px;
+  min-width: 0;
   position: relative;
 }
 
-.damage-input-cell.item-code {
-  width: 160px;
-  flex-shrink: 0;
-  border-right: 1px solid #7f9db9;
-}
-
-.damage-input-cell.description {
-  flex: 1;
-  background-color: #ffffff;
-  border-left: none;
-  border-right: none;
-  padding: 0 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  color: #000000;
-}
-
-.damage-input-cell.reference {
-  width: 180px;
-  flex-shrink: 0;
-  border-left: 1px solid #7f9db9;
-  border-right: 1px solid #7f9db9;
-}
-
-.damage-input-cell.qty {
-  width: 85px;
-  flex-shrink: 0;
-  border-right: 1px solid #7f9db9;
-}
-
-.damage-input-cell.cost {
-  width: 110px;
-  flex-shrink: 0;
-  padding: 0 6px;
-  justify-content: flex-end;
-  background-color: #f7f7f7;
+.damage-label {
   font-size: 11px;
   font-weight: 700;
-  color: #111827;
+  color: var(--dmg-blue-dark);
+  white-space: nowrap;
 }
 
-.damage-text-input {
+.damage-input {
+  height: var(--dmg-input-h);
   width: 100%;
-  height: 100%;
-  border: none;
-  background: transparent;
-  padding: 0 6px;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  font-size: 11px;
-  color: #000000;
+  border: 1px solid #a9bcd6;
+  border-radius: 3px;
+  background: #ffffff;
+  color: var(--dmg-navy);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 0 7px;
   outline: none;
+  min-width: 0;
 }
 
-.damage-text-input.right-align {
+.damage-input:focus {
+  border-color: var(--dmg-blue);
+  box-shadow: 0 0 0 2px rgba(31, 95, 174, 0.18);
+}
+
+.damage-input-readonly {
+  background: #f3f6fa;
+  color: #33475f;
+}
+
+.damage-input-num {
   text-align: right;
 }
 
-.damage-item-search-btn {
-  background: #e2e8f0;
-  border: 1px solid #94a3b8;
-  font-size: 10px;
-  padding: 0 4px;
-  height: 17px;
-  cursor: pointer;
-  margin-right: 3px;
-  border-radius: 2px;
+.damage-input.invalid {
+  border-color: #d93025;
+  background: #fff4f3;
+  box-shadow: 0 0 0 2px rgba(217, 48, 37, 0.15);
 }
 
-/* Help text under inputs */
-.damage-entry-action-bar {
+.damage-input-group {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 3px 2px;
-  font-size: 10px;
-  color: #555555;
+  gap: 4px;
+  min-width: 0;
 }
 
-.damage-add-item-btn {
-  background: #f0f0f0;
-  border: 1px solid #888888;
-  border-radius: 2px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #000080;
-  padding: 2px 8px;
-  cursor: pointer;
-}
-
-.damage-add-item-btn:hover {
-  background: #e0f2fe;
-  border-color: #0284c7;
-}
-
-/* ==========================================================
-   6. Large Table Area (ActiveX Grid)
-   ========================================================== */
-.damage-table-container {
+.damage-input-group .damage-input {
   flex: 1;
-  min-height: 280px;
-  background-color: #ffffff;
-  border: 1px solid #7f9db9;
-  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.15);
-  box-sizing: border-box;
-  overflow-y: auto;
-  overflow-x: auto;
-  position: relative;
+}
+
+.damage-icon-btn {
+  height: var(--dmg-input-h);
+  width: 30px;
+  min-width: 30px;
+  border: 1px solid #a9bcd6;
+  border-radius: 3px;
+  background: linear-gradient(#ffffff, #e8eef7);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 0;
+}
+
+.damage-icon-btn:hover {
+  border-color: var(--dmg-blue);
+  background: var(--dmg-hover);
+}
+
+/* Buttons */
+.damage-btn {
+  height: 30px;
+  min-width: 92px;
+  padding: 0 14px;
+  border: 1px solid #8fa9cc;
+  border-radius: 3px;
+  background: linear-gradient(#ffffff, #e4ecf7);
+  color: var(--dmg-navy);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.damage-btn:hover:not(:disabled) {
+  border-color: var(--dmg-blue);
+  background: linear-gradient(#ffffff, #d6e5f8);
+}
+
+.damage-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.damage-btn-primary {
+  background: linear-gradient(#2a6fc0, #1f5fae);
+  border-color: var(--dmg-blue-dark);
+  color: #ffffff;
+}
+
+.damage-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(#2f7bd4, #174a8b);
+}
+
+.damage-btn-add {
+  height: var(--dmg-input-h);
+  width: 100%;
+  background: linear-gradient(#2a6fc0, #1f5fae);
+  border-color: var(--dmg-blue-dark);
+  color: #ffffff;
+}
+
+.damage-btn-add:hover:not(:disabled) {
+  background: linear-gradient(#2f7bd4, #174a8b);
+}
+
+.damage-btn-small {
+  height: 22px;
+  min-width: 50px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+/* 3. Header card */
+.damage-header-card {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 12px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.damage-header-fields {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+}
+
+.damage-input-date {
+  width: 150px;
+}
+
+.damage-field-supplier {
+  flex: 1;
+  min-width: 260px;
+  max-width: 460px;
+}
+
+.damage-input-no {
+  width: 160px;
+  font-weight: 700;
+}
+
+.damage-status-chip-wrap {
+  display: flex;
+  align-items: center;
+  height: var(--dmg-input-h);
+}
+
+.damage-status-chip {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+.damage-status-chip.new {
+  background: #fff6e0;
+  color: #8a5a00;
+  border: 1px solid #f0d28a;
+}
+
+.damage-status-chip.saved {
+  background: #e6f5ea;
+  color: #1d6b34;
+  border: 1px solid #9fd3ad;
+}
+
+.damage-header-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+/* 4. Add Damage Item card */
+.damage-entry-card {
+  flex-shrink: 0;
+}
+
+.damage-entry-grid {
+  display: grid;
+  grid-template-columns:
+    minmax(230px, 1.3fr)   /* code + 2 buttons */
+    minmax(180px, 2fr)     /* description */
+    minmax(140px, 1fr)     /* reference */
+    100px                  /* qty */
+    120px                  /* cost */
+    160px;                 /* add button */
+  gap: 10px;
+  padding: 10px 12px 6px;
+  align-items: end;
+}
+
+.damage-entry-hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 0 12px 8px;
+  font-size: 11px;
+  color: #4b6584;
+}
+
+.damage-entry-hint strong {
+  color: var(--dmg-navy);
+}
+
+/* 5. Damage Items table */
+.damage-table-card {
+  flex: 1;
+  min-height: 170px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+.damage-table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .damage-grid-table {
   width: 100%;
   border-collapse: collapse;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  font-size: 11px;
+  table-layout: fixed;
+  font-size: 12px;
 }
 
-.damage-grid-header th {
-  background: linear-gradient(180deg, #fbfbfb 0%, #ececec 100%);
-  border-right: 1px solid #c0c0c0;
-  border-bottom: 1px solid #999999;
-  padding: 4px 6px;
-  font-size: 11px;
+.damage-grid-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #e3ecf8;
+  color: var(--dmg-blue-dark);
   font-weight: 700;
-  color: #000080;
   text-align: left;
-  user-select: none;
+  padding: 6px 8px;
+  border-bottom: 2px solid #a9c1e2;
+  border-right: 1px solid var(--dmg-grid);
+  white-space: nowrap;
 }
 
-.damage-grid-header th.text-center {
-  text-align: center;
+.damage-grid-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--dmg-grid);
+  border-right: 1px solid var(--dmg-grid);
+  height: 28px;
+  white-space: nowrap;
 }
 
-.damage-grid-header th.text-right {
-  text-align: right;
-}
+.damage-grid-table .text-right { text-align: right; }
+.damage-grid-table .text-center { text-align: center; }
 
 .damage-grid-row {
-  border-bottom: 1px solid #e5e5e5;
   cursor: pointer;
-  transition: background-color 0.1s;
+}
+
+.damage-grid-row:nth-child(even) {
+  background: var(--dmg-row-alt);
 }
 
 .damage-grid-row:hover {
-  background-color: #f0f7ff;
+  background: var(--dmg-hover);
 }
 
-.damage-grid-row.selected {
-  background-color: #000080 !important;
-  color: #ffffff !important;
+.damage-grid-row.selected,
+.damage-grid-row.selected:hover {
+  background: #cfe2fb;
 }
 
-.damage-grid-row.selected td {
-  color: #ffffff !important;
-  border-color: #000066;
+.damage-code-cell {
+  font-weight: 700;
+  color: var(--dmg-blue-dark);
 }
 
-.damage-grid-row td {
-  padding: 4px 6px;
-  border-right: 1px solid #e0e0e0;
-  white-space: nowrap;
-  font-size: 11px;
-  color: #000000;
+.damage-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.damage-grid-row td.text-center {
-  text-align: center;
-}
-
-.damage-grid-row td.text-right {
-  text-align: right;
-}
-
-.damage-grid-row td.action-cell {
-  text-align: center;
-  width: 50px;
+.damage-value-cell {
+  font-weight: 700;
 }
 
 .damage-row-remove-btn {
-  background: #fee2e2;
-  border: 1px solid #ef4444;
-  color: #b91c1c;
-  font-size: 10px;
+  width: 24px;
+  height: 22px;
+  border: 1px solid #e3a5a5;
+  border-radius: 3px;
+  background: #fff5f5;
+  color: #c0392b;
   font-weight: 700;
-  padding: 1px 5px;
   cursor: pointer;
-  border-radius: 2px;
+  padding: 0;
 }
 
 .damage-row-remove-btn:hover {
-  background: #ef4444;
+  background: #c0392b;
   color: #ffffff;
 }
 
-.damage-empty-grid-notice {
-  flex: 1;
+.damage-empty-row td {
+  text-align: center;
+  color: #6b7f99;
+  font-style: italic;
+  padding: 14px 8px;
+  border-right: none;
+}
+
+.damage-filler-row td {
+  border-right: none;
+}
+
+/* 6. Bottom: Remarks + Summary */
+.damage-bottom {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.damage-remarks-card,
+.damage-total-card {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  color: #888888;
+}
+
+.damage-remarks-textarea {
+  flex: 1;
+  min-height: 72px;
+  margin: 8px 10px 10px;
+  border: 1px solid #a9bcd6;
+  border-radius: 3px;
+  padding: 6px 8px;
+  font-family: inherit;
   font-size: 12px;
-  padding: 40px 0;
-  user-select: none;
+  color: var(--dmg-navy);
+  resize: none;
+  outline: none;
 }
 
-.damage-activex-watermark {
-  color: #999999;
+.damage-remarks-textarea:focus {
+  border-color: var(--dmg-blue);
+  box-shadow: 0 0 0 2px rgba(31, 95, 174, 0.18);
+}
+
+.damage-summary-rows {
+  display: flex;
+  gap: 16px;
+  padding: 8px 12px 0;
+  font-size: 12px;
+}
+
+.damage-summary-row {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.damage-summary-row span {
+  color: #4b6584;
+}
+
+.damage-total-box {
+  margin: 8px 10px 10px;
+  flex: 1;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  background: linear-gradient(#2fa652, #1f8a40);
+  border: 1px solid #187233;
+  border-radius: 4px;
+  color: #ffffff;
+}
+
+.damage-total-label {
   font-size: 13px;
-  font-weight: 400;
-  letter-spacing: 0.5px;
-  margin-bottom: 6px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
 }
 
-/* ==========================================================
-   7. Modals (Supplier, Item Lookup & Add a Note)
-   ========================================================== */
+.damage-total-amount {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 7. Modals (Supplier & Item Lookup) */
 .damage-modal-backdrop {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: rgba(0, 0, 0, 0.4);
+  inset: 0;
+  background-color: rgba(15, 42, 74, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -776,20 +574,13 @@
 }
 
 .damage-classic-dialog {
-  background-color: #d4d0c8;
-  border: 2px solid #808080;
-  border-top-color: #ffffff;
-  border-left-color: #ffffff;
-  border-right-color: #808080;
-  border-bottom-color: #808080;
-  box-shadow: 2px 2px 10px rgba(0, 0, 0, 0.4);
-  box-sizing: border-box;
+  background-color: #ffffff;
+  border: 1px solid var(--dmg-blue-dark, #174a8b);
+  border-radius: 4px;
+  box-shadow: 0 8px 28px rgba(15, 42, 74, 0.35);
   display: flex;
   flex-direction: column;
-}
-
-.damage-classic-dialog.dialog-note {
-  width: 460px;
+  overflow: hidden;
 }
 
 .damage-classic-dialog.dialog-lookup {
@@ -799,58 +590,41 @@
 
 .damage-dialog-titlebar {
   display: flex;
-  flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  height: 26px;
-  background-color: #000080;
+  height: 30px;
+  background-color: #006ecb;
   color: #ffffff;
-  padding: 0 4px 0 8px;
-  font-size: 11px;
+  padding: 0 4px 0 10px;
+  font-size: 12px;
   font-weight: 700;
 }
 
 .damage-dialog-close-btn {
-  background: #d4d0c8;
-  border: 1px solid #ffffff;
-  border-right-color: #808080;
-  border-bottom-color: #808080;
-  color: #000000;
-  font-size: 11px;
-  font-weight: 700;
-  width: 18px;
-  height: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  font-size: 13px;
+  width: 30px;
+  height: 26px;
   cursor: pointer;
+}
+
+.damage-dialog-close-btn:hover {
+  background: #e81123;
 }
 
 .damage-dialog-body {
   padding: 12px;
-  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.damage-note-textarea {
-  width: 100%;
-  height: 120px;
-  background-color: #ffffff;
-  border: 1px solid #7f9db9;
-  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.15);
-  box-sizing: border-box;
-  padding: 6px;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  font-size: 12px;
-  resize: none;
-  outline: none;
+  min-height: 0;
+  flex: 1;
 }
 
 .damage-dialog-footer {
   display: flex;
-  flex-direction: row;
   justify-content: flex-end;
   gap: 8px;
   padding: 0 12px 12px 12px;
@@ -1049,3 +823,24 @@
   text-align: center;
 }
 
+
+/* Short screens (1366x768) */
+@media (max-height: 800px) {
+  .damage-main-content { gap: 6px; padding: 6px 8px 8px; }
+  .damage-header-card { padding: 7px 10px; }
+  .damage-entry-grid { padding: 7px 10px 4px; }
+  .damage-entry-hint { padding: 0 10px 6px; }
+  .damage-grid-table td { height: 26px; padding: 4px 8px; }
+  .damage-remarks-textarea { min-height: 56px; margin: 6px 8px 8px; }
+  .damage-total-box { margin: 6px 8px 8px; min-height: 42px; }
+  .damage-total-amount { font-size: 20px; }
+}
+
+/* Narrow windows */
+@media (max-width: 1300px) {
+  .damage-entry-grid {
+    grid-template-columns: minmax(220px, 1.3fr) minmax(160px, 2fr) minmax(120px, 1fr) 90px 110px 150px;
+    gap: 8px;
+  }
+  .damage-bottom { grid-template-columns: 1fr 300px; }
+}

@@ -17,6 +17,8 @@ import userRoutes from './user.routes.js';
 import approvementRoutes from './approvement.routes.js';
 import reportRoutes from './report.routes.js';
 import manualItemRoutes from './manualItem.routes.js';
+import stockAdjustmentRoutes from './stockAdjustment.routes.js';
+import gtnRoutes from './gtn.routes.js';
 
 const router = Router();
 
@@ -63,6 +65,15 @@ router.use('/good-returns', goodReturnRoutes);
 router.use('/good-return-notes', goodReturnRoutes);
 router.use('/gren', goodReturnRoutes);
 router.use('/supplier-returns', goodReturnRoutes);
+
+// Stock Adjustment routes
+router.use('/stock-adjustments', stockAdjustmentRoutes);
+router.use('/stock-adjustment', stockAdjustmentRoutes);
+
+// Good Transfer Note (GTN) routes
+router.use('/gtn', gtnRoutes);
+router.use('/gtns', gtnRoutes);
+router.use('/good-transfer-notes', gtnRoutes);
 
 // Reports Module routes
 router.use('/reports', reportRoutes);

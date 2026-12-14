@@ -145,6 +145,16 @@ function ManagementSystem({ defaultModule }) {
       description: 'Supplier return vouchers, credit note audits and defective product returns register.',
       auditScope: 'Defective stock debit notes, supplier warranty returns, and credit note ledger totaling Rs. 25,277.23.',
     },
+    {
+      code: 'REP-11',
+      id: 'stock_adjustments',
+      label: 'Stock Adjustment Report',
+      category: 'stock',
+      categoryName: 'Stock & Inventory Audit',
+      path: '/reports?tab=stock_adjustments',
+      description: 'Audit log of manual stock additions and removals by Adjustment No, Adjust Type, Category, and Rack/Bin.',
+      auditScope: 'Manual stock reconciliation entries showing previous stock, adjusted quantity (+/−), and updated stock.',
+    },
   ];
 
   const filteredReports = useMemo(() => {

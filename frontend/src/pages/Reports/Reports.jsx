@@ -8,6 +8,7 @@ import ManualStockReportView from './ManualStockReportView';
 import ReportsDashboardView from './ReportsDashboardView';
 import InvoiceReportView from './InvoiceReportView';
 import GrnGrenCombinedReportView from './GrnGrenCombinedReportView';
+import StockAdjustmentReportView from './StockAdjustmentReportView';
 import './Reports.css';
 
 /**
@@ -86,6 +87,7 @@ function Reports() {
     { id: 'non_moving', label: 'Non Moving Inventory Report', icon: '⏳' },
     { id: 'goods_return_notes', label: 'Goods Return Notes (G.RE.N)', icon: '↩️' },
     { id: 'grn_gren_combined', label: 'GRN & G.R.E.N. Report', icon: '🔁' },
+    { id: 'stock_adjustments', label: 'Stock Adjustment Report', icon: '🔧' },
   ];
 
   useEffect(() => {
@@ -1862,6 +1864,13 @@ function Reports() {
           ========================================================================= */}
       {activeReportTab === 'grn_gren_combined' && (
         <GrnGrenCombinedReportView refreshKey={lastRefreshedAt} />
+      )}
+
+      {/* =========================================================================
+          FEATURE: STOCK ADJUSTMENT REPORT (Manual Stock Additions & Removals)
+          ========================================================================= */}
+      {activeReportTab === 'stock_adjustments' && (
+        <StockAdjustmentReportView />
       )}
 
       {/* =========================================================================
