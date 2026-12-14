@@ -268,13 +268,13 @@
   position: absolute;
   top: 100%;
   left: 0;
-  width: 480px;
-  max-height: 220px;
+  width: 520px;
+  max-height: 250px;
   overflow-y: auto;
   background: #ffffff;
   border: 1px solid var(--gtn-blue);
   box-shadow: 0 6px 16px rgba(15, 42, 74, 0.22);
-  z-index: 60;
+  z-index: 999;
 }
 
 .gtn-autocomplete-table {

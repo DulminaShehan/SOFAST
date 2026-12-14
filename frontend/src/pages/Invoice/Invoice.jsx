@@ -2153,6 +2153,7 @@ function Invoice() {
           secondDesc: '',
           location: 'Main Store',
           storedLocation: 'Main Store',
+          locationStocks: [],
           totalStoredStock: '',
           rackBin: '',
           availableQty: '',
@@ -2281,6 +2282,7 @@ function Invoice() {
           rate: '0.00',
           availableQty: 0,
           totalStoredStock: 0,
+          locationStocks: [],
           itemCost: '0.00',
           lastGrn: '',
           lastGrnDate: '',
@@ -2299,7 +2301,7 @@ function Invoice() {
       }
 
       // While typing, update the code text without auto-selecting similar items or showing dropdown
-      setItemEntry(updated);
+      setItemEntry({ ...updated, description: '', locationStocks: [] });
       return;
     }
 
@@ -5110,48 +5112,43 @@ function Invoice() {
                 </div>
 
                 {/* Read-Only Location-Wise Stock Display */}
-                {itemEntry.code && invoiceHeader.jobType !== 'Labour' && Array.isArray(itemEntry.locationStocks) && itemEntry.locationStocks.length > 0 && (
-                  <div
-                    style={{
-                      marginTop: '4px',
-                      marginLeft: '95px',
-                      border: '1px solid #9db3cf',
-                      backgroundColor: '#f8fafc',
-                      borderRadius: '2px',
-                      padding: '3px 6px',
-                      maxWidth: '340px',
-                      fontSize: '11px',
-                    }}
-                  >
-                    <div style={{ fontWeight: 700, color: '#000080', marginBottom: '2px' }}>
-                      Location-Wise Stock ({itemEntry.code})
+                {itemEntry.code && itemEntry.description && invoiceHeader.jobType !== 'Labour' && (() => {
+                  const positiveLocs = (Array.isArray(itemEntry.locationStocks) ? itemEntry.locationStocks : [])
+                    .filter((ls) => Number(ls.quantity || 0) > 0);
+                  const summaryText =
+                    positiveLocs.length > 0
+                      ? positiveLocs.map((ls) => `${ls.location} - ${ls.quantity}`).join(' / ')
+                      : 'No available stock';
+
+                  return (
+                    <div
+                      style={{
+                        marginTop: '4px',
+                        marginLeft: '95px',
+                        border: '1px solid #9db3cf',
+                        backgroundColor: '#ffffff',
+                        borderRadius: '2px',
+                        padding: '4px 8px',
+                        maxWidth: '470px',
+                        fontSize: '11px',
+                        lineHeight: '1.35',
+                      }}
+                    >
+                      <div style={{ fontWeight: 700, color: '#000080', marginBottom: '2px' }}>
+                        Location-Wise Stock ({itemEntry.code})
+                      </div>
+                      <div
+                        style={{
+                          color: positiveLocs.length > 0 ? '#0f2a4a' : '#b91c1c',
+                          fontWeight: 600,
+                          wordBreak: 'break-word',
+                        }}
+                      >
+                        {summaryText}
+                      </div>
                     </div>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
-                      <thead>
-                        <tr style={{ backgroundColor: '#e2ecf8', color: '#0f2a4a' }}>
-                          <th style={{ textAlign: 'left', padding: '2px 5px', border: '1px solid #cbd5e1' }}>Location</th>
-                          <th style={{ textAlign: 'right', padding: '2px 5px', border: '1px solid #cbd5e1' }}>Available Qty</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {itemEntry.locationStocks.map((ls) => (
-                          <tr key={ls.location} style={{ backgroundColor: '#ffffff' }}>
-                            <td style={{ padding: '2px 5px', border: '1px solid #e2e8f0' }}>{ls.location}</td>
-                            <td style={{ padding: '2px 5px', border: '1px solid #e2e8f0', textAlign: 'right', fontWeight: 600 }}>
-                              {ls.quantity}
-                            </td>
-                          </tr>
-                        ))}
-                        <tr style={{ backgroundColor: '#ecfdf5', fontWeight: 700, color: '#065f46' }}>
-                          <td style={{ padding: '2px 5px', border: '1px solid #cbd5e1' }}>Total</td>
-                          <td style={{ padding: '2px 5px', border: '1px solid #cbd5e1', textAlign: 'right' }}>
-                            {itemEntry.locationStocks.reduce((s, l) => s + Number(l.quantity || 0), 0)}
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
             </div>
 

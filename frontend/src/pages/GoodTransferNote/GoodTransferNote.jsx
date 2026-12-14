@@ -191,7 +191,9 @@ function GoodTransferNote() {
 
   const itemSuggestions = useMemo(() => {
     const q = String(entryItem.code || '').trim().toLowerCase();
-    if (!q) return [];
+    if (!q) {
+      return itemsList.slice(0, 25);
+    }
     return itemsList
       .filter(
         (it) =>
@@ -199,7 +201,7 @@ function GoodTransferNote() {
           String(it.description || '').toLowerCase().includes(q) ||
           String(it.barcode || '').toLowerCase().includes(q)
       )
-      .slice(0, 15);
+      .slice(0, 25);
   }, [entryItem.code, itemsList]);
 
   const handleCodeKeyDown = (e) => {
@@ -649,7 +651,10 @@ function GoodTransferNote() {
                       setActiveSuggestionIdx(0);
                     }}
                     onFocus={() => {
-                      if (entryItem.code.trim()) setSuggestionsOpen(true);
+                      setSuggestionsOpen(true);
+                    }}
+                    onClick={() => {
+                      setSuggestionsOpen(true);
                     }}
                     onKeyDown={handleCodeKeyDown}
                     autoComplete="off"
@@ -660,6 +665,7 @@ function GoodTransferNote() {
                     disabled={isSavedRecord}
                     title="Browse Item Master"
                     onClick={() => {
+                      if (itemsList.length === 0) fetchItems();
                       setItemModalSearch('');
                       setShowItemModal(true);
                     }}
