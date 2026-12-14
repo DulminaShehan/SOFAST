@@ -9,6 +9,7 @@ export const SYSTEM_PERMISSIONS = [
   { id: 'supplier-master', label: 'Supplier Master', category: 'Master Files', path: '/supplier-master' },
   { id: 'customer-details', label: 'Customer Details', category: 'Master Files', path: '/customer-details' },
   { id: 'alternative-product', label: 'Alternative Product', category: 'Master Files', path: '/alternative-product' },
+  { id: 'update-new-price', label: 'Update New Price', category: 'Master Files', path: '/update-new-price' },
   { id: 'category-master', label: 'Category Master', category: 'Master Files', path: '/category-master' },
   { id: 'sub-category-master', label: 'Sub Category Master', category: 'Master Files', path: '/sub-category-master' },
 
@@ -22,6 +23,7 @@ export const SYSTEM_PERMISSIONS = [
 
   // Sales and Service
   { id: 'invoice', label: 'Create Invoice', category: 'Sales & Service', path: '/invoice' },
+  { id: 'estimate', label: 'Estimate', category: 'Sales & Service', path: '/estimate' },
   { id: 'settlement-invoice', label: 'Settlement Invoice', category: 'Sales & Service', path: '/settlement-invoice' },
   { id: 'remaining-balance', label: 'Remaining Balance', category: 'Sales & Service', path: '/remaining-balance' },
 

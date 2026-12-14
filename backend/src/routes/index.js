@@ -19,6 +19,8 @@ import reportRoutes from './report.routes.js';
 import manualItemRoutes from './manualItem.routes.js';
 import stockAdjustmentRoutes from './stockAdjustment.routes.js';
 import gtnRoutes from './gtn.routes.js';
+import priceUpdateRoutes from './priceUpdate.routes.js';
+import estimateRoutes from './estimate.routes.js';
 
 const router = Router();
 
@@ -74,6 +76,13 @@ router.use('/stock-adjustment', stockAdjustmentRoutes);
 router.use('/gtn', gtnRoutes);
 router.use('/gtns', gtnRoutes);
 router.use('/good-transfer-notes', gtnRoutes);
+
+// Master Files: Update New Price routes
+router.use('/price-updates', priceUpdateRoutes);
+
+// Sales & Service: Estimate routes
+router.use('/estimates', estimateRoutes);
+router.use('/estimate', estimateRoutes);
 
 // Reports Module routes
 router.use('/reports', reportRoutes);

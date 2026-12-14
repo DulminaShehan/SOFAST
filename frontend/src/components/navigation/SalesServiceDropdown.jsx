@@ -8,6 +8,7 @@
 function SalesServiceDropdown({ onItemClick }) {
   const salesItems = [
     { id: 'create-invoice', label: 'Create Invoice', path: '/invoice' },
+    { id: 'estimate', label: 'Estimate', path: '/estimate' },
     { id: 'settlement-invoice', label: 'Settlement Invoice', path: '/settlement-invoice' },
     { id: 'remaining-balance', label: 'Remaining Balance', path: '/remaining-balance' },
   ];

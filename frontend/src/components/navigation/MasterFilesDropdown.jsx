@@ -14,6 +14,7 @@ function MasterFilesDropdown({ onItemClick }) {
     { id: 'supplier-master', label: 'Supplier Master', path: '/supplier-master' },
     { id: 'customer-details', label: 'Customer Details', path: '/customer-details' },
     { id: 'alternative-product', label: 'Alternative Product', path: '/alternative-product' },
+    { id: 'update-new-price', label: 'Update New Price', path: '/update-new-price' },
   ];
 
   return (

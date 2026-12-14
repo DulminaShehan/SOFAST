@@ -20,6 +20,8 @@ import GoodReturnNote from './pages/GoodReturnNote/GoodReturnNote';
 import StockAdjustment from './pages/StockAdjustment/StockAdjustment';
 import GoodTransferNote from './pages/GoodTransferNote/GoodTransferNote';
 import CreateLabel from './pages/CreateLabel/CreateLabel';
+import UpdateNewPrice from './pages/UpdateNewPrice/UpdateNewPrice';
+import Estimate from './pages/Estimate/Estimate';
 import PrinterSetup from './pages/PrinterSetup/PrinterSetup';
 import NewUser from './pages/NewUser/NewUser';
 import Approvement from './pages/Approvement/Approvement';
@@ -140,6 +142,8 @@ function App() {
         <Route path="/alternative-product" element={<ProtectedModuleRoute permission="alternative-product"><AlternativeProduct /></ProtectedModuleRoute>} />
         <Route path="/master-files/alternative-product" element={<ProtectedModuleRoute permission="alternative-product"><AlternativeProduct /></ProtectedModuleRoute>} />
         <Route path="/master-file/alternative-product" element={<ProtectedModuleRoute permission="alternative-product"><AlternativeProduct /></ProtectedModuleRoute>} />
+        <Route path="/update-new-price" element={<ProtectedModuleRoute permission="update-new-price"><UpdateNewPrice /></ProtectedModuleRoute>} />
+        <Route path="/master-files/update-new-price" element={<ProtectedModuleRoute permission="update-new-price"><UpdateNewPrice /></ProtectedModuleRoute>} />
 
         {/* Stock Control */}
         <Route path="/grn" element={<ProtectedModuleRoute permission="grn"><GoodReceiveNote /></ProtectedModuleRoute>} />
@@ -192,6 +196,8 @@ function App() {
         {/* Sales & Service */}
         <Route path="/invoice" element={<ProtectedModuleRoute permission="invoice"><Invoice /></ProtectedModuleRoute>} />
         <Route path="/sales-service/invoice" element={<ProtectedModuleRoute permission="invoice"><Invoice /></ProtectedModuleRoute>} />
+        <Route path="/estimate" element={<ProtectedModuleRoute permission="estimate"><Estimate /></ProtectedModuleRoute>} />
+        <Route path="/sales-service/estimate" element={<ProtectedModuleRoute permission="estimate"><Estimate /></ProtectedModuleRoute>} />
         <Route path="/manual-invoice" element={<ProtectedModuleRoute permission="invoice"><ManualInvoice /></ProtectedModuleRoute>} />
         <Route path="/sales-service/manual-invoice" element={<ProtectedModuleRoute permission="invoice"><ManualInvoice /></ProtectedModuleRoute>} />
         <Route path="/settlement-invoice" element={<ProtectedModuleRoute permission="settlement-invoice"><SettlementInvoice /></ProtectedModuleRoute>} />

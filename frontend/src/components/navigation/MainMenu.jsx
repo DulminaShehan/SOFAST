@@ -32,7 +32,7 @@ function MainMenu({ onMenuSelect }) {
       label: 'Master Files',
       hasDropdown: true,
       defaultPath: '/management',
-      permitted: isAdmin || hasPermission('item-master') || hasPermission('customer-details'),
+      permitted: isAdmin || hasPermission('item-master') || hasPermission('customer-details') || hasPermission('update-new-price'),
     },
     {
       id: 'stock-control',

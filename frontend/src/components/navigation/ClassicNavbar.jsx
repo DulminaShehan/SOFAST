@@ -20,7 +20,7 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
       label: 'Master Files',
       hasDropdown: true,
       defaultPath: '/management',
-      permitted: isAdmin || hasPermission('item-master') || hasPermission('supplier-master') || hasPermission('customer-details') || hasPermission('alternative-product'),
+      permitted: isAdmin || hasPermission('item-master') || hasPermission('supplier-master') || hasPermission('customer-details') || hasPermission('alternative-product') || hasPermission('update-new-price'),
     },
     {
       id: 'stock-control',
@@ -90,6 +90,7 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
     { id: 'supplier-master', label: '🚚 Supplier Master', path: '/supplier-master', permKey: 'supplier-master' },
     { id: 'customer-details', label: '👥 Customer Details', path: '/customer-details', permKey: 'customer-details' },
     { id: 'alternative-product', label: '🔄 Alternative Product', path: '/alternative-product', permKey: 'alternative-product' },
+    { id: 'update-new-price', label: '💲 Update New Price', path: '/update-new-price', permKey: 'update-new-price' },
   ].filter((item) => isAdmin || !item.permKey || hasPermission(item.permKey));
 
   const stockControlDropdownItems = [
@@ -105,6 +106,7 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
   const salesServiceDropdownItems = [
     ...(isAdmin ? [{ id: 'sales-service-hub', label: '🧾 Sales & Service (Overview)', path: '/invoice', badge: 'Hub' }] : []),
     { id: 'create-invoice', label: '🧾 Create Invoice', path: '/invoice', permKey: 'invoice' },
+    { id: 'estimate', label: '📝 Estimate', path: '/estimate', permKey: 'estimate' },
     { id: 'manual-invoice', label: '📝 Manual Invoice', path: '/manual-invoice', permKey: 'invoice' },
     { id: 'settlement-invoice', label: '💰 Settlement Invoice', path: '/settlement-invoice', permKey: 'settlement-invoice' },
     { id: 'remaining-balance', label: '⚖️ Remaining Balance', path: '/remaining-balance', permKey: 'remaining-balance' },
