@@ -13,44 +13,28 @@ const isDbConnected = () => mongoose.connection.readyState === 1;
  * - If no previous note with 0 exists, return 0.
  * - Never reuse an existing number that belongs to a saved active record.
  */
+/**
+ * Compute the next auto-generated GREN number: highest number used so far + 1.
+ * Deleted notes are counted too, because returnNumber is unique in the collection.
+ */
+const computeNextGrenNumber = async (session = null) => {
+  const q = SupplierReturn.find({}, { no: 1, returnNumber: 1, grenNumber: 1 }).lean();
+  if (session) q.session(session);
+  const notes = await q;
+  let maxNo = 0;
+  notes.forEach((n) => {
+    [n.returnNumber, n.grenNumber, n.no].forEach((val) => {
+      if (val === undefined || val === null) return;
+      const m = String(val).trim().match(/^(?:GREN[-_]?)?(\d+)$/i);
+      if (m) maxNo = Math.max(maxNo, parseInt(m[1], 10));
+    });
+  });
+  return maxNo + 1;
+};
+
 export const getNextGrenNumber = async (req, res, next) => {
   try {
-    const existingNotes = await SupplierReturn.find(
-      { status: { $ne: 'deleted' } },
-      { no: 1, returnNumber: 1, grenNumber: 1 }
-    ).lean();
-
-    const usedNumbers = new Set();
-    const numericList = [];
-
-    existingNotes.forEach((n) => {
-      const candidates = [n.returnNumber, n.grenNumber, n.no];
-      candidates.forEach((val) => {
-        if (val !== undefined && val !== null) {
-          const str = String(val).trim();
-          usedNumbers.add(str);
-          if (/^\d+$/.test(str)) {
-            numericList.push(parseInt(str, 10));
-          }
-          const grenMatch = str.match(/^GREN[-_]?(\d+)$/i);
-          if (grenMatch) {
-            numericList.push(parseInt(grenMatch[1], 10));
-            usedNumbers.add(grenMatch[1]);
-          }
-        }
-      });
-    });
-
-    // Start at 0 if 0 is not used
-    let candidate = 0;
-    while (
-      usedNumbers.has(String(candidate)) ||
-      usedNumbers.has(`GREN-${candidate}`) ||
-      usedNumbers.has(`GREN-${String(candidate).padStart(4, '0')}`)
-    ) {
-      candidate++;
-    }
-
+    const candidate = await computeNextGrenNumber();
     return res.status(200).json({
       success: true,
       nextNumber: candidate,
@@ -70,7 +54,8 @@ export const getNextGrenNumber = async (req, res, next) => {
 export const getGrnListForReturn = async (req, res, next) => {
   try {
     const { supplier = '', invoice = '' } = req.query;
-    let query = { status: { $ne: 'cancelled' } };
+    // Only posted GRNs can be returned (draft GRNs never added stock)
+    let query = { status: { $ne: 'cancelled' }, isPosted: { $ne: false } };
 
     if (supplier && supplier !== 'All') {
       const s = supplier.trim();
@@ -425,7 +410,7 @@ export const createGoodReturn = async (req, res, next) => {
       note = '',
     } = req.body;
 
-    const rawGren = String(
+    let rawGren = String(
       (grenNumber !== undefined && grenNumber !== null && String(grenNumber).trim() !== '')
         ? grenNumber
         : (returnNumber !== undefined && returnNumber !== null && String(returnNumber).trim() !== '')
@@ -448,18 +433,14 @@ export const createGoodReturn = async (req, res, next) => {
     }
 
     // 1. Prevent duplicate submission / duplicate GREN number
+    // (deleted notes count too: returnNumber is unique in the collection)
     const existingGREN = await SupplierReturn.findOne({
-      status: { $ne: 'deleted' },
       $or: [{ returnNumber: rawGren }, { grenNumber: rawGren }, ...(isNaN(Number(rawGren)) ? [] : [{ no: Number(rawGren) }])],
     }).session(session);
 
     if (existingGREN) {
-      await session.abortTransaction();
-      session.endSession();
-      return res.status(409).json({
-        success: false,
-        message: `Good Return Note '${rawGren}' already exists. Use Update to modify it or click New for a new note.`,
-      });
+      // GREN numbers are auto-generated: if this one was taken meanwhile, use the next free number
+      rawGren = String(await computeNextGrenNumber(session));
     }
 
     // 2. Validate GRN

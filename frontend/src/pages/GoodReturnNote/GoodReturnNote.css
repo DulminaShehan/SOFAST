@@ -1,26 +1,42 @@
-/* SOFAST POS — Good Return Note (GREN) Form
-   Exact recreation of the classic Windows VB6 ERP desktop window:
-   - Window Title Bar: "Good Return Note", red square close button [X]
-   - File Menu Bar
-   - Grey background (#d4d0c8)
-   - Beveled Header Panel: Gren dropdown, Date picker, Grn dropdown, Supplier display text
-   - Top Table: Return Entry (CODE, DESCRIPTION, PRICE, QUANTITY, DISCOUNT, VALUE, QTY RETURN)
-   - Middle Section: "Details of the Current G.R.E.N." with buttons: New, Delete, Update, Validate, Save
-   - Bottom Section: "Details of the G.R.N."
+/* SOFAST POS — G.R.E.N. (Goods Return to Supplier)
+   Blue & white classic desktop ERP styling (matches the GRN screen).
+   Layout:
+   - Title bar, ERP navbar, File menu bar
+   - Header: G.R.E.N. No, Date, GRN Search + selected supplier / GRN info
+   - Section 1: Items in Selected GRN (enter Qty Return)
+   - Section 2: Details of the Current G.R.E.N. (New, Delete, Update, Validate, Save)
+   - Section 3: Details of the G.R.N. (original GRN, read only)
 */
 
 .gren-window-container {
+  --gren-navy: #0f2a4a;
+  --gren-blue: #1f5fae;
+  --gren-blue-dark: #174a8b;
+  --gren-blue-head: #2a6fc0;
+  --gren-bg: #e9eef5;
+  --gren-border: #c3d1e4;
+  --gren-grid: #dce4ef;
+  --gren-row-alt: #f7faff;
+  --gren-hover: #e6f0fc;
+
   width: 100%;
-  min-height: 100vh;
+  height: 100vh;
   display: flex;
   flex-direction: column;
-  background-color: #d4d0c8;
+  background-color: var(--gren-bg);
   font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  color: #000000;
+  color: var(--gren-navy);
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  overflow: hidden;
   user-select: none;
+}
+
+.gren-window-container *,
+.gren-window-container *::before,
+.gren-window-container *::after {
+  box-sizing: border-box;
 }
 
 /* 1. Window Title Bar */
@@ -28,12 +44,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 24px;
-  min-height: 24px;
-  background-color: #ffffff;
-  border-bottom: 1px solid #808080;
-  padding: 0 0 0 8px;
-  box-sizing: border-box;
+  height: 30px;
+  min-height: 30px;
+  background-color: #006ecb;
+  color: #ffffff;
+  padding: 0 0 0 10px;
   width: 100%;
   flex-shrink: 0;
 }
@@ -45,9 +60,8 @@
 }
 
 .gren-titlebar-title {
-  font-size: 11px;
-  font-weight: 500;
-  color: #000000;
+  font-size: 12px;
+  font-weight: 700;
   letter-spacing: 0.2px;
 }
 
@@ -57,16 +71,15 @@
 }
 
 .gren-titlebar-btn-close {
-  background-color: #c75050;
+  background-color: transparent;
   color: #ffffff;
   border: none;
-  width: 28px;
+  width: 42px;
   height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
-  font-weight: bold;
+  font-size: 13px;
   cursor: pointer;
   outline: none;
   line-height: 1;
@@ -76,31 +89,33 @@
   background-color: #e81123;
 }
 
-/* 2. Menu Bar */
+/* 2. File Menu Bar */
 .gren-menubar {
   display: flex;
   align-items: center;
-  height: 22px;
-  min-height: 22px;
-  background-color: #d4d0c8;
-  border-bottom: 1px solid #808080;
-  padding: 0 4px;
-  box-sizing: border-box;
+  gap: 12px;
+  height: 26px;
+  min-height: 26px;
+  background-color: #f6f8fb;
+  border-bottom: 1px solid var(--gren-border);
+  padding: 0 6px;
   position: relative;
   z-index: 100;
+  flex-shrink: 0;
 }
 
 .gren-menu-item {
   position: relative;
-  font-size: 11px;
-  padding: 2px 8px;
+  font-size: 12px;
+  padding: 3px 10px;
   cursor: pointer;
-  color: #000000;
+  color: var(--gren-navy);
+  border-radius: 2px;
 }
 
 .gren-menu-item:hover,
 .gren-menu-item.active {
-  background-color: #000080;
+  background-color: var(--gren-blue);
   color: #ffffff;
 }
 
@@ -108,421 +123,512 @@
   position: absolute;
   top: 100%;
   left: 0;
-  background-color: #d4d0c8;
-  border-top: 1px solid #ffffff;
-  border-left: 1px solid #ffffff;
-  border-right: 2px solid #404040;
-  border-bottom: 2px solid #404040;
-  box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.2);
-  min-width: 170px;
-  padding: 2px 0;
+  background-color: #ffffff;
+  border: 1px solid var(--gren-border);
+  box-shadow: 0 4px 12px rgba(15, 42, 74, 0.18);
+  min-width: 190px;
+  padding: 3px 0;
   z-index: 200;
 }
 
 .gren-menu-dropdown-item {
-  padding: 4px 16px;
-  font-size: 11px;
+  padding: 5px 16px;
+  font-size: 12px;
   cursor: pointer;
-  color: #000000;
+  color: var(--gren-navy);
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
 .gren-menu-dropdown-item:hover {
-  background-color: #000080;
+  background-color: var(--gren-blue);
   color: #ffffff;
+}
+
+.gren-menu-shortcut {
+  font-size: 10px;
+  opacity: 0.65;
 }
 
 .gren-menu-separator {
   height: 1px;
-  background-color: #808080;
-  border-bottom: 1px solid #ffffff;
-  margin: 3px 2px;
+  background-color: var(--gren-grid);
+  margin: 3px 4px;
+}
+
+.gren-status-chip {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 10px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+.gren-status-chip.new {
+  background: #dbeafe;
+  color: var(--gren-blue-dark);
+}
+
+.gren-status-chip.saved {
+  background: #d1fae5;
+  color: #065f46;
 }
 
 /* 3. Main Form Body */
 .gren-form-body {
-  padding: 8px 10px;
+  padding: 8px 10px 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
   flex: 1;
-  box-sizing: border-box;
+  min-height: 0;
 }
 
-/* 4. Top Header Box */
+/* 4. Header */
 .gren-header-box {
-  background-color: #d4d0c8;
-  border-top: 1px solid #808080;
-  border-left: 1px solid #808080;
-  border-right: 1px solid #ffffff;
-  border-bottom: 1px solid #ffffff;
-  padding: 6px 10px;
+  background-color: #ffffff;
+  border: 1px solid var(--gren-border);
+  border-top: 3px solid var(--gren-blue);
+  padding: 8px 12px;
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
-  box-sizing: border-box;
-  flex-wrap: nowrap;
-}
-
-.gren-field-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.gren-sub-group {
-  display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
-  border: 1px solid #999999;
-  padding: 3px 6px;
-  background-color: #d4d0c8;
+  flex-shrink: 0;
+}
+
+.gren-header-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.gren-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.gren-field-grow {
+  flex: 1;
+  min-width: 280px;
 }
 
 .gren-label {
   font-size: 11px;
-  font-weight: 500;
-  color: #000000;
+  font-weight: 700;
+  color: var(--gren-blue-dark);
   white-space: nowrap;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
 }
 
-.gren-combo-wrapper {
-  position: relative;
-  display: inline-block;
-}
-
-.gren-combo-input {
-  height: 20px;
-  font-size: 11px;
-  padding: 1px 4px;
-  border-top: 1px solid #404040;
-  border-left: 1px solid #404040;
-  border-right: 1px solid #ffffff;
-  border-bottom: 1px solid #ffffff;
+.gren-control {
+  height: 26px;
+  font-size: 12px;
+  padding: 2px 6px;
+  border: 1px solid #a9bcd6;
+  border-radius: 2px;
   background-color: #ffffff;
-  color: #000000;
+  color: var(--gren-navy);
   outline: none;
   font-family: inherit;
-  box-sizing: border-box;
 }
 
-.gren-combo-select {
-  height: 22px;
-  font-size: 11px;
-  padding: 1px 2px;
-  border-top: 1px solid #404040;
-  border-left: 1px solid #404040;
-  border-right: 1px solid #ffffff;
-  border-bottom: 1px solid #ffffff;
-  background-color: #ffffff;
-  color: #000000;
-  outline: none;
-  font-family: inherit;
+.gren-control:focus {
+  border-color: var(--gren-blue);
+  box-shadow: 0 0 0 2px rgba(31, 95, 174, 0.18);
+}
+
+select.gren-control {
   cursor: pointer;
-  box-sizing: border-box;
+  padding: 2px 4px;
 }
 
 .gren-input-gren-no {
-  width: 95px;
-}
-
-.gren-input-grn-no {
-  width: 100px;
+  width: 170px;
 }
 
 .gren-date-input {
-  width: 120px;
-  height: 20px;
-  font-size: 11px;
-  padding: 1px 4px;
-  border-top: 1px solid #404040;
-  border-left: 1px solid #404040;
-  border-right: 1px solid #ffffff;
-  border-bottom: 1px solid #ffffff;
-  background-color: #ffffff;
-  color: #000000;
-  outline: none;
-  font-family: inherit;
-  box-sizing: border-box;
+  width: 140px;
 }
 
-.gren-supplier-details-input {
+/* Selected supplier / GRN info strip */
+.gren-info-row {
+  display: flex;
+  gap: 0;
+  border: 1px solid var(--gren-grid);
+  background: #f4f7fb;
+  flex-wrap: wrap;
+}
+
+.gren-info-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 12px;
+  border-right: 1px solid var(--gren-grid);
+  min-width: 140px;
+}
+
+.gren-info-item:last-child {
+  border-right: none;
+}
+
+.gren-info-wide {
   flex: 1;
-  min-width: 250px;
-  height: 20px;
-  font-size: 11px;
-  padding: 1px 6px;
-  border-top: 1px solid #404040;
-  border-left: 1px solid #404040;
-  border-right: 1px solid #ffffff;
-  border-bottom: 1px solid #ffffff;
-  background-color: #ffffff;
-  color: #000000;
-  outline: none;
-  font-family: inherit;
-  box-sizing: border-box;
+  min-width: 220px;
 }
 
-/* 5. Classic Windows Tables Container */
-.gren-table-container {
-  width: 100%;
-  border-top: 1px solid #404040;
-  border-left: 1px solid #404040;
-  border-right: 1px solid #ffffff;
-  border-bottom: 1px solid #ffffff;
-  background-color: #ffffff;
-  box-sizing: border-box;
-  overflow: hidden;
-  position: relative;
+.gren-info-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #5a7394;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
 }
 
-.gren-table-scroll-area {
-  width: 100%;
-  overflow-x: auto;
-  overflow-y: auto;
-  background-color: #ffffff;
-}
-
-.gren-table-scroll-area-top {
-  max-height: 85px;
-  min-height: 65px;
-}
-
-.gren-table-scroll-area-mid {
-  max-height: 180px;
-  min-height: 140px;
-}
-
-.gren-table-scroll-area-bot {
-  max-height: 180px;
-  min-height: 140px;
-}
-
-/* Classic ActiveX Grid Table */
-.gren-grid-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11px;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  table-layout: fixed;
-}
-
-.gren-grid-table thead th {
-  background-color: #d4d0c8;
-  color: #000000;
-  font-weight: normal;
-  text-align: left;
-  padding: 2px 4px;
-  height: 20px;
-  font-size: 11px;
-  border-top: 1px solid #ffffff;
-  border-left: 1px solid #ffffff;
-  border-right: 1px solid #808080;
-  border-bottom: 1px solid #808080;
-  box-sizing: border-box;
-  white-space: nowrap;
-  user-select: none;
-}
-
-.gren-grid-table thead th.align-right {
-  text-align: right;
-  padding-right: 6px;
-}
-
-.gren-grid-table tbody td {
-  height: 19px;
-  padding: 1px 4px;
-  border-right: 1px solid #d4d0c8;
-  border-bottom: 1px solid #d4d0c8;
-  color: #000000;
+.gren-info-value {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gren-navy);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  box-sizing: border-box;
-  background-color: #ffffff;
 }
 
-.gren-grid-table tbody td.align-right {
+.gren-info-total {
+  margin-left: auto;
   text-align: right;
-  padding-right: 6px;
+  background: #eaf2fd;
 }
 
-.gren-grid-table tbody tr:hover td {
-  background-color: #e8f0fe;
+.gren-info-total .gren-info-value {
+  color: var(--gren-blue-dark);
+  font-size: 13px;
 }
 
-.gren-grid-table tbody tr.selected td {
-  background-color: #000080;
-  color: #ffffff;
-}
-
-.gren-grid-table tbody tr.empty-row td {
-  background-color: #ffffff;
-  border-right: 1px solid #e0ded8;
-  border-bottom: 1px solid #e0ded8;
-}
-
-/* Top Table Scroll Bar Track (Dark grey separator from screenshot) */
-.gren-top-scroll-track {
-  height: 17px;
-  background-color: #555555;
-  border-top: 1px solid #333333;
-  border-bottom: 1px solid #888888;
+/* 5. Sections */
+.gren-section {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 1px;
-  box-sizing: border-box;
+  flex-direction: column;
+  min-height: 0;
+  background: #ffffff;
+  border: 1px solid var(--gren-border);
 }
 
-.gren-scroll-arrow-btn {
-  width: 15px;
-  height: 14px;
-  background-color: #d4d0c8;
-  border-top: 1px solid #ffffff;
-  border-left: 1px solid #ffffff;
-  border-right: 1px solid #404040;
-  border-bottom: 1px solid #404040;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 8px;
-  color: #000000;
-  cursor: pointer;
-  padding: 0;
-  line-height: 1;
+.gren-section-top {
+  flex: 1.25 1 0;
+  min-height: 120px;
 }
 
-.gren-scroll-arrow-btn:active {
-  border-top: 1px solid #404040;
-  border-left: 1px solid #404040;
-  border-right: 1px solid #ffffff;
-  border-bottom: 1px solid #ffffff;
+.gren-section-mid {
+  flex: 1 1 0;
+  min-height: 130px;
 }
 
-/* 6. Section Header & Command Buttons Row */
+.gren-section-bot {
+  flex: 1 1 0;
+  min-height: 110px;
+}
+
 .gren-section-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 2px;
-  margin-bottom: 1px;
+  gap: 12px;
+  min-height: 32px;
+  padding: 3px 6px 3px 10px;
+  background: linear-gradient(#2a6fc0, #1f5fae);
+  color: #ffffff;
+  flex-shrink: 0;
 }
 
 .gren-section-heading {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+.gren-section-hint {
   font-size: 11px;
-  font-weight: bold;
-  color: #000080; /* Dark Navy Blue */
-  letter-spacing: 0.1px;
-  user-select: none;
+  color: #dbe8f8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .gren-buttons-group {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 6px;
 }
 
-/* Classic Windows Beveled Buttons */
+/* Buttons */
 .gren-btn {
-  background-color: #d4d0c8;
-  color: #000000;
-  font-size: 11px;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  height: 22px;
-  min-width: 62px;
-  padding: 1px 12px;
-  border-top: 1px solid #ffffff;
-  border-left: 1px solid #ffffff;
-  border-right: 2px solid #404040;
-  border-bottom: 2px solid #404040;
-  border-radius: 0;
+  background-color: #ffffff;
+  color: var(--gren-blue-dark);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  height: 25px;
+  min-width: 72px;
+  padding: 0 12px;
+  border: 1px solid #a9bcd6;
+  border-radius: 2px;
   cursor: pointer;
   outline: none;
-  box-sizing: border-box;
-  text-align: center;
 }
 
 .gren-btn:hover:not(:disabled) {
-  background-color: #dedbd3;
+  background-color: var(--gren-hover);
+  border-color: var(--gren-blue);
+}
+
+.gren-btn:focus-visible {
+  box-shadow: 0 0 0 2px #ffd54f;
 }
 
 .gren-btn:active:not(:disabled) {
-  border-top: 2px solid #404040;
-  border-left: 2px solid #404040;
-  border-right: 1px solid #ffffff;
-  border-bottom: 1px solid #ffffff;
-  padding: 2px 11px 0 13px;
+  transform: translateY(1px);
 }
 
 .gren-btn:disabled {
-  color: #808080;
-  text-shadow: 1px 1px 0 #ffffff;
+  background-color: #e8edf4;
+  color: #95a6bd;
+  border-color: #c9d4e3;
   cursor: default;
-  border-top: 1px solid #ffffff;
-  border-left: 1px solid #ffffff;
-  border-right: 1px solid #808080;
-  border-bottom: 1px solid #808080;
 }
 
-/* Default Focused Button (Save in screenshot has inner dotted focus border) */
-.gren-btn.btn-save-default {
+.gren-btn-primary {
+  background-color: #0b3d79;
+  color: #ffffff;
+  border-color: #072a55;
+}
+
+.gren-btn-primary:hover:not(:disabled) {
+  background-color: #0e4c95;
+  border-color: #072a55;
+}
+
+.gren-btn-danger:hover:not(:disabled) {
+  background-color: #fdecec;
+  border-color: #c62828;
+  color: #b71c1c;
+}
+
+/* Table containers */
+.gren-table-container {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: #ffffff;
   position: relative;
-  border-top: 1px solid #ffffff;
-  border-left: 1px solid #ffffff;
-  border-right: 2px solid #000000;
-  border-bottom: 2px solid #000000;
-  box-shadow: inset 1px 1px 0px #ffffff, inset -1px -1px 0px #404040;
 }
 
-.gren-btn.btn-save-default::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  right: 2px;
-  bottom: 2px;
-  border: 1px dotted #000000;
-  pointer-events: none;
+.gren-table-scroll-area {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background-color: #ffffff;
 }
 
-/* Inline Edit Input inside Table */
+.gren-grid-table {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-family: inherit;
+  table-layout: fixed;
+}
+
+.gren-grid-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background-color: #e3ecf8;
+  color: var(--gren-navy);
+  font-weight: 700;
+  text-align: left;
+  padding: 4px 6px;
+  height: 26px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  border-right: 1px solid var(--gren-border);
+  border-bottom: 1px solid #a9bcd6;
+  white-space: nowrap;
+}
+
+.gren-grid-table .align-right {
+  text-align: right;
+}
+
+.gren-grid-table .align-center {
+  text-align: center;
+}
+
+.gren-grid-table tbody td {
+  height: 25px;
+  padding: 2px 6px;
+  border-right: 1px solid var(--gren-grid);
+  border-bottom: 1px solid var(--gren-grid);
+  color: var(--gren-navy);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background-color: #ffffff;
+}
+
+.gren-grid-table tbody tr:nth-child(even) td {
+  background-color: var(--gren-row-alt);
+}
+
+.gren-grid-table tbody tr:hover td {
+  background-color: var(--gren-hover);
+}
+
+.gren-grid-table tbody tr.selected td {
+  background-color: #cfe1f7;
+}
+
+.gren-grid-table tbody tr.fully-returned td {
+  color: #8a9bb3;
+}
+
+.gren-grid-table tbody tr.empty-row td,
+.gren-grid-table tbody tr.empty-row:hover td {
+  background-color: #ffffff;
+}
+
+.gren-empty-message {
+  text-align: center;
+  color: #7a8ca5 !important;
+  font-style: italic;
+}
+
+.gren-strong {
+  font-weight: 700;
+}
+
+/* Qty Return input */
+.gren-grid-table td.gren-qty-cell {
+  padding: 1px 3px;
+}
+
 .gren-cell-input {
   width: 100%;
-  height: 17px;
-  font-size: 11px;
+  height: 21px;
+  font-size: 12px;
+  font-weight: 700;
   font-family: inherit;
-  border: 1px solid #000080;
-  padding: 0 4px;
-  box-sizing: border-box;
+  border: 1px solid #8fb0dc;
+  border-radius: 2px;
+  padding: 0 5px;
   text-align: right;
-  background-color: #ffffff;
-  color: #000000;
+  background-color: #fffdf2;
+  color: var(--gren-navy);
   outline: none;
 }
 
-.gren-cell-input:focus {
-  background-color: #ffffdd;
-  border: 1px solid #ff0000;
+.gren-cell-input::placeholder {
+  font-weight: 400;
+  color: #9aabc2;
+  font-size: 11px;
 }
 
-/* Notifications Banner */
+.gren-cell-input:focus {
+  background-color: #fff8d6;
+  border-color: var(--gren-blue);
+  box-shadow: 0 0 0 2px rgba(31, 95, 174, 0.18);
+}
+
+.gren-cell-input.invalid {
+  background-color: #fdecec;
+  border-color: #c62828;
+  color: #b71c1c;
+}
+
+.gren-cell-input:disabled {
+  background-color: #f1f4f8;
+  border-color: #d5deea;
+}
+
+.gren-row-flag {
+  color: #c62828;
+  font-weight: 700;
+}
+
+.gren-row-remove {
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  font-size: 10px;
+  line-height: 1;
+  color: #b71c1c;
+  background: #ffffff;
+  border: 1px solid #e4b4b4;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.gren-row-remove:hover {
+  background: #c62828;
+  color: #ffffff;
+  border-color: #c62828;
+}
+
+/* Table footer (totals) */
+.gren-table-footer {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 4px 10px;
+  min-height: 26px;
+  font-size: 12px;
+  color: #3d5677;
+  background: #f4f7fb;
+  border-top: 1px solid var(--gren-border);
+  flex-shrink: 0;
+}
+
+.gren-table-footer strong {
+  color: var(--gren-navy);
+}
+
+.gren-footer-total {
+  margin-left: auto;
+}
+
+.gren-footer-total strong {
+  color: var(--gren-blue-dark);
+  font-size: 13px;
+}
+
+.gren-footer-error {
+  color: #b71c1c;
+  font-weight: 700;
+}
+
+/* Notifications */
 .gren-notification {
   position: fixed;
   bottom: 14px;
   right: 18px;
-  padding: 8px 16px;
-  border-radius: 2px;
+  padding: 9px 16px;
+  border-radius: 3px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   z-index: 1000;
-  box-shadow: 2px 2px 6px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 4px 14px rgba(15, 42, 74, 0.25);
   display: flex;
   align-items: center;
   gap: 8px;
+  max-width: 520px;
 }
 
 .gren-notification.success {
@@ -539,18 +645,15 @@
 
 .gren-notification.info {
   background-color: #e8f0fe;
-  color: #1a73e8;
+  color: #1a56b0;
   border: 1px solid #4285f4;
 }
 
-/* Classic Dialog Modal */
+/* Dialog (validation result) */
 .gren-modal-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: rgba(0, 0, 0, 0.4);
+  inset: 0;
+  background-color: rgba(15, 42, 74, 0.35);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -558,38 +661,31 @@
 }
 
 .gren-modal-window {
-  background-color: #d4d0c8;
-  border-top: 2px solid #ffffff;
-  border-left: 2px solid #ffffff;
-  border-right: 2px solid #404040;
-  border-bottom: 2px solid #404040;
-  box-shadow: 4px 4px 10px rgba(0, 0, 0, 0.5);
-  width: 440px;
+  background-color: #ffffff;
+  border: 1px solid var(--gren-border);
+  box-shadow: 0 10px 30px rgba(15, 42, 74, 0.35);
+  width: 460px;
   max-width: 90vw;
-  box-sizing: border-box;
 }
 
 .gren-modal-titlebar {
-  background-color: #000080;
+  background-color: var(--gren-blue);
   color: #ffffff;
-  padding: 3px 6px;
+  padding: 6px 8px 6px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
-  font-weight: bold;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .gren-modal-close-btn {
-  background-color: #d4d0c8;
-  color: #000000;
-  border-top: 1px solid #ffffff;
-  border-left: 1px solid #ffffff;
-  border-right: 1px solid #404040;
-  border-bottom: 1px solid #404040;
-  width: 16px;
-  height: 14px;
-  font-size: 9px;
+  background-color: transparent;
+  color: #ffffff;
+  border: none;
+  width: 22px;
+  height: 20px;
+  font-size: 11px;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -597,16 +693,157 @@
   padding: 0;
 }
 
+.gren-modal-close-btn:hover {
+  background-color: #e81123;
+}
+
 .gren-modal-content {
-  padding: 12px 14px;
-  font-size: 11px;
-  color: #000000;
-  line-height: 1.4;
+  padding: 14px 16px;
+  font-size: 12px;
+  color: var(--gren-navy);
+  line-height: 1.5;
 }
 
 .gren-modal-actions {
-  padding: 8px 14px 12px;
+  padding: 8px 16px 14px;
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* GRN history search picker */
+.gren-grn-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  max-width: 560px;
+}
+
+.gren-grn-search-input {
+  flex: 1;
+  min-width: 0;
+  border-radius: 2px 0 0 2px;
+}
+
+.gren-grn-search-btn {
+  height: 26px;
+  width: 28px;
+  font-size: 9px;
+  padding: 0;
+  color: #ffffff;
+  background: var(--gren-blue);
+  border: 1px solid var(--gren-blue-dark);
+  border-left: none;
+  border-radius: 0 2px 2px 0;
+  cursor: pointer;
+}
+
+.gren-grn-search-btn:hover {
+  background: var(--gren-blue-dark);
+}
+
+.gren-grn-search-panel {
+  position: absolute;
+  top: 28px;
+  left: 0;
+  z-index: 1000;
+  width: min(760px, 90vw);
+  max-height: 340px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid var(--gren-blue);
+  box-shadow: 0 8px 22px rgba(15, 42, 74, 0.25);
+}
+
+.gren-grn-search-panel table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.gren-grn-search-panel th {
+  position: sticky;
+  top: 0;
+  background: #e3ecf8;
+  color: var(--gren-navy);
+  text-align: left;
+  padding: 5px 8px;
+  font-size: 11px;
+  text-transform: uppercase;
+  border-bottom: 1px solid #a9bcd6;
+  white-space: nowrap;
+}
+
+.gren-grn-search-panel td {
+  padding: 4px 8px;
+  border-bottom: 1px solid #edf1f7;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--gren-navy);
+}
+
+.gren-grn-search-panel .align-right {
+  text-align: right;
+}
+
+.gren-grn-search-panel tr.active td {
+  background: var(--gren-blue);
+  color: #ffffff;
+}
+
+.gren-grn-search-panel tr.returned td {
+  color: #8a9bb3;
+}
+
+.gren-grn-search-panel tr.returned.active td {
+  color: #d6e2f2;
+}
+
+.gren-grn-search-empty {
+  text-align: center;
+  color: #7a8ca5 !important;
+  padding: 12px !important;
+  cursor: default !important;
+}
+
+/* Smaller laptops (1366 x 768) */
+@media (max-height: 800px) {
+  .gren-form-body {
+    padding: 6px 8px 8px;
+    gap: 6px;
+  }
+
+  .gren-header-box {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .gren-info-item {
+    padding: 3px 10px;
+  }
+
+  .gren-section-bar {
+    min-height: 29px;
+  }
+
+  .gren-grid-table tbody td {
+    height: 23px;
+  }
+
+  .gren-section-top,
+  .gren-section-mid,
+  .gren-section-bot {
+    min-height: 100px;
+  }
+}
+
+/* narrow action / flag column (remove button) */
+.gren-grid-table tbody td:last-child {
+  padding: 0 2px;
+}
+
+/* saved return line whose item is not in the linked GRN (older notes) */
+.gren-grid-table tbody tr.not-in-grn td {
+  color: #6b5d2e;
+  background-color: #fff8e1;
 }

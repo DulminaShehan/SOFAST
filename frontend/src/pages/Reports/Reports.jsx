@@ -7,6 +7,7 @@ import StockReportView from './StockReportView';
 import ManualStockReportView from './ManualStockReportView';
 import ReportsDashboardView from './ReportsDashboardView';
 import InvoiceReportView from './InvoiceReportView';
+import GrnGrenCombinedReportView from './GrnGrenCombinedReportView';
 import './Reports.css';
 
 /**
@@ -84,6 +85,7 @@ function Reports() {
     { id: 'top_selling', label: 'Top Selling Items Report', icon: '🔥' },
     { id: 'non_moving', label: 'Non Moving Inventory Report', icon: '⏳' },
     { id: 'goods_return_notes', label: 'Goods Return Notes (G.RE.N)', icon: '↩️' },
+    { id: 'grn_gren_combined', label: 'GRN & G.R.E.N. Report', icon: '🔁' },
   ];
 
   useEffect(() => {
@@ -1853,6 +1855,13 @@ function Reports() {
           ========================================================================= */}
       {activeReportTab === 'invoices' && (
         <InvoiceReportView onNavigateTab={handleTabSwitch} />
+      )}
+
+      {/* =========================================================================
+          FEATURE: GRN & G.R.E.N. COMBINED REPORT (received + returned to supplier in one report)
+          ========================================================================= */}
+      {activeReportTab === 'grn_gren_combined' && (
+        <GrnGrenCombinedReportView refreshKey={lastRefreshedAt} />
       )}
 
       {/* =========================================================================
