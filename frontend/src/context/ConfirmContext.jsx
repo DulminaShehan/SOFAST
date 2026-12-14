@@ -20,6 +20,7 @@ export function ConfirmProvider({ children }) {
     defaultFocus: 'yes', // 'yes' | 'no'
     yesLabel: 'Yes',
     noLabel: 'No',
+    okOnly: false,
     resolve: null,
   });
 
@@ -50,16 +51,19 @@ export function ConfirmProvider({ children }) {
       const defaultFocus = options.defaultFocus || 'yes';
       const yesLabel = options.yesLabel || 'Yes';
       const noLabel = options.noLabel || 'No';
+      // okOnly: plain message box with a single OK button (resolves true)
+      const okOnly = Boolean(options.okOnly);
 
-      setActiveFocus(defaultFocus);
+      setActiveFocus(okOnly ? 'yes' : defaultFocus);
       setDialogState({
         isOpen: true,
         title,
         message,
         icon,
-        defaultFocus,
-        yesLabel,
+        defaultFocus: okOnly ? 'yes' : defaultFocus,
+        yesLabel: okOnly ? (options.yesLabel || 'OK') : yesLabel,
         noLabel,
+        okOnly,
         resolve,
       });
     });
@@ -106,6 +110,7 @@ export function ConfirmProvider({ children }) {
         handleNo();
       } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Tab') {
         e.preventDefault();
+        if (dialogState.okOnly) return;
         setActiveFocus((prev) => {
           const next = prev === 'yes' ? 'no' : 'yes';
           if (next === 'yes' && yesBtnRef.current) yesBtnRef.current.focus();
@@ -125,7 +130,7 @@ export function ConfirmProvider({ children }) {
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [dialogState.isOpen, activeFocus, handleYes, handleNo]);
+  }, [dialogState.isOpen, dialogState.okOnly, activeFocus, handleYes, handleNo]);
 
   // Expose global window helper for easy programmatic access anywhere
   useEffect(() => {
@@ -176,6 +181,18 @@ export function ConfirmProvider({ children }) {
                     <line x1="16" y1="34" x2="28" y2="34" stroke="#64748b" strokeWidth="1.5" />
                     <line x1="16" y1="38" x2="24" y2="38" stroke="#64748b" strokeWidth="1.5" />
                   </svg>
+                ) : dialogState.icon === 'success' ? (
+                  /* Success Icon (green tick) */
+                  <svg className="sofast-msgbox-icon-img" viewBox="0 0 48 48" width="40" height="40">
+                    <circle cx="24" cy="24" r="20" fill="#16a34a" stroke="#15803d" strokeWidth="2" />
+                    <path d="M14 25 L21 32 L34 17" fill="none" stroke="#ffffff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                ) : dialogState.icon === 'error' ? (
+                  /* Error Icon (red cross) */
+                  <svg className="sofast-msgbox-icon-img" viewBox="0 0 48 48" width="40" height="40">
+                    <circle cx="24" cy="24" r="20" fill="#dc2626" stroke="#b91c1c" strokeWidth="2" />
+                    <path d="M16 16 L32 32 M32 16 L16 32" stroke="#ffffff" strokeWidth="4.5" strokeLinecap="round" />
+                  </svg>
                 ) : dialogState.icon === 'warning' ? (
                   /* Classic Windows Warning Icon */
                   <svg className="sofast-msgbox-icon-img" viewBox="0 0 48 48" width="40" height="40">
@@ -216,15 +233,17 @@ export function ConfirmProvider({ children }) {
                 {dialogState.yesLabel}
               </button>
 
-              <button
-                type="button"
-                ref={noBtnRef}
-                className={`sofast-msgbox-btn ${activeFocus === 'no' ? 'has-focus' : ''}`}
-                onClick={handleNo}
-                onFocus={() => setActiveFocus('no')}
-              >
-                {dialogState.noLabel}
-              </button>
+              {!dialogState.okOnly && (
+                <button
+                  type="button"
+                  ref={noBtnRef}
+                  className={`sofast-msgbox-btn ${activeFocus === 'no' ? 'has-focus' : ''}`}
+                  onClick={handleNo}
+                  onFocus={() => setActiveFocus('no')}
+                >
+                  {dialogState.noLabel}
+                </button>
+              )}
             </div>
           </div>
         </div>

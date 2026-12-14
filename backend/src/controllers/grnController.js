@@ -119,7 +119,10 @@ export const applyGrnStockMovement = async ({
   const record = await findItemOrManualRecord(code, line?.manualItemId);
   const formattedDateStr = new Date(grnDate).toISOString().split('T')[0];
   const locToSet = line?.locationCode || line?.location || location || 'Main Store';
-  const unitPrice = parseFloat(line?.unitPrice !== undefined ? line.unitPrice : (line?.price || 0)) || 0;
+  const grossUnitPrice = parseFloat(line?.unitPrice !== undefined ? line.unitPrice : (line?.price || 0)) || 0;
+  // The GRN discount is given by the supplier, so the real cost is the price after discount
+  const supplierDiscPct = Math.min(100, Math.max(0, parseFloat(line?.discount !== undefined ? line.discount : (line?.discountPercentage || 0)) || 0));
+  const unitPrice = Math.round(grossUnitPrice * (1 - supplierDiscPct / 100) * 100) / 100;
   const sellingPrice = parseFloat(line?.sellingPrice !== undefined ? line.sellingPrice : 0) || 0;
 
   // 1. If Item Master record exists: update inventory stock atomically
@@ -1130,8 +1133,12 @@ export const getItemGrnHistory = async (req, res, next) => {
         currentStock = 0;
       }
     }
+    // L.P.C. = last purchase cost after the supplier discount
     const latestCost = latestRecord
-      ? (latestRecord.purchasePrice !== undefined ? Number(latestRecord.purchasePrice) : Number(latestRecord.price))
+      ? Math.round(
+          (latestRecord.purchasePrice !== undefined ? Number(latestRecord.purchasePrice) : Number(latestRecord.price)) *
+          (1 - Math.min(100, Math.max(0, Number(latestRecord.discount) || 0)) / 100) * 100
+        ) / 100
       : null;
     const lpc = latestCost !== null
       ? Number(latestCost).toFixed(2)

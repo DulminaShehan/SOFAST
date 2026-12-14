@@ -8,7 +8,6 @@ import { useConfirm } from '../../context/ConfirmContext';
 import './GoodReceiveNote.css';
 
 // Classic window icon
-const windowIcon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f59e0b' d='M12 2L2 7l10 5 10-5-10-5z'/%3E%3Cpath fill='%232563eb' d='M2 17l10 5V12L2 7v10z'/%3E%3Cpath fill='%231d4ed8' d='M22 17l-10 5V12l10-5v10z'/%3E%3C/svg%3E";
 
 /**
  * Good Receive Note (GRN) Module
@@ -99,6 +98,21 @@ function GoodReceiveNote() {
     isOpen: false,
     discountPercent: '',
   });
+
+  // Quick "New Item" pop-up (register an unregistered item without leaving the GRN)
+  const EMPTY_NEW_ITEM = {
+    code: '',
+    description: '',
+    category: '',
+    subCategory: '',
+    location: 'Main Store',
+    costPrice: '',
+    sellingPrice: '',
+    barcode: '',
+  };
+  const [newItemModal, setNewItemModal] = useState({ isOpen: false, saving: false, error: '', form: EMPTY_NEW_ITEM });
+  const [newItemLookups, setNewItemLookups] = useState({ categories: [], subCategories: [], categorySubCategoryMap: {}, locations: [] });
+  const newItemDescRef = useRef(null);
 
   // Ref for Code Input focus
   const itemCodeInputRef = useRef(null);
@@ -319,6 +333,12 @@ function GoodReceiveNote() {
 
   // Helper: compute total value of all line items
   const totalGrnValue = lineItems.reduce((acc, item) => acc + (parseFloat(item.value) || 0), 0);
+  // Gross (before supplier discount) and total supplier discount for the summary box
+  const totalGrossValue = lineItems.reduce(
+    (acc, item) => acc + Math.round((parseFloat(item.price) || 0) * (parseFloat(item.quantity) || 0) * 100) / 100,
+    0
+  );
+  const totalSupplierDiscount = Math.max(0, Math.round((totalGrossValue - totalGrnValue) * 100) / 100);
 
   // Handle GRN Header Changes
   const handleHeaderChange = (e) => {
@@ -428,6 +448,20 @@ function GoodReceiveNote() {
     }
   };
 
+  // Last GRN text for items never received through a GRN (e.g. imported opening stock)
+  const noGrnLabel = (item) => {
+    const d = item?.lastImportDate ? new Date(item.lastImportDate) : null;
+    if (d && !Number.isNaN(d.getTime())) return `Opening Stock (${d.toISOString().split('T')[0]})`;
+    return 'No GRN yet';
+  };
+
+  // Last purchase cost: last GRN price, else average/cost price from Item Master
+  const getItemLastCost = (item) => {
+    const candidates = [item?.lastGrnPrice, item?.averageCost, item?.costPrice, item?.cost];
+    const found = candidates.map(Number).find((n) => Number.isFinite(n) && n > 0);
+    return found || 0;
+  };
+
   // Load real historical GRN records for selected item
   const fetchItemHistory = async (itemCode, loc) => {
     if (!itemCode || !itemCode.trim()) {
@@ -449,13 +483,14 @@ function GoodReceiveNote() {
           if (prev.code && prev.code.trim().toLowerCase() !== cleanCode.toLowerCase()) {
             return prev;
           }
-          const lpcVal = summary?.lpc !== undefined && summary.lpc !== null ? summary.lpc : prev.lpc;
-          const unitPrice =
-            prev.price !== '' && prev.price !== '0' && prev.price !== 0
-              ? prev.price
-              : summary?.lpc > 0
+          const lpcVal =
+            summary?.lpc !== undefined && summary.lpc !== null && Number(summary.lpc) > 0
               ? summary.lpc
-              : backendItem?.lastGrnPrice || prev.price || '';
+              : prev.lpc !== '' && prev.lpc !== '-' && Number(prev.lpc) > 0
+              ? prev.lpc
+              : getItemLastCost(backendItem).toFixed(2);
+          // Purchase Price is typed by the user; history price is shown only in L.P.C.
+          const unitPrice = prev.price;
           const qtyVal = prev.quantity || 1;
           const discVal = prev.discount || '0';
 
@@ -463,7 +498,12 @@ function GoodReceiveNote() {
             ...prev,
             closingStock: summary?.closingStock !== undefined ? summary.closingStock : prev.closingStock,
             location: summary?.location || prev.location || 'Main Store',
-            lastGrn: summary?.lastGrn || prev.lastGrn || '-',
+            lastGrn:
+              summary?.hasGrnHistory && summary?.lastGrn
+                ? summary.lastGrn
+                : summary?.lastGrn && summary.lastGrn !== '-'
+                ? summary.lastGrn
+                : noGrnLabel(backendItem),
             lpc: lpcVal,
             price: unitPrice,
             sellPrice:
@@ -484,15 +524,16 @@ function GoodReceiveNote() {
 
   // Populate item details when matching an item
   const populateItemDetails = (item, currentQty = 1, currentDiscount = '0') => {
-    const unitPrice = item.lastGrnPrice || item.averageCost || 0;
+    // Purchase Price is left empty for the user to type (last cost shows in L.P.C.)
+    const unitPrice = '';
     // Company Price (W/OT Discount Price) from Item Master
     const sellPrice = item.sellingPrice !== undefined && item.sellingPrice !== null && item.sellingPrice !== ''
       ? item.sellingPrice
       : (item.finalSellingPrice || 0);
     const stock = item.quantity !== undefined ? item.quantity : (item.stockInHand !== undefined ? item.stockInHand : 0);
     const loc = item.location || 'Main Store';
-    const lastGrnInfo = item.lastGrn || item.lastGrnDate || '-';
-    const lpcVal = item.lastGrnPrice !== undefined ? Number(item.lastGrnPrice).toFixed(2) : '0.00';
+    const lastGrnInfo = item.lastGrn || item.lastGrnDate || noGrnLabel(item);
+    const lpcVal = getItemLastCost(item).toFixed(2);
 
     return {
       code: item.code || '',
@@ -548,6 +589,16 @@ function GoodReceiveNote() {
 
   // Handle Barcode Scanner / Enter key press on Code field
   const handleCodeKeyDown = async (e) => {
+    if (e.key === 'F2') {
+      e.preventDefault();
+      openNewItemModal(getUnregisteredTypedCode());
+      return;
+    }
+    if (e.key === 'F3') {
+      e.preventDefault();
+      setLookupModal({ isOpen: true, type: 'item', title: 'Select Item from Item Master', search: itemEntry.description ? '' : itemEntry.code || '' });
+      return;
+    }
     if (e.key === 'Enter') {
       e.preventDefault();
       const query = (itemEntry.code || '').trim().toLowerCase();
@@ -661,7 +712,19 @@ function GoodReceiveNote() {
           return;
         }
 
-        showNotification(`Item code '${itemEntry.code.trim()}' not found in Item Master or Manual Stock`, 'warning');
+        setLoading(false);
+        const missingCode = itemEntry.code.trim();
+        const create = await confirm({
+          title: 'SOFAST POS - Item Not Found',
+          message: `Item code '${missingCode}' is not registered in Item Master. Create it now?`,
+          icon: 'question',
+          defaultFocus: 'yes',
+        });
+        if (create) {
+          openNewItemModal(missingCode);
+        } else {
+          showNotification(`Item code '${missingCode}' not found in Item Master or Manual Stock`, 'warning');
+        }
       } catch (err) {
         showNotification(`Item code '${query}' not found in Item Master or Manual Stock`, 'warning');
       } finally {
@@ -698,6 +761,156 @@ function GoodReceiveNote() {
       }
     } catch (e) {
       // ignore blur lookup error
+    }
+  };
+
+  // The code typed in the entry row, but only if it is NOT an existing item
+  // (so it can be used as the code of the item being registered)
+  const getUnregisteredTypedCode = () => {
+    const typed = String(itemEntry.code || '').trim();
+    if (!typed) return '';
+    const q = typed.toLowerCase();
+    const known = itemsList.some(
+      (i) =>
+        String(i.code || '').trim().toLowerCase() === q ||
+        String(i.barcode || i.barCode || '').trim().toLowerCase() === q
+    );
+    return known ? '' : typed;
+  };
+
+  // ---------- Quick "New Item" pop-up ----------
+  const openNewItemModal = (prefillCode = '') => {
+    if (isRecordPosted) {
+      showNotification('This GRN is already posted. Start a new GRN to add items.', 'warning');
+      return;
+    }
+    const price = itemEntry.price !== '' && itemEntry.price !== undefined ? String(itemEntry.price) : '';
+    setNewItemModal({
+      isOpen: true,
+      saving: false,
+      error: '',
+      form: {
+        ...EMPTY_NEW_ITEM,
+        code: String(prefillCode || '').trim().toUpperCase(),
+        costPrice: price,
+        sellingPrice: itemEntry.sellPrice !== '' && itemEntry.sellPrice !== undefined ? String(itemEntry.sellPrice) : '',
+        location: itemEntry.location || 'Main Store',
+      },
+    });
+    // Load category / location suggestions (once per screen)
+    if (newItemLookups.categories.length === 0) {
+      api
+        .get('/items/lookup-options')
+        .then((res) => {
+          if (res?.data?.data) {
+            setNewItemLookups((prev) => ({ ...prev, ...res.data.data }));
+          }
+        })
+        .catch(() => {});
+    }
+  };
+
+  const closeNewItemModal = () => {
+    setNewItemModal({ isOpen: false, saving: false, error: '', form: EMPTY_NEW_ITEM });
+    setTimeout(() => itemCodeInputRef.current?.focus(), 0);
+  };
+
+  const handleNewItemFieldChange = (e) => {
+    const { name, value } = e.target;
+    setNewItemModal((prev) => ({
+      ...prev,
+      error: '',
+      form: { ...prev.form, [name]: name === 'code' ? value.toUpperCase() : value },
+    }));
+  };
+
+  const handleSaveNewItem = async () => {
+    if (newItemModal.saving) return;
+    const f = newItemModal.form;
+    const code = f.code.trim();
+    const description = f.description.trim();
+    if (!code) {
+      setNewItemModal((prev) => ({ ...prev, error: 'Item code is required.' }));
+      return;
+    }
+    if (!description) {
+      setNewItemModal((prev) => ({ ...prev, error: 'Description is required.' }));
+      newItemDescRef.current?.focus();
+      return;
+    }
+    const cost = Number(f.costPrice) || 0;
+    const selling = Number(f.sellingPrice) || 0;
+    if (cost < 0 || selling < 0) {
+      setNewItemModal((prev) => ({ ...prev, error: 'Prices cannot be negative.' }));
+      return;
+    }
+
+    // Supplier comes from the GRN header
+    const supp = suppliersList.find(
+      (s) => String(s.code || '').toLowerCase() === String(grnHeader.supplierCode || '').toLowerCase()
+    );
+
+    const payload = {
+      code,
+      description,
+      category: f.category.trim(),
+      subCategory: f.subCategory.trim(),
+      location: f.location.trim() || 'Main Store',
+      sellingPrice: selling,
+      // Blank barcode = backend generates the next unique 200-series barcode
+      barcode: f.barcode.trim(),
+      barCode: f.barcode.trim(),
+      costPrice: cost,
+      averageCost: cost,
+      supplier: grnHeader.supplierName || '',
+      supplierCode: grnHeader.supplierCode || '',
+      suppCode: grnHeader.supplierCode || '',
+      supplierId: supp?._id || null,
+      remark: `Created from GRN ${grnHeader.grnNumber || grnHeader.no || ''}`.trim(),
+      status: 'A',
+      stockInHand: 0,
+      quantity: 0,
+    };
+
+    setNewItemModal((prev) => ({ ...prev, saving: true, error: '' }));
+    try {
+      const res = await api.post('/items', payload);
+      const created = res?.data?.data;
+      if (!res?.data?.success || !created) {
+        throw new Error(res?.data?.message || 'Failed to create item');
+      }
+
+      // Make the new item available to every lookup on this screen immediately
+      setItemsList((prev) => [created, ...prev.filter((i) => i.code !== created.code)]);
+
+      // Fill the GRN entry row with the new item (keeping the cost typed in the pop-up)
+      const itemObj = populateItemDetails(created, itemEntry.quantity || 1, itemEntry.discount || '0');
+      if (f.costPrice !== '') {
+        itemObj.price = cost;
+        itemObj.value = computeItemValue(cost, itemObj.quantity, itemObj.discount);
+      }
+      setItemEntry({
+        ...itemObj,
+        isManualItem: false,
+        manualItemId: null,
+        manualCode: '',
+        previouslySoldQty: 0,
+      });
+      setPotentialManualMatch(null);
+      setItemHistory([]);
+
+      setNewItemModal({ isOpen: false, saving: false, error: '', form: EMPTY_NEW_ITEM });
+      showNotification(
+        `Item '${created.code}' registered in Item Master (Barcode ${created.barcode || '-'}). Enter the quantity.`,
+        'success'
+      );
+      setTimeout(() => {
+        grnQtyInputRef.current?.focus();
+        grnQtyInputRef.current?.select();
+      }, 0);
+    } catch (err) {
+      const msg = err?.response?.data?.message || err?.message || 'Failed to create item';
+      setNewItemModal((prev) => ({ ...prev, saving: false, error: msg }));
     }
   };
 
@@ -762,7 +975,8 @@ function GoodReceiveNote() {
   // Add line item directly (e.g. from barcode scan)
   const addLineItemDirectly = (itemObj) => {
     const qty = parseFloat(itemObj.quantity) || 1;
-    const price = parseFloat(itemObj.price) || 0;
+    // Barcode mode adds without stopping, so fall back to the last purchase cost
+    const price = parseFloat(itemObj.price) || parseFloat(itemObj.lpc) || 0;
     const sellPrice = parseFloat(itemObj.sellPrice) || 0;
     const disc = parseFloat(itemObj.discount) || 0;
     const val = parseFloat(computeItemValue(price, qty, disc));
@@ -833,6 +1047,12 @@ function GoodReceiveNote() {
     const qty = parseFloat(itemEntry.quantity) || 1;
     if (qty <= 0) {
       showNotification('Please enter a valid Quantity (> 0)', 'error');
+      return;
+    }
+
+    if (itemEntry.price === '' || itemEntry.price === null || itemEntry.price === undefined || Number.isNaN(parseFloat(itemEntry.price))) {
+      showNotification('Please enter the Purchase Price', 'error');
+      grnPriceInputRef.current?.focus();
       return;
     }
 
@@ -958,7 +1178,7 @@ function GoodReceiveNote() {
   };
 
   // 1. BUTTON: NEW
-  const handleNew = async () => {
+  const handleNew = async ({ silent = false } = {}) => {
     setActiveGrnId(null);
     setIsRecordPosted(false);
     setLineItems([]);
@@ -1011,7 +1231,8 @@ function GoodReceiveNote() {
       });
     }
 
-    showNotification('Initialized new Good Receive Note', 'info');
+    if (!silent) showNotification('Initialized new Good Receive Note', 'info');
+    setTimeout(() => itemCodeInputRef.current?.focus(), 0);
   };
 
   // 2. BUTTON: VALIDATE
@@ -1058,6 +1279,27 @@ function GoodReceiveNote() {
   };
 
   // 3. BUTTON: SAVE (Prompts to Post to Stock or Save as Draft)
+  // Message box shown after a GRN is saved / posted
+  const showGrnSavedMessage = (savedGrn, savedLines, heading) => {
+    const fmtRs = (n) => `Rs. ${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const total = savedLines.reduce((a, li) => a + (parseFloat(li.value) || 0), 0);
+    const qty = savedLines.reduce((a, li) => a + (parseFloat(li.quantity) || 0), 0);
+    const lines = [
+      heading,
+      '',
+      `GRN No: ${savedGrn?.grnNumber || grnHeader.grnNumber || '-'}`,
+      `Supplier: ${savedGrn?.supplierName || grnHeader.supplierName || grnHeader.supplierCode || '-'}`,
+      `Items: ${savedLines.length}   Qty: ${qty}`,
+      `GRN Total: ${fmtRs(total)}`,
+      '',
+      savedGrn?.isPosted ? 'Status: POSTED TO STOCK' : 'Status: SAVED AS DRAFT (stock not updated)',
+    ];
+    return confirm({ title: 'SOFAST POS - GRN Saved', message: lines.join('\n'), icon: 'success', okOnly: true });
+  };
+
+  const showGrnErrorMessage = (msg) =>
+    confirm({ title: 'SOFAST POS - GRN Error', message: msg, icon: 'error', okOnly: true });
+
   const handleSave = async () => {
     if (!grnHeader.supplierCode || grnHeader.supplierCode.trim() === '') {
       showNotification('Please select a Supplier before saving', 'error');
@@ -1163,29 +1405,24 @@ function GoodReceiveNote() {
 
       if (res.data && res.data.success) {
         const savedGrn = res.data.data;
-        setActiveGrnId(savedGrn._id);
-        setIsRecordPosted(Boolean(savedGrn.isPosted));
+
+        // Saved: show message box, then start a fresh GRN straight away
+        const savedMsg = showGrnSavedMessage(savedGrn, currentLineItems, 'GRN saved successfully.');
+        await handleNew({ silent: true });
         showNotification(
-          `GRN '${savedGrn.grnNumber || grnHeader.grnNumber}' saved successfully (${savedGrn.isPosted ? 'POSTED TO STOCK' : 'SAVED AS DRAFT'})!`,
+          `GRN '${savedGrn.grnNumber || grnHeader.grnNumber}' saved successfully (${savedGrn.isPosted ? 'POSTED TO STOCK' : 'SAVED AS DRAFT'}). New GRN ready.`,
           'success'
         );
+        savedMsg.then(() => itemCodeInputRef.current?.focus());
 
-        // Refresh Items and GRN list from backend so Closing Stock & Item Master displays real updated values
-        const [grnsRes, itemsRes] = await Promise.all([
-          api.get('/grn?limit=100').catch(() => null),
-          api.get('/items?limit=2000').catch(() => null),
-        ]);
-        if (grnsRes?.data?.data) setGrnList(grnsRes.data.data);
-        if (itemsRes?.data?.data) setItemsList(itemsRes.data.data);
-
-        // Refresh item history if item is being viewed
-        if (itemEntry.code) {
-          fetchItemHistory(itemEntry.code, itemEntry.location);
-        }
+        // Refresh GRN list and ALL items in the background so closing stock / LPC are up to date
+        api.get('/grn?limit=100').then((r) => r?.data?.data && setGrnList(r.data.data)).catch(() => {});
+        api.get('/items?limit=all').then((r) => r?.data?.data && setItemsList(r.data.data)).catch(() => {});
       }
     } catch (err) {
       const msg = err.response?.data?.message || 'Failed to save GRN';
       showNotification(msg, 'error');
+      showGrnErrorMessage(`GRN was NOT saved.\n\n${msg}`);
     } finally {
       setLoading(false);
     }
@@ -1281,11 +1518,12 @@ function GoodReceiveNote() {
           `GRN '${savedGrn.grnNumber || grnHeader.grnNumber}' updated & stock posted successfully!`,
           'success'
         );
+        showGrnSavedMessage(savedGrn, currentLineItems, 'GRN updated and posted to stock successfully.');
 
         // Refresh Items and GRN list from backend so Closing Stock displays real updated values
         const [grnsRes, itemsRes] = await Promise.all([
           api.get('/grn?limit=100').catch(() => null),
-          api.get('/items?limit=2000').catch(() => null),
+          api.get('/items?limit=all').catch(() => null),
         ]);
         if (grnsRes?.data?.data) setGrnList(grnsRes.data.data);
         if (itemsRes?.data?.data) setItemsList(itemsRes.data.data);
@@ -1298,6 +1536,7 @@ function GoodReceiveNote() {
     } catch (err) {
       const msg = err.response?.data?.message || 'Failed to update and post GRN';
       showNotification(msg, 'error');
+      showGrnErrorMessage(`GRN was NOT updated / posted.\n\n${msg}`);
     } finally {
       setLoading(false);
     }
@@ -1330,11 +1569,11 @@ function GoodReceiveNote() {
       const res = await api.delete(`/grn/${activeGrnId}`);
       if (res.data && res.data.success) {
         showNotification(`GRN '${grnHeader.grnNumber}' deleted successfully`, 'success');
-        handleNew();
+        handleNew({ silent: true });
         // Refresh items and grn list
         const [grnsRes, itemsRes] = await Promise.all([
           api.get('/grn?limit=100').catch(() => null),
-          api.get('/items?limit=2000').catch(() => null),
+          api.get('/items?limit=all').catch(() => null),
         ]);
         if (grnsRes?.data?.data) setGrnList(grnsRes.data.data);
         if (itemsRes?.data?.data) setItemsList(itemsRes.data.data);
@@ -1365,7 +1604,7 @@ function GoodReceiveNote() {
 
     setLineItems(updated);
     setDiscountModal({ isOpen: false, discountPercent: '' });
-    showNotification(`Applied ${pct}% discount across all items`, 'success');
+    showNotification(`Applied ${pct}% supplier discount to all items`, 'success');
   };
 
   // 7. BUTTON: DOWNLOAD / EXCEL
@@ -1385,7 +1624,7 @@ function GoodReceiveNote() {
       ['Master PO', grnHeader.masterPo],
       ['Status', isRecordPosted ? 'POSTED' : 'DRAFT'],
       [],
-      ['Code', 'Description', 'Price', 'Sell. Price', 'Quantity', 'Discount (%)', 'Value'],
+      ['Code', 'Description', 'Price', 'Sell. Price', 'Quantity', 'Supplier Disc (%)', 'Value'],
       ...lineItems.map((li) => [
         li.code,
         li.description,
@@ -1490,264 +1729,223 @@ function GoodReceiveNote() {
         )}
 
         <div className="grn-window-frame">
-          {/* Exact Window Title Bar matching screenshot: Data Entry of Goods Received */}
-          <div className="grn-dialog-titlebar">
-            <div className="grn-titlebar-left">
-              <img src={windowIcon} alt="" className="grn-window-icon" />
-              <span className="grn-window-title">Data Entry of Goods Received</span>
-            </div>
-            <div className="grn-dialog-controls">
-              <button type="button" className="dialog-control-btn" aria-label="Minimize">&#8212;</button>
-              <button type="button" className="dialog-control-btn" aria-label="Maximize">&#9633;</button>
-              <button
-                type="button"
-                className="dialog-control-btn close"
-                aria-label="Close"
-                onClick={() => navigate('/management')}
-              >
-                &#x2715;
-              </button>
-            </div>
-          </div>
-
           <div className="grn-panel-container">
-            {/* Top Form Section (GRN, Date, Supplier & Top Right Buttons) */}
-            <div className="grn-header-section">
-              <div className="grn-header-fields" onKeyDown={(e) => handleEnterNavigation(e, { finalAction: () => itemCodeInputRef.current?.focus() })}>
-                {/* Row 1: GRN | Date | Supplier */}
-                <div className="grn-row">
-                  <span className="grn-label-blue">GRN</span>
-                  <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
-                    <input
-                      type="text"
-                      name="grnNumber"
-                      className="grn-input"
-                      style={{ width: '105px', fontWeight: 'bold', color: '#000080', fontSize: '15px' }}
-                      value={grnHeader.grnNumber}
-                      onChange={handleHeaderChange}
-                      title="GRN Number"
-                    />
-                    {grnList.length > 0 && (
+            {/* ===== 1. GRN DETAILS ===== */}
+            <section className="grn-card">
+              <div className="grn-card-header">
+                <span className="grn-card-title">GRN Details</span>
+                {isRecordPosted ? (
+                  <span className="grn-status-badge posted" title="Stock has been posted to Item Master & Sales Invoice">POSTED</span>
+                ) : activeGrnId ? (
+                  <span className="grn-status-badge draft" title="Draft only - Stock has NOT been posted yet. Click Update to post.">DRAFT</span>
+                ) : (
+                  <span className="grn-status-badge new" title="New GRN - not saved yet">NEW</span>
+                )}
+              </div>
+              <div className="grn-card-body grn-header-section">
+                <div
+                  className="grn-header-fields"
+                  onKeyDown={(e) => handleEnterNavigation(e, { finalAction: () => itemCodeInputRef.current?.focus() })}
+                >
+                  <div className="grn-form-grid">
+                    {/* Row 1 */}
+                    <div className="grn-field">
+                      <span className="grn-field-label">GRN No.</span>
+                      <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+                        <input
+                          type="text"
+                          name="grnNumber"
+                          className="grn-input"
+                          style={{ width: '120px', fontWeight: 'bold', color: '#0b3a75', fontSize: '15px' }}
+                          value={grnHeader.grnNumber}
+                          onChange={handleHeaderChange}
+                          title="GRN Number"
+                        />
+                        {grnList.length > 0 && (
+                          <select
+                            className="grn-select"
+                            style={{ width: '20px', marginLeft: '-20px', opacity: 0 }}
+                            onChange={(e) => handleSelectExistingGrn(e.target.value)}
+                            value=""
+                            title="Select previous saved GRN"
+                          >
+                            <option value="">-- Select Saved GRN --</option>
+                            {grnList.map((g) => (
+                              <option key={g._id} value={g.grnNumber}>
+                                {g.grnNumber} ({g.supplierCode} - {g.date ? String(g.date).substring(0, 10) : ''})
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grn-field">
+                      <span className="grn-field-label">Date</span>
+                      <input
+                        type="date"
+                        name="date"
+                        className="grn-input"
+                        style={{ flex: 1, minWidth: 0 }}
+                        value={grnHeader.date}
+                        onChange={handleHeaderChange}
+                      />
+                    </div>
+
+                    <div className="grn-field">
+                      <span className="grn-field-label">Supplier</span>
+                      <input
+                        type="text"
+                        name="supplierCode"
+                        list="grn-supplier-code-datalist"
+                        className="grn-input"
+                        style={{ width: '100px' }}
+                        placeholder="Code..."
+                        value={grnHeader.supplierCode}
+                        onChange={handleHeaderChange}
+                        autoComplete="off"
+                      />
+                      <button
+                        type="button"
+                        className="grn-btn-lookup"
+                        title="Search Suppliers from Database"
+                        onClick={() =>
+                          setLookupModal({
+                            isOpen: true,
+                            type: 'supplier',
+                            title: 'Select Supplier from Database',
+                            search: '',
+                          })
+                        }
+                      >
+                        ...
+                      </button>
                       <select
                         className="grn-select"
-                        style={{ width: '20px', marginLeft: '-20px', opacity: 0 }}
-                        onChange={(e) => handleSelectExistingGrn(e.target.value)}
-                        value=""
-                        title="Select previous saved GRN"
+                        style={{ flex: 1, minWidth: '120px' }}
+                        value={grnHeader.supplierCode}
+                        onChange={(e) => {
+                          const code = e.target.value;
+                          const match = suppliersList.find((s) => s.code === code);
+                          setGrnHeader((prev) => ({
+                            ...prev,
+                            supplierCode: code,
+                            supplierName: match ? match.name : '',
+                          }));
+                        }}
+                        title="Quick select supplier"
                       >
-                        <option value="">-- Select Saved GRN --</option>
-                        {grnList.map((g) => (
-                          <option key={g._id} value={g.grnNumber}>
-                            {g.grnNumber} ({g.supplierCode} - {g.date ? String(g.date).substring(0, 10) : ''})
+                        <option value="">-- Select Supplier --</option>
+                        {suppliersList.map((s) => (
+                          <option key={s._id || s.code} value={s.code}>
+                            {s.code} - {s.name}
                           </option>
                         ))}
                       </select>
-                    )}
-                    {isRecordPosted ? (
-                      <span
-                        title="Stock has been posted to Item Master & Sales Invoice"
-                        style={{
-                          marginLeft: '6px',
-                          padding: '2px 6px',
-                          fontSize: '11px',
-                          fontWeight: 'bold',
-                          backgroundColor: '#d1fae5',
-                          color: '#065f46',
-                          border: '1px solid #10b981',
-                          borderRadius: '2px',
+                    </div>
+
+                    <div className="grn-field">
+                      <span className="grn-field-label">Supplier Name</span>
+                      <input
+                        type="text"
+                        name="supplierName"
+                        list="grn-supplier-name-datalist"
+                        className="grn-input"
+                        style={{ flex: 1, minWidth: 0 }}
+                        placeholder="Supplier Name"
+                        value={grnHeader.supplierName}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setGrnHeader((prev) => ({ ...prev, supplierName: val }));
+                          const match = suppliersList.find(
+                            (s) => s.name?.toLowerCase() === val.trim().toLowerCase()
+                          );
+                          if (match) {
+                            setGrnHeader((prev) => ({
+                              ...prev,
+                              supplierCode: match.code,
+                              supplierName: match.name,
+                            }));
+                          }
                         }}
+                        autoComplete="off"
+                      />
+                      <datalist id="grn-supplier-code-datalist">
+                        {suppliersList.map((s) => (
+                          <option key={s._id || s.code} value={s.code}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </datalist>
+                      <datalist id="grn-supplier-name-datalist">
+                        {suppliersList.map((s) => (
+                          <option key={s._id || s.code} value={s.name}>
+                            {s.code}
+                          </option>
+                        ))}
+                      </datalist>
+                    </div>
+
+                    {/* Row 2 */}
+                    <div className="grn-field">
+                      <span className="grn-field-label">Paid By</span>
+                      <select
+                        name="paidBy"
+                        className="grn-select"
+                        style={{ flex: 1, minWidth: 0 }}
+                        value={grnHeader.paidBy}
+                        onChange={handleHeaderChange}
                       >
-                        POSTED
-                      </span>
-                    ) : activeGrnId ? (
-                      <span
-                        title="Draft only - Stock has NOT been posted yet. Click Update or Process to post."
-                        style={{
-                          marginLeft: '6px',
-                          padding: '2px 6px',
-                          fontSize: '11px',
-                          fontWeight: 'bold',
-                          backgroundColor: '#fef3c7',
-                          color: '#92400e',
-                          border: '1px solid #f59e0b',
-                          borderRadius: '2px',
-                        }}
-                      >
-                        DRAFT
-                      </span>
-                    ) : null}
+                        <option value="Cash">Cash</option>
+                        <option value="Card">Card</option>
+                        <option value="Credit">Credit</option>
+                        <option value="Online Transfer">Online Transfer</option>
+                      </select>
+                    </div>
+
+                    <div className="grn-field">
+                      <span className="grn-field-label">Invoice No</span>
+                      <input
+                        type="text"
+                        name="supplierInvoiceNo"
+                        className="grn-input"
+                        style={{ flex: 1, minWidth: 0 }}
+                        placeholder="Supplier invoice no."
+                        value={grnHeader.supplierInvoiceNo}
+                        onChange={handleHeaderChange}
+                      />
+                    </div>
+
+                    <div className="grn-field">
+                      <span className="grn-field-label">Master P.O.</span>
+                      <input
+                        type="text"
+                        name="masterPo"
+                        className="grn-input"
+                        style={{ flex: 1, minWidth: 0 }}
+                        placeholder="PO-..."
+                        value={grnHeader.masterPo}
+                        onChange={handleHeaderChange}
+                      />
+                    </div>
+
                   </div>
-
-                  <span className="grn-label-blue" style={{ marginLeft: '14px' }}>Date</span>
-                  <input
-                    type="date"
-                    name="date"
-                    className="grn-input"
-                    style={{ width: '145px' }}
-                    value={grnHeader.date}
-                    onChange={handleHeaderChange}
-                  />
-
-                  <span className="grn-label-blue" style={{ marginLeft: '14px' }}>Supplier</span>
-                  <input
-                    type="text"
-                    name="supplierCode"
-                    list="grn-supplier-code-datalist"
-                    className="grn-input"
-                    style={{ width: '105px' }}
-                    placeholder="Code..."
-                    value={grnHeader.supplierCode}
-                    onChange={handleHeaderChange}
-                    autoComplete="off"
-                  />
-                  <button
-                    type="button"
-                    className="grn-btn-lookup"
-                    title="Search Suppliers from Database"
-                    onClick={() =>
-                      setLookupModal({
-                        isOpen: true,
-                        type: 'supplier',
-                        title: 'Select Supplier from Database',
-                        search: '',
-                      })
-                    }
-                  >
-                    ...
-                  </button>
-                  <select
-                    className="grn-select"
-                    style={{ width: '160px', marginLeft: '3px' }}
-                    value={grnHeader.supplierCode}
-                    onChange={(e) => {
-                      const code = e.target.value;
-                      const match = suppliersList.find((s) => s.code === code);
-                      setGrnHeader((prev) => ({
-                        ...prev,
-                        supplierCode: code,
-                        supplierName: match ? match.name : '',
-                      }));
-                    }}
-                    title="Quick select supplier"
-                  >
-                    <option value="">-- Select Supplier --</option>
-                    {suppliersList.map((s) => (
-                      <option key={s._id || s.code} value={s.code}>
-                        {s.code} - {s.name}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="text"
-                    name="supplierName"
-                    list="grn-supplier-name-datalist"
-                    className="grn-input"
-                    style={{ width: '300px', marginLeft: '3px' }}
-                    placeholder="Supplier Name"
-                    value={grnHeader.supplierName}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setGrnHeader((prev) => ({ ...prev, supplierName: val }));
-                      const match = suppliersList.find(
-                        (s) => s.name?.toLowerCase() === val.trim().toLowerCase()
-                      );
-                      if (match) {
-                        setGrnHeader((prev) => ({
-                          ...prev,
-                          supplierCode: match.code,
-                          supplierName: match.name,
-                        }));
-                      }
-                    }}
-                    autoComplete="off"
-                  />
-                  <datalist id="grn-supplier-code-datalist">
-                    {suppliersList.map((s) => (
-                      <option key={s._id || s.code} value={s.code}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </datalist>
-                  <datalist id="grn-supplier-name-datalist">
-                    {suppliersList.map((s) => (
-                      <option key={s._id || s.code} value={s.name}>
-                        {s.code}
-                      </option>
-                    ))}
-                  </datalist>
                 </div>
 
-                {/* Row 2: Paid By | Invoice No | Process | Download | Master P.O. */}
-                <div className="grn-row" style={{ marginTop: '6px' }}>
-                  <span className="grn-label-blue">Paid By</span>
-                  <select
-                    name="paidBy"
-                    className="grn-select"
-                    style={{ width: '140px' }}
-                    value={grnHeader.paidBy}
-                    onChange={handleHeaderChange}
-                  >
-                    <option value="Cash">Cash</option>
-                    <option value="Card">Card</option>
-                    <option value="Credit">Credit</option>
-                    <option value="Online Transfer">Online Transfer</option>
-                  </select>
-
-                  <span className="grn-label-blue" style={{ marginLeft: '14px' }}>Invoice No</span>
-                  <input
-                    type="text"
-                    name="supplierInvoiceNo"
-                    className="grn-input"
-                    style={{ width: '170px' }}
-                    placeholder="INV-..."
-                    value={grnHeader.supplierInvoiceNo}
-                    onChange={handleHeaderChange}
-                  />
-
-                  <button
-                    type="button"
-                    className="grn-btn-classic"
-                    style={{ marginLeft: '12px', minWidth: '85px', height: '28px' }}
-                    onClick={handleValidate}
-                  >
-                    Process
+                {/* Right-Side Action Buttons: New, Delete, Save */}
+                <div className="grn-right-actions">
+                  <button type="button" className="grn-btn-classic" onClick={() => handleNew()}>
+                    New
                   </button>
-
-                  <button
-                    type="button"
-                    className="grn-btn-classic"
-                    style={{ marginLeft: '8px', minWidth: '90px', height: '28px' }}
-                    onClick={handleDownloadReport}
-                  >
-                    Download
+                  <button type="button" className="grn-btn-classic grn-btn-danger" onClick={handleDelete}>
+                    Delete
                   </button>
-
-                  <span className="grn-label-blue" style={{ marginLeft: '24px' }}>Master P.O.</span>
-                  <input
-                    type="text"
-                    name="masterPo"
-                    className="grn-input"
-                    style={{ width: '160px' }}
-                    placeholder="PO-..."
-                    value={grnHeader.masterPo}
-                    onChange={handleHeaderChange}
-                  />
+                  <button type="button" className="grn-btn-classic grn-btn-primary" onClick={handleSave} disabled={loading}>
+                    {loading ? 'Saving...' : 'Save'}
+                  </button>
                 </div>
               </div>
-
-              {/* Right-Side Action Buttons: New, Delete, Save */}
-              <div className="grn-right-actions">
-                <button type="button" className="grn-btn-classic" onClick={handleNew}>
-                  New
-                </button>
-                <button type="button" className="grn-btn-classic" onClick={handleDelete}>
-                  Delete
-                </button>
-                <button type="button" className="grn-btn-classic" onClick={handleSave} disabled={loading}>
-                  {loading ? 'Saving...' : 'Save'}
-                </button>
-              </div>
-            </div>
+            </section>
 
             {/* Manual Item Identification & Confirmation Banner */}
             {potentialManualMatch && (
@@ -1827,194 +2025,235 @@ function GoodReceiveNote() {
               </div>
             )}
 
-            {/* Item Entry Row Section (Above Grid) */}
-            <div className="grn-item-entry-bar">
-              <div className="grn-entry-grid">
-                {/* Code */}
-                <div className="grn-entry-col">
-                  <span className="grn-col-header">Code</span>
-                  <div className="grn-entry-col-code">
-                    <input
-                      ref={itemCodeInputRef}
-                      type="text"
-                      name="code"
-                      className="grn-input"
-                      style={{ width: '110px' }}
-                      placeholder="Code..."
-                      value={itemEntry.code}
-                      onChange={handleItemEntryChange}
-                      onKeyDown={handleCodeKeyDown}
-                      onBlur={handleCodeBlur}
-                      autoComplete="off"
-                    />
-                    <button
-                      type="button"
-                      className="grn-btn-lookup"
-                      title="Search Items Master"
-                      onClick={() =>
-                        setLookupModal({
-                          isOpen: true,
-                          type: 'item',
-                          title: 'Select Item from Item Master',
-                          search: itemEntry.code || '',
-                        })
-                      }
-                    >
-                      ...
-                    </button>
-                  </div>
-                </div>
-
-                {/* Description */}
-                <div className="grn-entry-col">
-                  <span className="grn-col-header">Descrption</span>
-                  <input
-                    type="text"
-                    name="description"
-                    className="grn-input"
-                    style={{ width: '100%' }}
-                    placeholder="1234567890123456789012345"
-                    value={itemEntry.description}
-                    onChange={handleItemEntryChange}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleAddOrUpdateLineItem();
-                    }}
-                  />
-                </div>
-
-                {/* Price (Purchase Price) */}
-                <div className="grn-entry-col">
-                  <span className="grn-col-header">Price</span>
-                  <input
-                    ref={grnPriceInputRef}
-                    type="number"
-                    name="price"
-                    className="grn-input"
-                    style={{ width: '100%', textAlign: 'right' }}
-                    placeholder="0.00"
-                    value={itemEntry.price}
-                    onChange={handleItemEntryChange}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        grnSellPriceInputRef.current?.focus();
-                        grnSellPriceInputRef.current?.select();
-                      }
-                    }}
-                  />
-                </div>
-
-                {/* Sell. Price */}
-                <div className="grn-entry-col">
-                  <span className="grn-col-header">Sell. Price</span>
-                  <input
-                    ref={grnSellPriceInputRef}
-                    type="number"
-                    name="sellPrice"
-                    className="grn-input"
-                    style={{ width: '100%', textAlign: 'right' }}
-                    placeholder="-567890123456"
-                    value={itemEntry.sellPrice}
-                    onChange={handleItemEntryChange}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        grnQtyInputRef.current?.focus();
-                        grnQtyInputRef.current?.select();
-                      }
-                    }}
-                  />
-                </div>
-
-                {/* Quantity */}
-                <div className="grn-entry-col">
-                  <span className="grn-col-header">Quantity</span>
-                  <input
-                    ref={grnQtyInputRef}
-                    type="number"
-                    name="quantity"
-                    className="grn-input"
-                    style={{ width: '100%', textAlign: 'center', fontWeight: 'bold' }}
-                    placeholder="0"
-                    value={itemEntry.quantity}
-                    onChange={handleItemEntryChange}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        grnDiscountInputRef.current?.focus();
-                        grnDiscountInputRef.current?.select();
-                      }
-                    }}
-                  />
-                </div>
-
-                {/* Discount (%) */}
-                <div className="grn-entry-col">
-                  <span className="grn-col-header">Discount</span>
-                  <input
-                    ref={grnDiscountInputRef}
-                    type="number"
-                    name="discount"
-                    className="grn-input"
-                    style={{ width: '100%', textAlign: 'right' }}
-                    placeholder="0.00"
-                    value={itemEntry.discount}
-                    onChange={handleItemEntryChange}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddOrUpdateLineItem();
-                        setTimeout(() => {
-                          itemCodeInputRef.current?.focus();
-                          itemCodeInputRef.current?.select();
-                        }, 50);
-                      }
-                    }}
-                  />
-                </div>
-
-                {/* Value */}
-                <div className="grn-entry-col">
-                  <span className="grn-col-header">Value</span>
-                  <input
-                    type="text"
-                    name="value"
-                    className="grn-input readonly"
-                    style={{ width: '100%', textAlign: 'right', fontWeight: 'bold', color: '#000080' }}
-                    readOnly
-                    placeholder="1234567890123456"
-                    value={itemEntry.value}
-                  />
-                </div>
-
-                {/* Add / Set Action */}
-                <div className="grn-entry-col">
+            {/* ===== 2. ITEM ENTRY ===== */}
+            <section className="grn-card">
+              <div className="grn-card-header">
+                <span className="grn-card-title">Item Entry</span>
+                <div className="grn-card-header-actions">
                   <button
                     type="button"
-                    className="grn-btn-classic"
-                    style={{ width: '56px', height: '28px', padding: 0, fontSize: '13px', fontWeight: 'bold' }}
-                    title={selectedLineIndex >= 0 ? 'Update row' : 'Add to GRN table'}
-                    onClick={handleAddOrUpdateLineItem}
+                    className="grn-btn-header"
+                    title="Search items in Item Master (F3)"
+                    onClick={() =>
+                      setLookupModal({ isOpen: true, type: 'item', title: 'Select Item from Item Master', search: '' })
+                    }
                   >
-                    {selectedLineIndex >= 0 ? 'Set' : 'Add'}
+                    Search Item (F3)
+                  </button>
+                  <button
+                    type="button"
+                    className="grn-btn-header"
+                    title="Register a new item here without leaving the GRN (F2)"
+                    disabled={isRecordPosted}
+                    onClick={() => openNewItemModal(getUnregisteredTypedCode())}
+                  >
+                    + Add New Item (F2)
                   </button>
                 </div>
               </div>
-            </div>
-
-            {/* 5. Main GRN Item Table (ActiveX Grid Style) */}
-            <div className="grn-table-wrapper">
-              {gridMode === 'history' ? (
-                itemHistory.length === 0 && (
-                  <div className="grn-activex-watermark">
-                    {itemEntry.code ? 'No GRN history found' : '[ActiveX]'}
+              <div className="grn-card-body grn-item-entry-bar">
+                <div className="grn-entry-grid">
+                  {/* Item Code / Barcode */}
+                  <div className="grn-entry-col">
+                    <span className="grn-col-header">Item Code / Barcode</span>
+                    <div className="grn-entry-col-code">
+                      <input
+                        ref={itemCodeInputRef}
+                        type="text"
+                        name="code"
+                        className="grn-input"
+                        style={{ flex: 1, minWidth: 0 }}
+                        placeholder="Scan or type code"
+                        value={itemEntry.code}
+                        onChange={handleItemEntryChange}
+                        onKeyDown={handleCodeKeyDown}
+                        onBlur={handleCodeBlur}
+                        autoComplete="off"
+                      />
+                      <button
+                        type="button"
+                        className="grn-btn-lookup"
+                        title="Add new item (F2)"
+                        onClick={() => openNewItemModal(getUnregisteredTypedCode())}
+                      >
+                        ...
+                      </button>
+                    </div>
                   </div>
-                )
-              ) : (
-                lineItems.length === 0 && (
-                  <div className="grn-activex-watermark">[ActiveX]</div>
-                )
-              )}
+
+                  {/* Description */}
+                  <div className="grn-entry-col">
+                    <span className="grn-col-header">Item Description</span>
+                    <input
+                      type="text"
+                      name="description"
+                      className="grn-input"
+                      style={{ width: '100%' }}
+                      placeholder="Item description"
+                      value={itemEntry.description}
+                      onChange={handleItemEntryChange}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleAddOrUpdateLineItem();
+                      }}
+                    />
+                  </div>
+
+                  {/* Purchase Price */}
+                  <div className="grn-entry-col">
+                    <span className="grn-col-header">Purchase Price</span>
+                    <input
+                      ref={grnPriceInputRef}
+                      type="number"
+                      name="price"
+                      className="grn-input"
+                      style={{ width: '100%', textAlign: 'right' }}
+                      placeholder="0.00"
+                      value={itemEntry.price}
+                      onChange={handleItemEntryChange}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          grnSellPriceInputRef.current?.focus();
+                          grnSellPriceInputRef.current?.select();
+                        }
+                      }}
+                    />
+                  </div>
+
+                  {/* Selling Price */}
+                  <div className="grn-entry-col">
+                    <span className="grn-col-header">Selling Price</span>
+                    <input
+                      ref={grnSellPriceInputRef}
+                      type="number"
+                      name="sellPrice"
+                      className="grn-input"
+                      style={{ width: '100%', textAlign: 'right' }}
+                      placeholder="0.00"
+                      value={itemEntry.sellPrice}
+                      onChange={handleItemEntryChange}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          grnQtyInputRef.current?.focus();
+                          grnQtyInputRef.current?.select();
+                        }
+                      }}
+                    />
+                  </div>
+
+                  {/* Quantity */}
+                  <div className="grn-entry-col">
+                    <span className="grn-col-header">Quantity</span>
+                    <input
+                      ref={grnQtyInputRef}
+                      type="number"
+                      name="quantity"
+                      className="grn-input"
+                      style={{ width: '100%', textAlign: 'center', fontWeight: 'bold' }}
+                      placeholder="0"
+                      value={itemEntry.quantity}
+                      onChange={handleItemEntryChange}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          grnDiscountInputRef.current?.focus();
+                          grnDiscountInputRef.current?.select();
+                        }
+                      }}
+                    />
+                  </div>
+
+                  {/* Discount (%) */}
+                  <div className="grn-entry-col">
+                    <span className="grn-col-header" title="Discount given by the supplier">Supplier Disc (%)</span>
+                    <input
+                      ref={grnDiscountInputRef}
+                      type="number"
+                      name="discount"
+                      className="grn-input"
+                      style={{ width: '100%', textAlign: 'right' }}
+                      placeholder="0.00"
+                      value={itemEntry.discount}
+                      onChange={handleItemEntryChange}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddOrUpdateLineItem();
+                          setTimeout(() => {
+                            itemCodeInputRef.current?.focus();
+                            itemCodeInputRef.current?.select();
+                          }, 50);
+                        }
+                      }}
+                    />
+                  </div>
+
+                  {/* Value */}
+                  <div className="grn-entry-col">
+                    <span className="grn-col-header">Value</span>
+                    <input
+                      type="text"
+                      name="value"
+                      className="grn-input readonly grn-value-input"
+                      style={{ width: '100%' }}
+                      readOnly
+                      tabIndex={-1}
+                      placeholder="0.00"
+                      value={itemEntry.value}
+                    />
+                  </div>
+
+                  {/* Add / Set Action */}
+                  <div className="grn-entry-col">
+                    <button
+                      type="button"
+                      className="grn-btn-classic grn-btn-primary grn-btn-add"
+                      title={selectedLineIndex >= 0 ? 'Update the selected row' : 'Add to GRN table'}
+                      onClick={handleAddOrUpdateLineItem}
+                    >
+                      {selectedLineIndex >= 0 ? 'Set' : 'Add'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* ===== 3. GRN ITEMS ===== */}
+            <section className="grn-card grn-card-grow">
+              <div className="grn-card-header">
+                <span className="grn-card-title">
+                  {gridMode === 'history' ? `Item GRN History${itemEntry.code ? ` - ${itemEntry.code}` : ''}` : 'GRN Items'}
+                </span>
+                <div className="grn-card-header-actions">
+                  <span className="grn-card-meta">
+                    {gridMode === 'history'
+                      ? `${itemHistory.length} record(s)`
+                      : `${lineItems.length} item(s) | Qty ${lineItems.reduce((acc, li) => acc + (Number(li.quantity) || 0), 0)}`}
+                  </span>
+                  {(itemHistory.length > 0 || gridMode === 'history') && (
+                    <button type="button" className="grn-btn-header" onClick={toggleGridMode}>
+                      {gridMode === 'history' ? 'Show GRN Items' : 'Show Item History'}
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="grn-table-wrapper">
+                {gridMode === 'history'
+                  ? itemHistory.length === 0 && (
+                      <div className="grn-empty-state">
+                        <div className="grn-empty-title">{itemEntry.code ? 'No GRN history found for this item' : 'No item selected'}</div>
+                      </div>
+                    )
+                  : lineItems.length === 0 && (
+                      <div className="grn-empty-state">
+                        <div className="grn-empty-title">No items added to this GRN yet</div>
+                        <div className="grn-empty-hint">
+                          Scan a barcode or type an item code above, enter the price and quantity, then press Add.
+                          Item not registered? Use <strong>+ Add New Item (F2)</strong>.
+                        </div>
+                      </div>
+                    )}
 
               {gridMode === 'history' ? (
                 <table className="grn-table">
@@ -2022,7 +2261,7 @@ function GoodReceiveNote() {
                     <tr
                       onClick={toggleGridMode}
                       style={{ cursor: lineItems.length > 0 ? 'pointer' : 'default' }}
-                      title={lineItems.length > 0 ? "Showing Item History. Click here or 'Last Grn' to view current GRN." : "Showing Item History"}
+                      title={lineItems.length > 0 ? "Showing Item History. Click here or 'Last GRN' to view current GRN." : 'Showing Item History'}
                     >
                       <th style={{ width: '30px', textAlign: 'center' }}>#</th>
                       <th style={{ width: '90px' }}>GRN No</th>
@@ -2034,7 +2273,7 @@ function GoodReceiveNote() {
                       <th style={{ width: '75px', textAlign: 'right' }}>Price</th>
                       <th style={{ width: '80px', textAlign: 'right' }}>Sell. Price</th>
                       <th style={{ width: '65px', textAlign: 'center' }}>Quantity</th>
-                      <th style={{ width: '65px', textAlign: 'right' }}>Discount</th>
+                      <th style={{ width: '65px', textAlign: 'right' }} title="Discount given by the supplier">Supp. Disc</th>
                       <th style={{ width: '85px', textAlign: 'right' }}>Value</th>
                       <th style={{ width: '85px' }}>Location</th>
                       <th style={{ width: '70px', textAlign: 'center' }}>Status</th>
@@ -2089,17 +2328,17 @@ function GoodReceiveNote() {
                     <tr
                       onClick={toggleGridMode}
                       style={{ cursor: itemHistory.length > 0 ? 'pointer' : 'default' }}
-                      title={itemHistory.length > 0 ? "Showing Current GRN. Click here or 'Last Grn' to view Item History." : "Showing Current GRN"}
+                      title={itemHistory.length > 0 ? "Showing Current GRN. Click here or 'Last GRN' to view Item History." : 'Showing Current GRN'}
                     >
-                      <th style={{ width: '35px', textAlign: 'center' }}>#</th>
-                      <th style={{ width: '120px' }}>Code</th>
+                      <th style={{ width: '44px', textAlign: 'center' }}>#</th>
+                      <th style={{ width: '140px' }}>Code</th>
                       <th>Description</th>
-                      <th style={{ width: '90px', textAlign: 'right' }}>Price</th>
-                      <th style={{ width: '95px', textAlign: 'right' }}>Sell. Price</th>
-                      <th style={{ width: '75px', textAlign: 'center' }}>Quantity</th>
-                      <th style={{ width: '80px', textAlign: 'right' }}>Discount</th>
-                      <th style={{ width: '110px', textAlign: 'right' }}>Value</th>
-                      <th style={{ width: '40px', textAlign: 'center' }}>Del</th>
+                      <th style={{ width: '110px', textAlign: 'right' }}>Price</th>
+                      <th style={{ width: '120px', textAlign: 'right' }}>Selling Price</th>
+                      <th style={{ width: '90px', textAlign: 'center' }}>Quantity</th>
+                      <th style={{ width: '95px', textAlign: 'right' }} title="Discount given by the supplier">Supp. Disc</th>
+                      <th style={{ width: '130px', textAlign: 'right' }}>Value</th>
+                      <th style={{ width: '64px', textAlign: 'center' }}>Delete</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2180,114 +2419,116 @@ function GoodReceiveNote() {
                   </tbody>
                 </table>
               )}
-            </div>
+              </div>
+            </section>
 
-            {/* 6. Bottom Info & Actions Section */}
-            <div className="grn-bottom-section">
-              {/* Left: Checkbox & Info Rows */}
-              <div className="grn-bottom-left">
-                <label className="grn-checkbox-label">
-                  <input
-                    type="checkbox"
-                    name="useBarcode"
-                    checked={grnHeader.useBarcode}
-                    onChange={handleHeaderChange}
-                  />
-                  <span>Use Bar Code</span>
-                </label>
-
-                <div className="grn-info-grid">
-                  {/* Row 1: Closing Stock | Location */}
-                  <div className="grn-info-row">
-                    <span className="grn-label-blue" style={{ width: '100px' }}>Closing Stock</span>
+            {/* ===== 4. SUMMARY & ACTIONS ===== */}
+            <section className="grn-card">
+              <div className="grn-card-body grn-bottom-section">
+                {/* Left: Use Barcode & item info */}
+                <div className="grn-bottom-left">
+                  <label className="grn-checkbox-label">
                     <input
-                      type="text"
-                      className="grn-input readonly"
-                      style={{ width: '95px', textAlign: 'center' }}
-                      readOnly
-                      value={itemEntry.closingStock !== '' ? itemEntry.closingStock : '-'}
+                      type="checkbox"
+                      name="useBarcode"
+                      checked={grnHeader.useBarcode}
+                      onChange={handleHeaderChange}
                     />
+                    <span>Use Barcode</span>
+                  </label>
 
-                    <span className="grn-label-blue" style={{ marginLeft: '16px', width: '70px' }}>Location</span>
-                    <input
-                      type="text"
-                      className="grn-input readonly"
-                      style={{ width: '160px' }}
-                      readOnly
-                      value={itemEntry.location || 'Main Store'}
-                    />
+                  <div className="grn-info-grid">
+                    <div className="grn-info-row">
+                      <span className="grn-field-label">Closing Stock</span>
+                      <input
+                        type="text"
+                        className="grn-input readonly"
+                        style={{ width: '200px', textAlign: 'center' }}
+                        readOnly
+                        tabIndex={-1}
+                        value={itemEntry.closingStock !== '' ? itemEntry.closingStock : '-'}
+                      />
+                      <span className="grn-field-label grn-field-label-short">Location</span>
+                      <input
+                        type="text"
+                        className="grn-input readonly"
+                        style={{ width: '170px' }}
+                        readOnly
+                        tabIndex={-1}
+                        value={itemEntry.location || 'Main Store'}
+                      />
+                    </div>
+
+                    <div className="grn-info-row">
+                      <span
+                        className="grn-field-label grn-link-label"
+                        onClick={toggleGridMode}
+                        title={gridMode === 'history' ? 'Click to view Current GRN items' : 'Click to view Item GRN History'}
+                      >
+                        Last GRN
+                      </span>
+                      <input
+                        type="text"
+                        className="grn-input readonly"
+                        style={{ width: '200px', cursor: 'pointer' }}
+                        readOnly
+                        tabIndex={-1}
+                        value={itemEntry.lastGrn || '-'}
+                        onClick={toggleGridMode}
+                        title={gridMode === 'history' ? 'Click to view Current GRN items' : 'Click to view Item GRN History'}
+                      />
+                      <span className="grn-field-label grn-field-label-short">L.P.C.</span>
+                      <input
+                        type="text"
+                        className="grn-input readonly"
+                        style={{ width: '170px', textAlign: 'right' }}
+                        readOnly
+                        tabIndex={-1}
+                        value={itemEntry.lpc !== '' && itemEntry.lpc !== '-' && !Number.isNaN(Number(itemEntry.lpc)) ? Number(itemEntry.lpc).toFixed(2) : '-'}
+                      />
+                    </div>
                   </div>
+                </div>
 
-                  {/* Row 2: Last Grn | L.P.C. */}
-                  <div className="grn-info-row">
-                    <span
-                      className="grn-label-blue"
-                      style={{ width: '100px', cursor: 'pointer' }}
-                      onClick={toggleGridMode}
-                      title={gridMode === 'history' ? "Click to view Current GRN items" : "Click to view Item GRN History"}
+                {/* Right: Discount | Validate | Update | Total */}
+                <div className="grn-bottom-right">
+                  <div className="grn-bottom-buttons">
+                    <button
+                      type="button"
+                      className="grn-btn-classic"
+                      onClick={() => setDiscountModal({ isOpen: true, discountPercent: '' })}
+                      title="Apply one supplier discount % to all items"
                     >
-                      Last Grn
-                    </span>
-                    <input
-                      type="text"
-                      className="grn-input readonly"
-                      style={{ width: '220px', cursor: 'pointer' }}
-                      readOnly
-                      value={itemEntry.lastGrn || '-'}
-                      onClick={toggleGridMode}
-                      title={gridMode === 'history' ? "Click to view Current GRN items" : "Click to view Item GRN History"}
-                    />
+                      Supplier Discount
+                    </button>
+                    <button type="button" className="grn-btn-classic" onClick={handleValidate}>
+                      Validate
+                    </button>
+                    <button
+                      type="button"
+                      className="grn-btn-classic"
+                      onClick={handleUpdate}
+                      title="Post GRN and update stock movements"
+                    >
+                      Update
+                    </button>
+                  </div>
 
-                    <span className="grn-label-blue" style={{ marginLeft: '16px', width: '55px' }}>L.P.C.</span>
-                    <input
-                      type="text"
-                      className="grn-input readonly"
-                      style={{ width: '95px', textAlign: 'right' }}
-                      readOnly
-                      value={itemEntry.lpc !== '' && itemEntry.lpc !== '-' ? Number(itemEntry.lpc).toFixed(2) : '-'}
-                    />
+                  <div className="grn-total-box">
+                    {totalSupplierDiscount > 0 && (
+                      <div className="grn-total-breakdown">
+                        <span>Gross: Rs. {totalGrossValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        <span>Supplier Disc: - Rs. {totalSupplierDiscount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      </div>
+                    )}
+                    <span className="grn-total-label">GRN TOTAL</span>
+                    <span className="grn-total-amount">
+                      Rs. {totalGrnValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
                   </div>
                 </div>
               </div>
-
-              {/* Right: Discount | Validate | Update | Total */}
-              <div className="grn-bottom-right">
-                <button
-                  type="button"
-                  className="grn-btn-classic"
-                  onClick={() => setDiscountModal({ isOpen: true, discountPercent: '' })}
-                >
-                  Discount
-                </button>
-
-                <button
-                  type="button"
-                  className="grn-btn-classic"
-                  onClick={handleValidate}
-                >
-                  Validate
-                </button>
-
-                <button
-                  type="button"
-                  className="grn-btn-classic"
-                  onClick={handleUpdate}
-                  title="Post GRN and update stock movements"
-                >
-                  Update
-                </button>
-
-                <div className="grn-total-box">
-                  <span className="grn-label-blue" style={{ fontSize: '13px' }}>Total</span>
-                  <input
-                    type="text"
-                    className="grn-input grn-total-input"
-                    readOnly
-                    value={`Rs. ${totalGrnValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                  />
-                </div>
-              </div>
-            </div>
+            </section>
           </div>
         </div>
       </main>
@@ -2595,12 +2836,182 @@ function GoodReceiveNote() {
         </div>
       )}
 
-      {/* Global Discount Modal */}
+      {/* Quick New Item Modal */}
+      {newItemModal.isOpen && (() => {
+        const f = newItemModal.form;
+        const map = newItemLookups.categorySubCategoryMap || {};
+        const subOptions = f.category && map[f.category] ? map[f.category] : newItemLookups.subCategories || [];
+        const rowStyle = { display: 'grid', gridTemplateColumns: '120px 1fr', alignItems: 'center', gap: '6px', marginBottom: '6px' };
+        const onKey = (e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            closeNewItemModal();
+          } else if (e.key === 'Enter' && (e.ctrlKey || e.target?.name === 'barcode')) {
+            e.preventDefault();
+            handleSaveNewItem();
+          } else {
+            handleEnterNavigation(e);
+          }
+        };
+        return (
+          <div className="grn-modal-overlay">
+            <div className="grn-modal-window" style={{ maxWidth: '460px' }} onKeyDown={onKey}>
+              <div className="grn-modal-titlebar">
+                <span>Register New Item (Item Master)</span>
+                <button
+                  type="button"
+                  className="control-btn close"
+                  style={{ width: '24px', height: '20px' }}
+                  onClick={closeNewItemModal}
+                >
+                  &#x2715;
+                </button>
+              </div>
+              <div className="grn-modal-body grn-newitem-form">
+                <div style={rowStyle}>
+                  <span className="grn-label-blue">Item Code *</span>
+                  <input
+                    name="code"
+                    className="grn-input"
+                    value={f.code}
+                    onChange={handleNewItemFieldChange}
+                    autoFocus={!f.code}
+                    autoComplete="off"
+                  />
+                </div>
+                <div style={rowStyle}>
+                  <span className="grn-label-blue">Description *</span>
+                  <input
+                    ref={newItemDescRef}
+                    name="description"
+                    className="grn-input"
+                    value={f.description}
+                    onChange={handleNewItemFieldChange}
+                    autoFocus={Boolean(f.code)}
+                    autoComplete="off"
+                  />
+                </div>
+                <div style={rowStyle}>
+                  <span className="grn-label-blue">Category</span>
+                  <input
+                    name="category"
+                    className="grn-input"
+                    list="grn-new-item-categories"
+                    value={f.category}
+                    onChange={handleNewItemFieldChange}
+                    autoComplete="off"
+                  />
+                </div>
+                <div style={rowStyle}>
+                  <span className="grn-label-blue">Sub Category</span>
+                  <input
+                    name="subCategory"
+                    className="grn-input"
+                    list="grn-new-item-subcategories"
+                    value={f.subCategory}
+                    onChange={handleNewItemFieldChange}
+                    autoComplete="off"
+                  />
+                </div>
+                <div style={rowStyle}>
+                  <span className="grn-label-blue">Location</span>
+                  <input
+                    name="location"
+                    className="grn-input"
+                    list="grn-new-item-locations"
+                    value={f.location}
+                    onChange={handleNewItemFieldChange}
+                    autoComplete="off"
+                  />
+                </div>
+                <div style={rowStyle}>
+                  <span className="grn-label-blue">Cost Price</span>
+                  <input
+                    name="costPrice"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="grn-input"
+                    style={{ textAlign: 'right' }}
+                    placeholder="0.00"
+                    value={f.costPrice}
+                    onChange={handleNewItemFieldChange}
+                  />
+                </div>
+                <div style={rowStyle}>
+                  <span className="grn-label-blue">Selling Price</span>
+                  <input
+                    name="sellingPrice"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="grn-input"
+                    style={{ textAlign: 'right' }}
+                    placeholder="0.00"
+                    value={f.sellingPrice}
+                    onChange={handleNewItemFieldChange}
+                  />
+                </div>
+                <div style={rowStyle}>
+                  <span className="grn-label-blue">Barcode</span>
+                  <input
+                    name="barcode"
+                    className="grn-input"
+                    placeholder="Leave blank to auto-generate"
+                    value={f.barcode}
+                    onChange={handleNewItemFieldChange}
+                    autoComplete="off"
+                  />
+                </div>
+                <div style={rowStyle}>
+                  <span className="grn-label-blue">Supplier</span>
+                  <input
+                    className="grn-input"
+                    readOnly
+                    tabIndex={-1}
+                    value={grnHeader.supplierName ? `${grnHeader.supplierCode} - ${grnHeader.supplierName}` : '(none selected on GRN)'}
+                  />
+                </div>
+                <datalist id="grn-new-item-categories">
+                  {(newItemLookups.categories || []).map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+                <datalist id="grn-new-item-subcategories">
+                  {subOptions.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+                <datalist id="grn-new-item-locations">
+                  {(newItemLookups.locations || []).map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+                {newItemModal.error && (
+                  <div style={{ color: '#b91c1c', fontSize: '12px', marginTop: '4px' }}>{newItemModal.error}</div>
+                )}
+                <div style={{ color: '#6b7280', fontSize: '11px', marginTop: '6px' }}>
+                  Other details (bin, images, reorder levels) can be completed later in Item Master. Enter moves to the next field; Enter on Barcode or Ctrl+Enter = Save, Esc = Cancel.
+                </div>
+              </div>
+              <div className="grn-modal-footer">
+                <button type="button" className="grn-btn-classic" onClick={closeNewItemModal} disabled={newItemModal.saving}>
+                  Cancel
+                </button>
+                <button type="button" className="grn-btn-classic" onClick={handleSaveNewItem} disabled={newItemModal.saving}>
+                  {newItemModal.saving ? 'Saving...' : 'Save & Use'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {discountModal.isOpen && (
         <div className="grn-modal-overlay">
           <div className="grn-modal-window" style={{ maxWidth: '360px' }}>
             <div className="grn-modal-titlebar">
-              <span>Apply Overall Discount</span>
+              <span>Apply Supplier Discount (All Items)</span>
               <button
                 type="button"
                 className="control-btn close"
@@ -2620,7 +3031,19 @@ function GoodReceiveNote() {
                 autoFocus
                 value={discountModal.discountPercent}
                 onChange={(e) => setDiscountModal({ ...discountModal, discountPercent: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleApplyGlobalDiscount();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setDiscountModal({ isOpen: false, discountPercent: '' });
+                  }
+                }}
               />
+              <div style={{ fontSize: '11px', color: '#4b6584', marginTop: '6px' }}>
+                Sets this supplier discount % on every item in this GRN. Press Enter to apply.
+              </div>
             </div>
             <div className="grn-modal-footer">
               <button
