@@ -743,6 +743,7 @@ function ReportsDashboardView({ onNavigateTab }) {
           <button type="button" onClick={() => handleJumpToReport('non_moving')}>⏳ Non Moving Inventory</button>
           <button type="button" onClick={() => handleJumpToReport('goods_return_notes')}>↩️ Goods Return Notes (GREN)</button>
           <button type="button" onClick={() => handleJumpToReport('stock_adjustments')}>🔧 Stock Adjustment Report</button>
+          <button type="button" onClick={() => handleJumpToReport('purchase_order')}>🛒 Purchase Order Report</button>
         </div>
       </div>
     </div>

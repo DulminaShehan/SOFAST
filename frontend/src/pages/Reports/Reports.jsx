@@ -9,6 +9,7 @@ import ReportsDashboardView from './ReportsDashboardView';
 import InvoiceReportView from './InvoiceReportView';
 import GrnGrenCombinedReportView from './GrnGrenCombinedReportView';
 import StockAdjustmentReportView from './StockAdjustmentReportView';
+import PurchaseOrderReportView from './PurchaseOrderReportView';
 import './Reports.css';
 
 /**
@@ -88,6 +89,7 @@ function Reports() {
     { id: 'goods_return_notes', label: 'Goods Return Notes (G.RE.N)', icon: '↩️' },
     { id: 'grn_gren_combined', label: 'GRN & G.R.E.N. Report', icon: '🔁' },
     { id: 'stock_adjustments', label: 'Stock Adjustment Report', icon: '🔧' },
+    { id: 'purchase_order', label: 'Purchase Order Report', icon: '🛒' },
   ];
 
   useEffect(() => {
@@ -1871,6 +1873,13 @@ function Reports() {
           ========================================================================= */}
       {activeReportTab === 'stock_adjustments' && (
         <StockAdjustmentReportView />
+      )}
+
+      {/* =========================================================================
+          FEATURE: PURCHASE ORDER REPORT (Supplier Reorder, PDF, Excel & Print)
+          ========================================================================= */}
+      {activeReportTab === 'purchase_order' && (
+        <PurchaseOrderReportView />
       )}
 
       {/* =========================================================================

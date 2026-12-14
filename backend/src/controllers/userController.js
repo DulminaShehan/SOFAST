@@ -18,6 +18,7 @@ export const SYSTEM_PERMISSIONS = [
   { id: 'damage', label: 'Damage & Claims', category: 'Stock Control', path: '/damage' },
   { id: 'stock-adjustment', label: 'Stock Adjustment', category: 'Stock Control', path: '/stock-adjustment' },
   { id: 'gtn', label: 'Good Transfer Note (GTN)', category: 'Stock Control', path: '/gtn' },
+  { id: 'create-label', label: 'Create Label', category: 'Stock Control', path: '/create-label' },
 
   // Sales and Service
   { id: 'invoice', label: 'Create Invoice', category: 'Sales & Service', path: '/invoice' },

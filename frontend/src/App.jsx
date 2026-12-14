@@ -19,6 +19,7 @@ import DamageClaim from './pages/DamageClaim/DamageClaim';
 import GoodReturnNote from './pages/GoodReturnNote/GoodReturnNote';
 import StockAdjustment from './pages/StockAdjustment/StockAdjustment';
 import GoodTransferNote from './pages/GoodTransferNote/GoodTransferNote';
+import CreateLabel from './pages/CreateLabel/CreateLabel';
 import PrinterSetup from './pages/PrinterSetup/PrinterSetup';
 import NewUser from './pages/NewUser/NewUser';
 import Approvement from './pages/Approvement/Approvement';
@@ -165,6 +166,8 @@ function App() {
         <Route path="/good-transfer-note" element={<ProtectedModuleRoute permission="gtn"><GoodTransferNote /></ProtectedModuleRoute>} />
         <Route path="/stock-control/gtn" element={<ProtectedModuleRoute permission="gtn"><GoodTransferNote /></ProtectedModuleRoute>} />
         <Route path="/stock-control/good-transfer-note" element={<ProtectedModuleRoute permission="gtn"><GoodTransferNote /></ProtectedModuleRoute>} />
+        <Route path="/create-label" element={<ProtectedModuleRoute permission="create-label"><CreateLabel /></ProtectedModuleRoute>} />
+        <Route path="/stock-control/create-label" element={<ProtectedModuleRoute permission="create-label"><CreateLabel /></ProtectedModuleRoute>} />
 
         {/* Returns & Exchanges */}
         <Route path="/customer-damage-return" element={<ProtectedRoute><CustomerDamageReturn /></ProtectedRoute>} />

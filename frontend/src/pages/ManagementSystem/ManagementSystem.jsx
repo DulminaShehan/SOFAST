@@ -155,6 +155,16 @@ function ManagementSystem({ defaultModule }) {
       description: 'Audit log of manual stock additions and removals by Adjustment No, Adjust Type, Category, and Rack/Bin.',
       auditScope: 'Manual stock reconciliation entries showing previous stock, adjusted quantity (+/−), and updated stock.',
     },
+    {
+      code: 'REP-12',
+      id: 'purchase_order',
+      label: 'Purchase Order Report',
+      category: 'purchases',
+      categoryName: 'Supplier & GRN Purchases',
+      path: '/reports?tab=purchase_order',
+      description: 'Supplier-wise out-of-stock & low-stock reorder report with PDF, Excel (.xlsx), Print, and PO creation.',
+      auditScope: 'Supplier Master item stock status, reorder levels, suggested purchase quantities, and PO preparation.',
+    },
   ];
 
   const filteredReports = useMemo(() => {

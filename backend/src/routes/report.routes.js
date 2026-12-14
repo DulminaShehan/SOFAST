@@ -15,6 +15,8 @@ import {
   getDashboardMetrics,
   getInvoiceReport,
   getStockAdjustmentReport,
+  getPurchaseOrderReport,
+  createPurchaseOrder,
 } from '../controllers/reportController.js';
 import { getManualItems } from '../controllers/manualItemController.js';
 
@@ -82,5 +84,10 @@ router.get('/manual-stock-report', getManualItems);
 router.get('/stock-adjustments', getStockAdjustmentReport);
 router.get('/stock-adjustment', getStockAdjustmentReport);
 router.get('/adjustments', getStockAdjustmentReport);
+
+// Purchase Order Report & PO Creation
+router.get('/purchase-order', getPurchaseOrderReport);
+router.get('/purchase-order-report', getPurchaseOrderReport);
+router.post('/purchase-orders', createPurchaseOrder);
 
 export default router;

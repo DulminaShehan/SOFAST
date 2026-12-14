@@ -11,6 +11,7 @@ function StockControlDropdown({ onItemClick }) {
     { id: 'damage', label: 'Damage', path: '/damage' },
     { id: 'stock-adjustment', label: 'Stock Adjustment', path: '/stock-adjustment' },
     { id: 'gtn', label: 'Good Transfer Note (GTN)', path: '/gtn' },
+    { id: 'create-label', label: 'Create Label', path: '/create-label' },
   ];
 
 

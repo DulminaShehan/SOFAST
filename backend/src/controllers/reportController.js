@@ -11,6 +11,7 @@ import Supplier from '../models/Supplier.js';
 import Customer from '../models/Customer.js';
 import StockAdjustment from '../models/StockAdjustment.js';
 import AdjustmentType from '../models/AdjustmentType.js';
+import PurchaseOrder from '../models/PurchaseOrder.js';
 import { getItemLocationStocks } from '../utils/locationStock.js';
 
 const isDbConnected = () => mongoose.connection.readyState === 1;
@@ -3587,6 +3588,282 @@ export const getStockAdjustmentReport = async (req, res) => {
     });
   }
 };
+
+/**
+ * @route   GET /api/reports/purchase-order
+ * @desc    Get Purchase Order Report filtered by selected Supplier & Stock Status
+ */
+export const getPurchaseOrderReport = async (req, res) => {
+  try {
+    if (!isDbConnected()) {
+      return res.status(200).json({
+        success: true,
+        reportType: 'purchase_order',
+        company: COMPANY_HEADER,
+        suppliers: [],
+        supplier: null,
+        items: [],
+        summary: { totalItems: 0, outOfStock: 0, lowStock: 0, availableStock: 0 },
+      });
+    }
+
+    const {
+      supplierCode = '',
+      statusFilter = 'all',
+      search = '',
+      sortBy = 'code_asc',
+    } = req.query;
+
+    const suppliers = await Supplier.find({ status: { $ne: 'I' } })
+      .sort({ name: 1 })
+      .lean();
+
+    const cleanSupCode = String(supplierCode || '').trim();
+    if (!cleanSupCode) {
+      return res.status(200).json({
+        success: true,
+        reportType: 'purchase_order',
+        company: COMPANY_HEADER,
+        suppliers: suppliers.map((s) => ({
+          _id: s._id,
+          code: s.code,
+          name: s.name,
+          telephone: s.telephone || s.telephone1 || '',
+          address: s.address || '',
+        })),
+        supplier: null,
+        items: [],
+        summary: { totalItems: 0, outOfStock: 0, lowStock: 0, availableStock: 0 },
+      });
+    }
+
+    const escapedSup = cleanSupCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const supRx = new RegExp(`^${escapedSup}$`, 'i');
+    const selectedSupplier = suppliers.find(
+      (s) => supRx.test(String(s.code || '').trim()) || String(s._id) === cleanSupCode
+    );
+
+    if (!selectedSupplier) {
+      return res.status(404).json({
+        success: false,
+        message: `Supplier '${cleanSupCode}' not found in Supplier Master`,
+      });
+    }
+
+    const supNameEsc = String(selectedSupplier.name || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const supCodeEsc = String(selectedSupplier.code || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    const orConds = [
+      { supplierId: selectedSupplier._id },
+      { supplierCode: new RegExp(`^${supCodeEsc}$`, 'i') },
+      { suppCode: new RegExp(`^${supCodeEsc}$`, 'i') },
+    ];
+    if (supNameEsc) {
+      orConds.push({ supplier: new RegExp(`^${supNameEsc}$`, 'i') });
+    }
+
+    const rawItems = await Item.find({ $or: orConds }).lean();
+
+    let outOfStock = 0;
+    let lowStock = 0;
+    let availableStock = 0;
+
+    const mapped = rawItems.map((itm) => {
+      const currentStock = Number(
+        itm.quantity !== undefined && itm.quantity !== null
+          ? itm.quantity
+          : (itm.stockInHand !== undefined ? itm.stockInHand : 0)
+      );
+      const reorderLevel = Number(itm.reorderLevel || 0);
+      const reorderQty = Number(itm.reorderQty || 0);
+
+      const isOut = currentStock <= 0;
+      const isLow = !isOut && (reorderLevel > 0 ? currentStock <= reorderLevel : currentStock <= 2);
+      const stockStatus = isOut ? 'Out of Stock' : isLow ? 'Low Stock' : 'Available Stock';
+
+      if (isOut) outOfStock++;
+      else if (isLow) lowStock++;
+      else availableStock++;
+
+      let suggestedPurchaseQty = 0;
+      if (isOut || isLow) {
+        if (reorderQty > 0) {
+          suggestedPurchaseQty = reorderQty;
+        } else if (reorderLevel > currentStock) {
+          suggestedPurchaseQty = Math.max(0, reorderLevel - currentStock);
+        }
+      }
+
+      const lastPurchasePrice = Number(
+        itm.lastGrnPrice || itm.costPrice || itm.averageCost || 0
+      );
+
+      return {
+        _id: itm._id,
+        code: String(itm.code || '').trim(),
+        description: String(itm.description || '').trim(),
+        supplierCode: selectedSupplier.code,
+        supplierName: selectedSupplier.name,
+        currentStock,
+        reorderLevel,
+        reorderQty,
+        suggestedPurchaseQty,
+        lastGrnDate: itm.lastGrnDate || itm.lastGrn || '',
+        lastPurchasePrice: Math.round(lastPurchasePrice * 100) / 100,
+        stockStatus,
+      };
+    });
+
+    // Apply status filter
+    const sf = String(statusFilter || 'all').toLowerCase();
+    let filtered = mapped.filter((it) => {
+      if (sf === 'out' || sf === 'out_of_stock') return it.stockStatus === 'Out of Stock';
+      if (sf === 'low' || sf === 'low_stock') return it.stockStatus === 'Low Stock';
+      if (sf === 'available' || sf === 'available_stock') return it.stockStatus === 'Available Stock';
+      return true;
+    });
+
+    // Apply search filter
+    const q = String(search || '').trim().toLowerCase();
+    if (q) {
+      filtered = filtered.filter(
+        (it) =>
+          it.code.toLowerCase().includes(q) ||
+          it.description.toLowerCase().includes(q)
+      );
+    }
+
+    // Apply sorting
+    if (sortBy === 'code_desc') {
+      filtered.sort((a, b) => b.code.localeCompare(a.code, undefined, { numeric: true }));
+    } else if (sortBy === 'desc_asc') {
+      filtered.sort((a, b) => a.description.localeCompare(b.description));
+    } else if (sortBy === 'desc_desc') {
+      filtered.sort((a, b) => b.description.localeCompare(a.description));
+    } else if (sortBy === 'stock_asc') {
+      filtered.sort((a, b) => a.currentStock - b.currentStock);
+    } else {
+      filtered.sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+    }
+
+    return res.status(200).json({
+      success: true,
+      reportType: 'purchase_order',
+      company: COMPANY_HEADER,
+      suppliers: suppliers.map((s) => ({
+        _id: s._id,
+        code: s.code,
+        name: s.name,
+        telephone: s.telephone || s.telephone1 || '',
+        address: s.address || '',
+      })),
+      supplier: {
+        _id: selectedSupplier._id,
+        code: selectedSupplier.code,
+        name: selectedSupplier.name,
+        telephone: selectedSupplier.telephone || selectedSupplier.telephone1 || '',
+        address: selectedSupplier.address || '',
+      },
+      items: filtered,
+      summary: {
+        totalItems: mapped.length,
+        outOfStock,
+        lowStock,
+        availableStock,
+      },
+    });
+  } catch (error) {
+    console.error('[Purchase Order Report Error]:', error.message);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to retrieve Purchase Order Report: ' + error.message,
+    });
+  }
+};
+
+/**
+ * @route   POST /api/reports/purchase-orders
+ * @desc    Create a Purchase Order without creating a GRN or modifying stock
+ */
+export const createPurchaseOrder = async (req, res) => {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ success: false, message: 'Database is not connected' });
+    }
+
+    const { supplierId, supplierCode, supplierName, date, remarks = '', lineItems = [] } = req.body;
+    if (!supplierCode || !Array.isArray(lineItems) || lineItems.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Supplier and at least one item with purchase quantity > 0 are required',
+      });
+    }
+
+    const latest = await PurchaseOrder.findOne({ no: { $exists: true } }).sort({ no: -1 }).lean();
+    const nextNo = (latest?.no || 0) + 1;
+    const poNumber = `PO-${String(nextNo).padStart(4, '0')}`;
+
+    const round2 = (n) => Math.round(Number(n || 0) * 100) / 100;
+    let totalQuantity = 0;
+    let estimatedTotal = 0;
+
+    const processedLines = lineItems
+      .filter((li) => Number(li.purchaseQuantity || 0) > 0)
+      .map((li) => {
+        const qty = round2(Number(li.purchaseQuantity));
+        const unitPrice = round2(Number(li.unitPrice || 0));
+        const lineTotal = round2(qty * unitPrice);
+        totalQuantity = round2(totalQuantity + qty);
+        estimatedTotal = round2(estimatedTotal + lineTotal);
+        return {
+          itemId: li.itemId || null,
+          code: String(li.code || '').trim(),
+          description: String(li.description || '').trim(),
+          currentStock: Number(li.currentStock || 0),
+          reorderLevel: Number(li.reorderLevel || 0),
+          purchaseQuantity: qty,
+          unitPrice,
+          lineTotal,
+        };
+      });
+
+    if (processedLines.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'At least one item must have Purchase Quantity > 0',
+      });
+    }
+
+    const created = await PurchaseOrder.create({
+      no: nextNo,
+      poNumber,
+      date: date || new Date().toISOString().split('T')[0],
+      supplierId: supplierId || null,
+      supplierCode: String(supplierCode).trim(),
+      supplierName: String(supplierName || '').trim(),
+      remarks: String(remarks || '').trim(),
+      lineItems: processedLines,
+      totalItems: processedLines.length,
+      totalQuantity,
+      estimatedTotal,
+      status: 'Ordered',
+      createdBy: req.headers['x-username'] || 'admin',
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: `Purchase Order ${created.poNumber} created successfully (no stock or GRN modified)`,
+      data: created,
+    });
+  } catch (error) {
+    console.error('[Create Purchase Order Error]:', error.message);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to create Purchase Order: ' + error.message,
+    });
+  }
+};
+
 
 
 
