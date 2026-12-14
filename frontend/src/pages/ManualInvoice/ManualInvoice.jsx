@@ -7,6 +7,13 @@ import api from '../../services/api';
 import { useConfirm } from '../../context/ConfirmContext';
 import { compareBillPrintItems } from '../../utils/itemSort';
 import { resolveColorHex, PRESET_COLORS } from '../ItemMaster/ItemMaster';
+import {
+  fetchCompanyDetails,
+  getCachedCompanyDetails,
+  formatCompanyAddress,
+  formatCompanyPhones,
+  getBillFooterLines,
+} from '../../utils/companyDetails';
 import './ManualInvoice.css';
 
 /**
@@ -18,6 +25,16 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
   const navigate = useNavigate();
   const { confirm } = useConfirm();
   const { confirmInvoicePrint } = useConfirmDialog();
+  const [companyDetails, setCompanyDetails] = useState(() => getCachedCompanyDetails());
+
+  useEffect(() => {
+    fetchCompanyDetails().then(setCompanyDetails);
+    const onCompanyUpdate = (e) => {
+      if (e.detail) setCompanyDetails(e.detail);
+    };
+    window.addEventListener('sofast:company-details-updated', onCompanyUpdate);
+    return () => window.removeEventListener('sofast:company-details-updated', onCompanyUpdate);
+  }, []);
   // Close handler for both Modal and Standalone Page modes
   const handleClose = () => {
     if (onClose) {
@@ -874,10 +891,22 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
     return (
       <div className="manual-receipt-preview-container">
         <div className="manual-receipt-header">
-          <div className="manual-receipt-title">SOFAST (PVT) LTD</div>
-          <div className="manual-receipt-subtitle">Dealer for David Pieris Motor Company</div>
-          <div>7E, MADDE GODA ROAD, MATHUGAMA</div>
-          <div>034-2210680, 074-0295088</div>
+          <div className="manual-receipt-title">{companyDetails.companyName}</div>
+          {companyDetails.companyDescription && (
+            <div className="manual-receipt-subtitle">{companyDetails.companyDescription}</div>
+          )}
+          {formatCompanyAddress(companyDetails) && (
+            <div>{formatCompanyAddress(companyDetails)}</div>
+          )}
+          {formatCompanyPhones(companyDetails) && (
+            <div>{formatCompanyPhones(companyDetails)}</div>
+          )}
+          {companyDetails.mobileNumber && (
+            <div>Mobile: {companyDetails.mobileNumber}</div>
+          )}
+          {companyDetails.email && (
+            <div>{companyDetails.email}</div>
+          )}
           <div className="manual-receipt-badge">*** MANUAL INVOICE ***</div>
         </div>
 
@@ -974,9 +1003,9 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
 
         <div className="manual-receipt-dashed" />
         <div className="manual-receipt-footer">
-          <div>Goods once sold will not be accepted or exchanged without bill.</div>
-          <div style={{ fontWeight: 'bold', marginTop: '4px' }}>Thank You! Come Again</div>
-          <div style={{ fontSize: '9px', color: '#666' }}>SOFAST ERP Solutions</div>
+          {getBillFooterLines(companyDetails).map((line, i) => (
+            <div key={i}>{line}</div>
+          ))}
         </div>
       </div>
     );

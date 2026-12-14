@@ -21,6 +21,7 @@ import stockAdjustmentRoutes from './stockAdjustment.routes.js';
 import gtnRoutes from './gtn.routes.js';
 import priceUpdateRoutes from './priceUpdate.routes.js';
 import estimateRoutes from './estimate.routes.js';
+import companyDetailsRoutes from './companyDetails.routes.js';
 
 const router = Router();
 
@@ -83,6 +84,9 @@ router.use('/price-updates', priceUpdateRoutes);
 // Sales & Service: Estimate routes
 router.use('/estimates', estimateRoutes);
 router.use('/estimate', estimateRoutes);
+
+// Administration: Company Details
+router.use('/company-details', companyDetailsRoutes);
 
 // Reports Module routes
 router.use('/reports', reportRoutes);

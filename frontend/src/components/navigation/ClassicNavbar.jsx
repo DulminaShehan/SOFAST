@@ -127,6 +127,7 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
     ? [
         { id: 'printer-setup', label: '🖨️ Printer Setup', path: '/printer-setup' },
         { id: 'new-user', label: '👤 New User & Permissions', path: '/new-user', badge: 'Admin' },
+        { id: 'company-details', label: '🏢 Details (Company Info)', path: '/administration/details', badge: 'Admin' },
       ]
     : [];
 

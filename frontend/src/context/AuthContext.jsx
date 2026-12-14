@@ -91,7 +91,9 @@ export function AuthProvider({ children }) {
       permissionId === 'user-management' ||
       permissionId === 'printer-setup' ||
       permissionId === 'administration/printer-setup' ||
-      permissionId === 'admin/printer-setup'
+      permissionId === 'admin/printer-setup' ||
+      permissionId === 'company-details' ||
+      permissionId === 'administration/details'
     ) {
       return isAdmin;
     }

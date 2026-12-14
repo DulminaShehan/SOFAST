@@ -27,6 +27,13 @@ function AdministrationDropdown({ onItemClick, activePath = '' }) {
       permitted: true,
       badge: 'Admin Only',
     },
+    {
+      id: 'company-details',
+      label: 'Details',
+      path: '/administration/details',
+      permitted: true,
+      badge: 'Admin Only',
+    },
   ];
 
   const visibleItems = adminItems.filter((item) => item.permitted);

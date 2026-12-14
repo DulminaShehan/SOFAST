@@ -22,6 +22,7 @@ import GoodTransferNote from './pages/GoodTransferNote/GoodTransferNote';
 import CreateLabel from './pages/CreateLabel/CreateLabel';
 import UpdateNewPrice from './pages/UpdateNewPrice/UpdateNewPrice';
 import Estimate from './pages/Estimate/Estimate';
+import CompanyDetails from './pages/CompanyDetails/CompanyDetails';
 import PrinterSetup from './pages/PrinterSetup/PrinterSetup';
 import NewUser from './pages/NewUser/NewUser';
 import Approvement from './pages/Approvement/Approvement';
@@ -216,6 +217,9 @@ function App() {
         <Route path="/administration/new-user" element={<ProtectedModuleRoute adminOnly><NewUser /></ProtectedModuleRoute>} />
         <Route path="/admin/new-user" element={<ProtectedModuleRoute adminOnly><NewUser /></ProtectedModuleRoute>} />
         <Route path="/user-management" element={<ProtectedModuleRoute adminOnly><NewUser /></ProtectedModuleRoute>} />
+        <Route path="/administration/details" element={<ProtectedModuleRoute adminOnly><CompanyDetails /></ProtectedModuleRoute>} />
+        <Route path="/administration/company-details" element={<ProtectedModuleRoute adminOnly><CompanyDetails /></ProtectedModuleRoute>} />
+        <Route path="/company-details" element={<ProtectedModuleRoute adminOnly><CompanyDetails /></ProtectedModuleRoute>} />
 
         {/* Approvement Section & Sub-sections */}
         <Route path="/approvement" element={<ProtectedModuleRoute permission="payment-voucher"><Approvement /></ProtectedModuleRoute>} />

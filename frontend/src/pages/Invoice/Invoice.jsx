@@ -10,6 +10,13 @@ import { handleEnterNavigation } from '../../hooks/useEnterKeyNavigation';
 import { useKeyboardShortcut } from '../../hooks/useKeyboardShortcut';
 import { compareBillPrintItems } from '../../utils/itemSort';
 import { resolveColorHex, PRESET_COLORS } from '../ItemMaster/ItemMaster';
+import {
+  fetchCompanyDetails,
+  getCachedCompanyDetails,
+  formatCompanyAddress,
+  formatCompanyPhones,
+  getBillFooterLines,
+} from '../../utils/companyDetails';
 import './Invoice.css';
 
 /**
@@ -24,6 +31,7 @@ function Invoice() {
 
   // Manual Invoice Modal State
   const [manualInvoiceModalOpen, setManualInvoiceModalOpen] = useState(false);
+  const [companyDetails, setCompanyDetails] = useState(() => getCachedCompanyDetails());
 
   // F6 & Alternative Items Selection State
   const [altModalTargetIndex, setAltModalTargetIndex] = useState(-1);
@@ -439,6 +447,12 @@ function Invoice() {
 
   useEffect(() => {
     fetchInitialData();
+    fetchCompanyDetails().then(setCompanyDetails);
+    const onCompanyUpdate = (e) => {
+      if (e.detail) setCompanyDetails(e.detail);
+    };
+    window.addEventListener('sofast:company-details-updated', onCompanyUpdate);
+    return () => window.removeEventListener('sofast:company-details-updated', onCompanyUpdate);
   }, []);
 
   // Close menubar and item dropdowns on outside click
@@ -3667,22 +3681,41 @@ function Invoice() {
     const formattedDate = formatInvoiceDate(invoiceHeader.date);
     const currentTimeStr = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
 
+    const companyAddr = formatCompanyAddress(companyDetails);
+    const companyPhones = formatCompanyPhones(companyDetails);
+
     return (
       <div className="thermal-receipt">
         {/* Header (Centered) */}
         <div className="thermal-receipt-header" style={{ textAlign: 'center' }}>
           <div className="thermal-receipt-title" style={{ color: '#cc0000', fontWeight: 'bold', fontSize: '18px' }}>
-            SOFAST (PVT) LTD
+            {companyDetails.companyName}
           </div>
-          <div className="thermal-receipt-subtitle" style={{ fontSize: '11px', fontWeight: 'bold' }}>
-            Dealer for David Peris Motor Company
-          </div>
-          <div className="thermal-receipt-address" style={{ fontSize: '10.5px' }}>
-            7E, MADDEGODA ROAD, MATHUGAMA
-          </div>
-          <div className="thermal-receipt-address" style={{ fontSize: '10.5px' }}>
-            034-2210680, 074-0295088
-          </div>
+          {companyDetails.companyDescription && (
+            <div className="thermal-receipt-subtitle" style={{ fontSize: '11px', fontWeight: 'bold' }}>
+              {companyDetails.companyDescription}
+            </div>
+          )}
+          {companyAddr && (
+            <div className="thermal-receipt-address" style={{ fontSize: '10.5px' }}>
+              {companyAddr}
+            </div>
+          )}
+          {companyPhones && (
+            <div className="thermal-receipt-address" style={{ fontSize: '10.5px' }}>
+              {companyPhones}
+            </div>
+          )}
+          {companyDetails.mobileNumber && (
+            <div className="thermal-receipt-address" style={{ fontSize: '10.5px' }}>
+              Mobile: {companyDetails.mobileNumber}
+            </div>
+          )}
+          {companyDetails.email && (
+            <div className="thermal-receipt-address" style={{ fontSize: '10px' }}>
+              {companyDetails.email}
+            </div>
+          )}
         </div>
 
         <div className="thermal-receipt-dashed"></div>
@@ -3820,9 +3853,11 @@ function Invoice() {
 
         <div className="thermal-receipt-dashed"></div>
 
-        {/* Footer */}
-        <div className="thermal-receipt-notice" style={{ fontSize: '10px', textAlign: 'center', lineHeight: '1.25', margin: '4px 0' }}>
-          In case of price discrepancy, return the items & bill within 3 days for refund of difference
+        {/* Editable Bill Footer Descriptions */}
+        <div className="thermal-receipt-notice" style={{ fontSize: '10.5px', textAlign: 'center', margin: '4px 0', lineHeight: 1.35 }}>
+          {getBillFooterLines(companyDetails).map((line, i) => (
+            <div key={i}>{line}</div>
+          ))}
         </div>
 
         <div style={{ textAlign: 'center', fontStyle: 'italic', fontFamily: 'Courier New, monospace', fontSize: '10px', marginTop: '4px' }}>
@@ -3867,10 +3902,19 @@ function Invoice() {
         </div>
 
         <div className="a4-inv-title-block">
-          <div className="a4-inv-company-name">SOFAST (PVT) LTD</div>
-          <div className="a4-inv-sub1">Spare Parts Dealer for David Pieris Motor Company</div>
-          <div className="a4-inv-sub2">7E, MADDEGODA ROAD, MATHUGAMA</div>
-          <div className="a4-inv-sub3">Tel:034-2210680, 074-0295088</div>
+          <div className="a4-inv-company-name">{companyDetails.companyName}</div>
+          {companyDetails.companyDescription && (
+            <div className="a4-inv-sub1">{companyDetails.companyDescription}</div>
+          )}
+          {formatCompanyAddress(companyDetails) && (
+            <div className="a4-inv-sub2">{formatCompanyAddress(companyDetails)}</div>
+          )}
+          {(formatCompanyPhones(companyDetails) || companyDetails.mobileNumber) && (
+            <div className="a4-inv-sub3">
+              Tel:{[formatCompanyPhones(companyDetails), companyDetails.mobileNumber].filter(Boolean).join(', ')}
+              {companyDetails.email ? ` | ${companyDetails.email}` : ''}
+            </div>
+          )}
           <div className="a4-inv-title">CASH INVOICE</div>
         </div>
 
@@ -4055,12 +4099,24 @@ function Invoice() {
 
     return (
       <div className="thermal-receipt thermal-return-receipt">
-        {/* 1. Header (Standard SOFAST Company Header) */}
+        {/* 1. Header (Dynamic Company Details) */}
         <div className="thermal-receipt-header">
-          <div className="thermal-receipt-title">SOFA ST (PVT) LTD</div>
-          <div className="thermal-receipt-subtitle">Dealer for David Peris Motor Company</div>
-          <div className="thermal-receipt-address">7E, MADDE GODA ROAD, MATHUGAMA</div>
-          <div className="thermal-receipt-address">034-2210680, 074-0295088</div>
+          <div className="thermal-receipt-title">{companyDetails.companyName}</div>
+          {companyDetails.companyDescription && (
+            <div className="thermal-receipt-subtitle">{companyDetails.companyDescription}</div>
+          )}
+          {formatCompanyAddress(companyDetails) && (
+            <div className="thermal-receipt-address">{formatCompanyAddress(companyDetails)}</div>
+          )}
+          {formatCompanyPhones(companyDetails) && (
+            <div className="thermal-receipt-address">{formatCompanyPhones(companyDetails)}</div>
+          )}
+          {companyDetails.mobileNumber && (
+            <div className="thermal-receipt-address">Mobile: {companyDetails.mobileNumber}</div>
+          )}
+          {companyDetails.email && (
+            <div className="thermal-receipt-address">{companyDetails.email}</div>
+          )}
         </div>
 
         <div className="thermal-receipt-dashed"></div>
@@ -4253,7 +4309,10 @@ function Invoice() {
 
         {/* 7. Footer Notice */}
         <div className="thermal-receipt-notice" style={{ fontWeight: 'bold', fontSize: '10.5px' }}>
-          *** OFFICIAL RETURN RECEIPT — RETAIN FOR RECORDS ***
+          <div>*** OFFICIAL RETURN RECEIPT — RETAIN FOR RECORDS ***</div>
+          {getBillFooterLines(companyDetails).map((line, i) => (
+            <div key={i} style={{ fontWeight: 'normal', marginTop: '2px' }}>{line}</div>
+          ))}
         </div>
       </div>
     );
