@@ -3,6 +3,23 @@ import Item from '../models/Item.js';
 
 const isDbConnected = () => mongoose.connection.readyState === 1;
 
+/** Highest sequence number used by auto barcodes (format 200 + 9 digits). */
+const getMaxAutoBarcodeSeq = async () => {
+  const rows = await Item.find(
+    { $or: [{ barcode: { $regex: /^200\d{9}$/ } }, { barCode: { $regex: /^200\d{9}$/ } }] },
+    { barcode: 1, barCode: 1 }
+  ).lean();
+  let max = 0;
+  for (const r of rows) {
+    for (const bc of [r.barcode, r.barCode]) {
+      const m = String(bc || '').match(/^200(\d{9})$/);
+      if (m) max = Math.max(max, parseInt(m[1], 10));
+    }
+  }
+  return max;
+};
+const formatAutoBarcode = (seq) => `200${String(seq).padStart(9, '0')}`;
+
 /**
  * Upward Ceiling Round-Off Calculation (Formula: Math.ceil(NetAmount / 10.0) * 10)
  * Always rounds UP (ceiling) to the next highest multiple of 10 if not an exact multiple.
@@ -275,6 +292,90 @@ export const getNextBarcode = async (req, res, next) => {
   }
 };
 
+const LOOKUP_COLLECTIONS = {
+  category: 'categories',
+  subCategory: 'subcategories',
+  location: 'locations',
+  rackBin: 'bins',
+};
+
+/**
+ * @route   POST /api/items/lookup-options
+ * @desc    Create a new Category / Sub Category / Location / Bin location
+ * @body    { type: 'category'|'subCategory'|'location'|'rackBin', value: string, parentCategory?: string }
+ */
+export const createLookupOption = async (req, res, next) => {
+  try {
+    const { type, parentCategory } = req.body || {};
+    const value = String(req.body?.value || '').trim().replace(/\s+/g, ' ');
+    const collName = LOOKUP_COLLECTIONS[type];
+    if (!collName) {
+      return res.status(400).json({ success: false, message: 'Invalid type. Use category, subCategory, location or rackBin.' });
+    }
+    if (!value) {
+      return res.status(400).json({ success: false, message: 'Please enter a name.' });
+    }
+    if (value.length > 100) {
+      return res.status(400).json({ success: false, message: 'Name is too long (max 100 characters).' });
+    }
+    if (!isDbConnected()) {
+      return res.status(503).json({ success: false, message: 'Database is not connected.' });
+    }
+
+    const coll = mongoose.connection.db.collection(collName);
+    const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const exact = new RegExp(`^${escaped}$`, 'i');
+    const parent = type === 'subCategory' ? String(parentCategory || '').trim() : '';
+
+    // Same name already used? (built-in defaults, values already on items, or saved list)
+    const BUILT_IN = {
+      category: [],
+      subCategory: ['2W', 'Engine Oils', 'Spark Plugs', 'Brake Systems', 'Body Parts'],
+      location: ['Main Store', 'Store 2', 'Shop Floor', 'Main Warehouse'],
+      rackBin: [],
+    };
+    const builtIn = BUILT_IN[type].find((v) => v.toLowerCase() === value.toLowerCase());
+    const itemFilter = { [type]: exact };
+    if (type === 'subCategory' && parent) itemFilter.category = parent;
+    const usedOnItem = builtIn ? null : await Item.findOne(itemFilter, { [type]: 1 }).lean();
+    if (builtIn || usedOnItem) {
+      const name = builtIn || usedOnItem[type];
+      return res.status(200).json({
+        success: true,
+        created: false,
+        message: `'${name}' already exists.`,
+        data: { type, value: name, parentCategory: parent },
+      });
+    }
+
+    const filter = { $or: [{ description: exact }, { code: exact }] };
+    if (type === 'subCategory' && parent) filter.parentCategory = parent;
+    const existing = await coll.findOne(filter);
+    if (existing) {
+      return res.status(200).json({
+        success: true,
+        created: false,
+        message: `'${existing.description || existing.code}' already exists.`,
+        data: { type, value: existing.description || existing.code, parentCategory: parent },
+      });
+    }
+
+    const now = new Date();
+    const doc = { code: value, description: value, status: 'A', createdAt: now, updatedAt: now };
+    if (type === 'subCategory' && parent) doc.parentCategory = parent;
+    await coll.insertOne(doc);
+
+    return res.status(201).json({
+      success: true,
+      created: true,
+      message: `'${value}' created successfully.`,
+      data: { type, value, parentCategory: parent },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 /**
  * @route   GET /api/items/lookup-options
  * @desc    Get categories, subcategories, locations, types, and categorySubCategoryMap for dropdowns
@@ -301,12 +402,15 @@ export const getLookupOptions = async (req, res, next) => {
     const db = mongoose.connection.db;
 
     // Fetch distinct categories, subcategories, locations, and item pairs
-    const [itemCategories, directCategories, directSubcategories, directLocations, itemPairs] = await Promise.all([
+    const [itemCategories, directCategories, directSubcategories, directLocations, itemPairs, itemLocations, itemBins, directBins] = await Promise.all([
       Item.distinct('category'),
       db.collection('categories').find({}).toArray().catch(() => []),
       db.collection('subcategories').find({}).toArray().catch(() => []),
       db.collection('locations').find({}).toArray().catch(() => []),
       Item.find({ category: { $ne: '' } }, { category: 1, subCategory: 1 }).lean().catch(() => []),
+      Item.distinct('location').catch(() => []),
+      Item.distinct('rackBin').catch(() => []),
+      db.collection('bins').find({}).toArray().catch(() => []),
     ]);
 
     const categoriesSet = new Set(itemCategories.filter(Boolean));
@@ -350,6 +454,12 @@ export const getLookupOptions = async (req, res, next) => {
       else if (l.code) locationsSet.add(l.code);
     });
     ['Main Store', 'Store 2', 'Shop Floor', 'Main Warehouse'].forEach((loc) => locationsSet.add(loc));
+    // include locations already used on items (e.g. imported R3-Q-1) so they show in the form
+    itemLocations.forEach((loc) => { if (loc && String(loc).trim()) locationsSet.add(String(loc).trim()); });
+
+    const binsSet = new Set();
+    itemBins.forEach((b) => { if (b && String(b).trim()) binsSet.add(String(b).trim()); });
+    directBins.forEach((b) => { const v = b.description || b.code; if (v) binsSet.add(v); });
 
     return res.status(200).json({
       success: true,
@@ -357,6 +467,7 @@ export const getLookupOptions = async (req, res, next) => {
         categories: Array.from(categoriesSet).filter(Boolean).sort(),
         subCategories: Array.from(subCategoriesSet).filter(Boolean).sort(),
         locations: Array.from(locationsSet).filter(Boolean).sort(),
+        bins: Array.from(binsSet).filter(Boolean).sort(),
         categorySubCategoryMap,
       },
     });
@@ -569,6 +680,16 @@ export const createItem = async (req, res, next) => {
     );
 
     let cleanBarcode = (barcode || barCode || '').trim();
+    if (cleanBarcode) {
+      const dupBarcode = await Item.findOne({
+        $or: [{ barcode: cleanBarcode }, { barCode: cleanBarcode }],
+      });
+      // A stale auto-generated preview (200xxxxxxxxx) that is already taken is
+      // replaced with a fresh unique barcode instead of being duplicated/rejected.
+      if (dupBarcode && /^200\d{9}$/.test(cleanBarcode)) {
+        cleanBarcode = '';
+      }
+    }
     if (cleanBarcode) {
       const dupBarcode = await Item.findOne({
         $or: [{ barcode: cleanBarcode }, { barCode: cleanBarcode }],
@@ -1241,8 +1362,8 @@ export const bulkImportItems = async (req, res, next) => {
           reorderLevel: 0,
           reorderQty: 0,
           maxStockLevel: 0,
-          barcode: item.code,
-          barCode: item.code,
+          barcode: '', // assigned below: unique auto barcode, different from item code
+          barCode: '',
           isBulkItem: false,
           remark: item.category ? `Imported (${item.category})` : '',
           color: '',
@@ -1257,6 +1378,15 @@ export const bulkImportItems = async (req, res, next) => {
 
     // 4. Perform insertions in safe batches of 250 records
     const INSERT_BATCH_SIZE = 250;
+    if (toInsert.length > 0) {
+      let seq = await getMaxAutoBarcodeSeq();
+      for (const doc of toInsert) {
+        seq += 1;
+        doc.barcode = formatAutoBarcode(seq);
+        doc.barCode = doc.barcode;
+      }
+    }
+
     for (let i = 0; i < toInsert.length; i += INSERT_BATCH_SIZE) {
       const chunk = toInsert.slice(i, i + INSERT_BATCH_SIZE);
       try {

@@ -7,6 +7,7 @@ import {
   updateItem,
   deleteItem,
   getLookupOptions,
+  createLookupOption,
   getNextItemCode,
   getNextBarcode,
   previewBulkImport,
@@ -19,6 +20,7 @@ const router = Router();
  * Item Master Routes
  */
 router.get('/lookup-options', getLookupOptions);
+router.post('/lookup-options', createLookupOption);
 router.get('/meta/dropdowns', getLookupOptions);
 router.get('/next-code', getNextItemCode);
 router.get('/next-barcode', getNextBarcode);

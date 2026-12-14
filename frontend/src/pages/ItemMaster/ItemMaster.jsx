@@ -111,7 +111,10 @@ function ItemMaster() {
     title: '',
     options: [],
     selectedVal: '',
+    filter: '',
   });
+  const lookupFilterRef = useRef(null);
+  const CREATABLE_LOOKUPS = ['category', 'subCategory', 'location', 'rackBin'];
 
   // Item Code Search & Lookup Modal State (Search Every Item)
   const [itemSearchModal, setItemSearchModal] = useState({
@@ -127,6 +130,7 @@ function ItemMaster() {
     categories: [],
     subCategories: [],
     locations: [],
+    bins: [],
     categorySubCategoryMap: {},
   });
 
@@ -195,6 +199,11 @@ function ItemMaster() {
   const [showColorPalette, setShowColorPalette] = useState(false);
 
   const codeInputRef = useRef(null);
+  // true while the Bar Code field only shows a preview of the next auto barcode;
+  // the server assigns the real unique barcode at save time
+  const barcodeAutoRef = useRef(true);
+  // Existing items open locked; press Edit to change them, then Update to save
+  const [isEditing, setIsEditing] = useState(false);
   const fileInputRef = useRef(null);
   const menuRef = useRef(null);
   const colorPaletteRef = useRef(null);
@@ -268,7 +277,7 @@ function ItemMaster() {
       ]);
 
       if (optRes && optRes.data && optRes.data.data) {
-        setLookupOptions(optRes.data.data);
+        setLookupOptions({ bins: [], ...optRes.data.data });
       }
       if (healthRes && healthRes.data && healthRes.data.database) {
         setDbStatus(healthRes.data.database);
@@ -301,6 +310,7 @@ function ItemMaster() {
     try {
       const res = await api.get('/items/next-barcode');
       if (res.data && res.data.success && res.data.nextBarcode) {
+        barcodeAutoRef.current = true;
         setFormData((prev) => ({
           ...prev,
           barcode: res.data.nextBarcode,
@@ -360,7 +370,8 @@ function ItemMaster() {
         const res = await api.get(`/items?search=${encodeURIComponent(trimmed)}&limit=50`);
         const list = res.data?.data || [];
         setSuggestedItems(list);
-        setCodeDropdownOpen(list.length > 0);
+        // matches are shown in the product list below (no popup box)
+        setCodeDropdownOpen(false);
         setHighlightedCodeIndex(0);
         // Also update the lower items records table in sync
         setItems(list);
@@ -382,9 +393,7 @@ function ItemMaster() {
       handleOpenItemSearchModal(formData.code);
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      if (!codeDropdownOpen) {
-        if (suggestedItems.length > 0) setCodeDropdownOpen(true);
-      } else {
+      if (codeDropdownOpen) {
         setHighlightedCodeIndex((prev) =>
           prev < Math.min(suggestedItems.length, 80) - 1 ? prev + 1 : prev
         );
@@ -420,6 +429,11 @@ function ItemMaster() {
       computePricing(sp, disc, formData.roundOffOption);
     }
 
+    if (name === 'barcode') {
+      // user typed/scanned their own barcode -> keep it as entered
+      barcodeAutoRef.current = false;
+    }
+
     setFormData((prev) => ({
       ...prev,
       [name]: type === 'checkbox' ? checked : value,
@@ -442,7 +456,8 @@ function ItemMaster() {
       return {
         ...prev,
         category: cat,
-        subCategory: currentSubValid ? prev.subCategory : (subsForCat[0] || ''),
+        // keep the typed sub category while a new/unknown category is being typed
+        subCategory: currentSubValid || subsForCat.length === 0 ? prev.subCategory : (subsForCat[0] || ''),
       };
     });
   };
@@ -530,6 +545,7 @@ function ItemMaster() {
     }
 
     setSelectedId(null);
+    setIsEditing(false);
     setIsDirty(false);
     setFormData({
       code: '',
@@ -573,6 +589,11 @@ function ItemMaster() {
   // Button: Save
   const handleSave = async (e) => {
     if (e) e.preventDefault();
+
+    if (selectedId && !isEditing) {
+      showNotification('Press Edit to change this item, then press Update to save.', 'info');
+      return;
+    }
 
     if (!formData.code || !formData.code.trim()) {
       showNotification('Please enter Item Code.', 'error');
@@ -630,8 +651,10 @@ function ItemMaster() {
       maxStockLevel: formData.maxStockLevel !== '' ? Math.max(0, Number(formData.maxStockLevel) || 0) : 0,
       isBulkItem: Boolean(formData.isBulkItem),
       sellingPrice: formData.sellingPrice !== '' ? Number(formData.sellingPrice) || 0 : 0,
-      barcode: formData.barcode ? formData.barcode.trim() : '',
-      barCode: formData.barcode ? formData.barcode.trim() : '',
+      // Auto barcode preview is never sent for new items: the server generates a
+      // fresh unique one at save time, so two items can never share a barcode.
+      barcode: !selectedId && barcodeAutoRef.current ? '' : (formData.barcode ? formData.barcode.trim() : ''),
+      barCode: !selectedId && barcodeAutoRef.current ? '' : (formData.barcode ? formData.barcode.trim() : ''),
       lastGrnPrice: formData.lastGrnPrice !== '' ? Number(formData.lastGrnPrice) || 0 : 0,
       lastGrnDate: formData.lastGrnDate ? formData.lastGrnDate.trim() : '',
       lastGrn: formData.lastGrnDate ? formData.lastGrnDate.trim() : '',
@@ -653,13 +676,23 @@ function ItemMaster() {
         if (res.data && res.data.success) {
           showNotification('Item updated successfully.', 'success');
           setIsDirty(false);
+          setIsEditing(false);
           await fetchItems(searchTerm);
         }
       } else {
         const res = await api.post('/items', payload);
         if (res.data && res.data.success) {
-          showNotification('Item saved successfully.', 'success');
+          const savedBarcode = res.data.data?.barcode || res.data.data?.barCode || '';
+          showNotification(
+            savedBarcode ? `Item saved successfully. Barcode: ${savedBarcode}` : 'Item saved successfully.',
+            'success'
+          );
           setSelectedId(res.data.data?._id || null);
+          setIsEditing(false);
+          barcodeAutoRef.current = false;
+          if (savedBarcode) {
+            setFormData((prev) => ({ ...prev, barcode: savedBarcode }));
+          }
           setIsDirty(false);
           await fetchItems(searchTerm);
         }
@@ -681,6 +714,31 @@ function ItemMaster() {
         showNotification(msg, 'error');
       }
     }
+  };
+
+  // Button: Edit (unlock the loaded item for changes)
+  const handleEdit = () => {
+    if (!selectedId) {
+      showNotification('Please select an item from the list to edit.', 'error');
+      return;
+    }
+    setIsEditing(true);
+    showNotification(`Editing item '${formData.code}'. Make your changes, then press Update.`, 'info');
+    setTimeout(() => document.getElementById('item-description')?.focus(), 50);
+  };
+
+  // Supplier (...) button: open the Supplier Master file
+  const handleOpenSupplierMaster = async () => {
+    if (isDirty) {
+      const leave = await confirm({
+        title: 'SOFAST POS - Open Supplier Master',
+        message: 'You have unsaved changes in this item. Leave and open Supplier Master?',
+        icon: 'warning',
+        defaultFocus: 'no',
+      });
+      if (!leave) return;
+    }
+    navigate('/supplier-master');
   };
 
   // Button: Delete (Safe reference-checked deletion)
@@ -1331,6 +1389,8 @@ function ItemMaster() {
 
     setSelectedId(item._id);
     setIsDirty(false);
+    setIsEditing(false);
+    barcodeAutoRef.current = false;
 
     // Restore supplier, supplier code, and supplierId from Supplier Register
     let matchedSupp = null;
@@ -1480,7 +1540,46 @@ function ItemMaster() {
       title,
       options: options || [],
       selectedVal: currentVal || '',
+      filter: '',
     });
+    setTimeout(() => lookupFilterRef.current?.focus(), 50);
+  };
+
+  // Create a new Category / Sub Category / Location / Bin from the lookup (...) window
+  const createLookupValue = async (rawValue) => {
+    const type = lookupModal.type;
+    const value = String(rawValue || '').trim().replace(/\s+/g, ' ');
+    if (!value || !CREATABLE_LOOKUPS.includes(type)) return;
+    if (type === 'subCategory' && !formData.category) {
+      showNotification('Please select or enter a Category first, then create the Sub Category.', 'error');
+      return;
+    }
+    try {
+      const res = await api.post('/items/lookup-options', {
+        type,
+        value,
+        parentCategory: type === 'subCategory' ? formData.category : undefined,
+      });
+      const saved = res.data?.data?.value || value;
+      setLookupOptions((prev) => {
+        const addSorted = (list) => (list || []).includes(saved) ? (list || []) : [...(list || []), saved].sort();
+        const next = { ...prev };
+        if (type === 'category') next.categories = addSorted(prev.categories);
+        if (type === 'location') next.locations = addSorted(prev.locations);
+        if (type === 'rackBin') next.bins = addSorted(prev.bins);
+        if (type === 'subCategory') {
+          next.subCategories = addSorted(prev.subCategories);
+          const map = { ...(prev.categorySubCategoryMap || {}) };
+          map[formData.category] = addSorted(map[formData.category]);
+          next.categorySubCategoryMap = map;
+        }
+        return next;
+      });
+      showNotification(res.data?.message || `'${saved}' created.`, res.data?.created ? 'success' : 'info');
+      applyLookup(saved);
+    } catch (error) {
+      showNotification(error.response?.data?.message || 'Could not create the new entry.', 'error');
+    }
   };
 
   // Apply Lookup Selection
@@ -1510,10 +1609,12 @@ function ItemMaster() {
         [lookupModal.type]: val,
       }));
     }
-    setLookupModal({ isOpen: false, type: null, title: '', options: [], selectedVal: '' });
+    setLookupModal({ isOpen: false, type: null, title: '', options: [], selectedVal: '', filter: '' });
   };
 
   // Sub Categories available based on currently selected Category
+  const isLocked = Boolean(selectedId) && !isEditing;
+
   const availableSubCategories = (lookupOptions.categorySubCategoryMap && formData.category && lookupOptions.categorySubCategoryMap[formData.category])
     ? lookupOptions.categorySubCategoryMap[formData.category]
     : (lookupOptions.subCategories || []);
@@ -1594,7 +1695,7 @@ function ItemMaster() {
             )}
 
             {/* Form Section containing the 20 requested fields matching reference */}
-            <form className="item-master-form" onSubmit={handleSave} autoComplete="off" onKeyDown={(e) => handleEnterNavigation(e, { saveButtonSelector: '.buttons-row button[type="submit"]' })}>
+            <form className="item-master-form" onSubmit={handleSave} autoComplete="off" onKeyDown={(e) => handleEnterNavigation(e, { saveButtonSelector: '.buttons-row .btn-save-action:not(:disabled)' })}>
               {/* Row 1 & 2 Block: Item Code + Description on the Left; Item Image on the Right */}
               {/* Row 1 & 2 Block: Item Code + Description on the Left; Item Image spanning rows 1 & 2 on the Right */}
               <div className="form-top-block">
@@ -1632,44 +1733,6 @@ function ItemMaster() {
                     🔍 Search (F2)
                   </button>
 
-                  {/* Item Master: Item Code Autocomplete Suggestion Dropdown Table */}
-                  {codeDropdownOpen && suggestedItems.length > 0 && (
-                    <div className="item-code-dropdown-panel">
-                      <div className="item-code-dropdown-header">
-                        <span style={{ width: '110px' }}>Item Code</span>
-                        <span style={{ flex: 1, padding: '0 8px' }}>Description</span>
-                        <span style={{ width: '85px', textAlign: 'right' }}>Selling Price</span>
-                        <span style={{ width: '60px', textAlign: 'right' }}>Stock</span>
-                      </div>
-                      <div className="item-code-dropdown-list">
-                        {suggestedItems.slice(0, 80).map((itm, idx) => (
-                          <div
-                            key={itm._id || itm.code}
-                            className={`item-code-dropdown-row ${highlightedCodeIndex === idx ? 'highlighted' : ''}`}
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              handleSelectItemFromSearch(itm);
-                              setCodeDropdownOpen(false);
-                            }}
-                            onMouseEnter={() => setHighlightedCodeIndex(idx)}
-                          >
-                            <span className="dropdown-col-code">{itm.code}</span>
-                            <span className="dropdown-col-desc">{itm.description}</span>
-                            <span className="dropdown-col-price">
-                              {Number(itm.sellingPrice || itm.finalSellingPrice || 0).toFixed(2)}
-                            </span>
-                            <span className="dropdown-col-stock">
-                              {itm.quantity !== undefined ? itm.quantity : (itm.stockInHand || 0)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                      <div className="item-code-dropdown-footer">
-                        <span>Showing {Math.min(suggestedItems.length, 80)} of {suggestedItems.length} matching items</span>
-                        <span>Click an item to load details</span>
-                      </div>
-                    </div>
-                  )}
                   {selectedId ? (
                     <span
                       className="badge-editing-mode"
@@ -1731,6 +1794,7 @@ function ItemMaster() {
                     type="button"
                     className="btn-lookup"
                     onClick={triggerFileInput}
+                    disabled={isLocked}
                     title="Select Image file from computer"
                   >
                     ...
@@ -1739,6 +1803,7 @@ function ItemMaster() {
                     <button
                       type="button"
                       className="btn-lookup-clear"
+                      disabled={isLocked}
                       onClick={(e) => {
                         e.stopPropagation();
                         setIsDirty(true);
@@ -1764,33 +1829,44 @@ function ItemMaster() {
                   className="input-classic top-input-desc"
                   value={formData.description}
                   onChange={handleInputChange}
+                  readOnly={isLocked}
                   autoComplete="off"
                 />
               </div>
 
+              {/* Rows 3-10 are locked for existing items until Edit is pressed */}
+              <fieldset
+                disabled={isLocked}
+                style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+                title={isLocked ? 'Press Edit to change this item' : undefined}
+              >
               {/* Row 3: Category | Sub Category */}
               <div className="field-row">
                 <label className="field-label" htmlFor="item-category" style={{ width: '140px' }}>
                   Category . . . . . .
                 </label>
                 <div className="field-control-group" style={{ width: '280px' }}>
-                  <select
+                  <input
                     id="item-category"
                     name="category"
-                    className="select-classic"
+                    className="input-classic"
+                    style={{ flex: 1, minWidth: 0 }}
+                    list="item-category-options"
                     value={formData.category}
                     onChange={handleCategoryChange}
-                  >
-                    <option value="">-- Select Category --</option>
+                    placeholder="Type or select category"
+                    autoComplete="off"
+                  />
+                  <datalist id="item-category-options">
                     {lookupOptions.categories.map((c) => (
-                      <option key={c} value={c}>{c}</option>
+                      <option key={c} value={c} />
                     ))}
-                  </select>
+                  </datalist>
                   <button
                     type="button"
                     className="btn-lookup"
-                    onClick={() => openLookup('category', 'Select Category', lookupOptions.categories, formData.category)}
-                    title="Category Lookup"
+                    onClick={() => openLookup('category', 'Category - Select or Create New', lookupOptions.categories, formData.category)}
+                    title="Select or create Category"
                   >
                     ...
                   </button>
@@ -1800,23 +1876,27 @@ function ItemMaster() {
                   Sub Category . . . .
                 </label>
                 <div className="field-control-group" style={{ width: '280px' }}>
-                  <select
+                  <input
                     id="item-sub-category"
                     name="subCategory"
-                    className="select-classic"
+                    className="input-classic"
+                    style={{ flex: 1, minWidth: 0 }}
+                    list="item-sub-category-options"
                     value={formData.subCategory}
                     onChange={handleInputChange}
-                  >
-                    <option value="">-- Select Sub Category --</option>
+                    placeholder="Type or select sub category"
+                    autoComplete="off"
+                  />
+                  <datalist id="item-sub-category-options">
                     {availableSubCategories.map((sc) => (
-                      <option key={sc} value={sc}>{sc}</option>
+                      <option key={sc} value={sc} />
                     ))}
-                  </select>
+                  </datalist>
                   <button
                     type="button"
                     className="btn-lookup"
-                    onClick={() => openLookup('subCategory', 'Select Sub Category', availableSubCategories, formData.subCategory)}
-                    title="Sub Category Lookup"
+                    onClick={() => openLookup('subCategory', `Sub Category${formData.category ? ` (${formData.category})` : ''} - Select or Create New`, availableSubCategories, formData.subCategory)}
+                    title="Select or create Sub Category"
                   >
                     ...
                   </button>
@@ -1829,22 +1909,27 @@ function ItemMaster() {
                   Location . . . . . .
                 </label>
                 <div className="field-control-group" style={{ width: '280px' }}>
-                  <select
+                  <input
                     id="item-location"
                     name="location"
-                    className="select-classic"
+                    className="input-classic"
+                    style={{ flex: 1, minWidth: 0 }}
+                    list="item-location-options"
                     value={formData.location}
                     onChange={handleInputChange}
-                  >
+                    placeholder="Type or select location"
+                    autoComplete="off"
+                  />
+                  <datalist id="item-location-options">
                     {lookupOptions.locations.map((loc) => (
-                      <option key={loc} value={loc}>{loc}</option>
+                      <option key={loc} value={loc} />
                     ))}
-                  </select>
+                  </datalist>
                   <button
                     type="button"
                     className="btn-lookup"
-                    onClick={() => openLookup('location', 'Select Location', lookupOptions.locations, formData.location)}
-                    title="Location Lookup"
+                    onClick={() => openLookup('location', 'Location - Select or Create New', lookupOptions.locations, formData.location)}
+                    title="Select or create Location"
                   >
                     ...
                   </button>
@@ -1853,17 +1938,33 @@ function ItemMaster() {
                 <label className="field-label" htmlFor="item-rack-bin" style={{ marginLeft: '36px', width: '140px' }}>
                   Bin / Location . . .
                 </label>
-                <input
-                  id="item-rack-bin"
-                  name="rackBin"
-                  type="text"
-                  className="input-classic"
-                  style={{ width: '130px', fontWeight: 'bold', color: '#1e3a8a' }}
-                  value={formData.rackBin || ''}
-                  onChange={handleInputChange}
-                  placeholder="e.g. R3-Q-1"
-                  autoComplete="off"
-                />
+                <div className="field-control-group" style={{ width: '160px' }}>
+                  <input
+                    id="item-rack-bin"
+                    name="rackBin"
+                    type="text"
+                    className="input-classic"
+                    style={{ flex: 1, minWidth: 0, fontWeight: 'bold', color: '#1e3a8a' }}
+                    list="item-rack-bin-options"
+                    value={formData.rackBin || ''}
+                    onChange={handleInputChange}
+                    placeholder="e.g. R3-Q-1"
+                    autoComplete="off"
+                  />
+                  <datalist id="item-rack-bin-options">
+                    {(lookupOptions.bins || []).map((b) => (
+                      <option key={b} value={b} />
+                    ))}
+                  </datalist>
+                  <button
+                    type="button"
+                    className="btn-lookup"
+                    onClick={() => openLookup('rackBin', 'Bin Location - Select or Create New', lookupOptions.bins || [], formData.rackBin)}
+                    title="Select or create Bin Location"
+                  >
+                    ...
+                  </button>
+                </div>
 
                 <label className="field-label" htmlFor="item-quantity" style={{ marginLeft: '24px', width: '110px' }}>
                   Closing Stock .
@@ -2074,15 +2175,8 @@ function ItemMaster() {
                   <button
                     type="button"
                     className="btn-lookup"
-                    onClick={() =>
-                      openLookup(
-                        'supplier',
-                        'Select Supplier',
-                        suppliersList.map((s) => `${s.code} - ${s.name}`),
-                        formData.supplier
-                      )
-                    }
-                    title="Select Supplier Lookup"
+                    onClick={handleOpenSupplierMaster}
+                    title="Open Supplier Master file"
                   >
                     ...
                   </button>
@@ -2326,53 +2420,45 @@ function ItemMaster() {
                 />
               </div>
 
-              {/* Row 11: Buttons in exact order and style: New, Delete, Save, Link, Excel */}
+              </fieldset>
+
+              {/* Row 11: Buttons - New, Edit, Update, Delete (Update also saves new items) */}
               <div className="buttons-row">
                 <button
                   type="button"
                   className="btn-classic"
                   onClick={handleNew}
+                  title="Clear the form to enter a new item"
                 >
                   New
                 </button>
                 <button
                   type="button"
                   className="btn-classic"
+                  onClick={handleEdit}
+                  disabled={!selectedId || isEditing}
+                  title="Unlock the selected item for changes"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className="btn-classic btn-save-action"
+                  onClick={handleSave}
+                  disabled={isLocked}
+                  style={!isLocked ? { backgroundColor: '#1d4ed8', color: '#ffffff', fontWeight: 'bold' } : { fontWeight: 'bold' }}
+                  title={selectedId ? 'Save changes to the selected item' : 'Save this new item'}
+                >
+                  Update
+                </button>
+                <button
+                  type="button"
+                  className="btn-classic"
                   onClick={handleDelete}
                   disabled={!selectedId}
+                  title="Delete the selected item"
                 >
                   Delete
-                </button>
-                <button
-                  type="submit"
-                  className="btn-classic"
-                  style={selectedId ? { backgroundColor: '#1d4ed8', color: '#ffffff', fontWeight: 'bold' } : { fontWeight: 'bold' }}
-                  title={selectedId ? 'Update existing item record in database' : 'Save new item record to database'}
-                >
-                  {selectedId ? 'Update' : 'Save'}
-                </button>
-                <button
-                  type="button"
-                  className="btn-classic"
-                  onClick={handleLink}
-                >
-                  Link
-                </button>
-                <button
-                  type="button"
-                  className="btn-classic"
-                  onClick={handleExportExcel}
-                  title="Export items to Excel/CSV"
-                >
-                  Excel
-                </button>
-                <button
-                  type="button"
-                  className="btn-classic"
-                  onClick={handleOpenImportModal}
-                  title="Bulk Import Item Codes & Descriptions from Excel (.xlsx) or CSV"
-                >
-                  Import Items
                 </button>
               </div>
             </form>
@@ -2643,31 +2729,83 @@ function ItemMaster() {
                 &#x2715;
               </button>
             </div>
-            <div className="item-modal-body">
-              <span style={{ fontSize: '11px', color: '#002D62', fontWeight: 'bold' }}>
-                Select an option from the list:
-              </span>
-              <ul className="lookup-options-list">
-                {lookupModal.options.length === 0 ? (
-                  <li className="lookup-option-empty">No options available</li>
-                ) : (
-                  lookupModal.options.map((opt, idx) => (
-                    <li
-                      key={idx}
-                      className={`lookup-option-row ${lookupModal.selectedVal === opt ? 'selected' : ''}`}
-                      onClick={() => applyLookup(opt)}
-                    >
-                      {opt}
-                    </li>
-                  ))
-                )}
-              </ul>
-            </div>
+            {(() => {
+              const canCreate = CREATABLE_LOOKUPS.includes(lookupModal.type);
+              const term = (lookupModal.filter || '').trim();
+              const filtered = term
+                ? lookupModal.options.filter((o) => String(o).toLowerCase().includes(term.toLowerCase()))
+                : lookupModal.options;
+              const exactMatch = lookupModal.options.find((o) => String(o).toLowerCase() === term.toLowerCase());
+              const showCreate = canCreate && term && !exactMatch;
+              return (
+                <div className="item-modal-body">
+                  <input
+                    ref={lookupFilterRef}
+                    type="text"
+                    className="input-classic"
+                    style={{ width: '100%', boxSizing: 'border-box', marginBottom: '6px' }}
+                    placeholder={canCreate ? 'Search, or type a new name and press Enter to create' : 'Search...'}
+                    value={lookupModal.filter || ''}
+                    onChange={(e) => setLookupModal((prev) => ({ ...prev, filter: e.target.value }))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (exactMatch) applyLookup(exactMatch);
+                        else if (showCreate) createLookupValue(term);
+                        else if (filtered.length === 1) applyLookup(filtered[0]);
+                      } else if (e.key === 'Escape') {
+                        setLookupModal({ isOpen: false, type: null, title: '', options: [], selectedVal: '', filter: '' });
+                      }
+                    }}
+                    autoComplete="off"
+                  />
+                  <span style={{ fontSize: '11px', color: '#002D62', fontWeight: 'bold' }}>
+                    {canCreate ? 'Select an option, or create a new one:' : 'Select an option from the list:'}
+                  </span>
+                  <ul className="lookup-options-list">
+                    {showCreate && (
+                      <li
+                        className="lookup-option-row"
+                        style={{ color: '#15803d', fontWeight: 'bold' }}
+                        onClick={() => createLookupValue(term)}
+                      >
+                        + Create new "{term}"
+                      </li>
+                    )}
+                    {filtered.length === 0 && !showCreate ? (
+                      <li className="lookup-option-empty">No options available</li>
+                    ) : (
+                      filtered.map((opt, idx) => (
+                        <li
+                          key={idx}
+                          className={`lookup-option-row ${lookupModal.selectedVal === opt ? 'selected' : ''}`}
+                          onClick={() => applyLookup(opt)}
+                        >
+                          {opt}
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                </div>
+              );
+            })()}
             <div className="item-modal-footer">
+              {CREATABLE_LOOKUPS.includes(lookupModal.type) && (
+                <button
+                  type="button"
+                  className="btn-classic"
+                  style={{ fontWeight: 'bold', color: '#15803d' }}
+                  disabled={!(lookupModal.filter || '').trim()}
+                  onClick={() => createLookupValue(lookupModal.filter)}
+                  title="Type a name in the box above, then click to create it"
+                >
+                  + Add New
+                </button>
+              )}
               <button
                 type="button"
                 className="btn-classic"
-                onClick={() => setLookupModal({ isOpen: false, type: null, title: '', options: [], selectedVal: '' })}
+                onClick={() => setLookupModal({ isOpen: false, type: null, title: '', options: [], selectedVal: '', filter: '' })}
               >
                 Cancel
               </button>
