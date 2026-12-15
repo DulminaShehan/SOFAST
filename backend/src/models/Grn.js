@@ -151,6 +151,14 @@ const grnSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    payDate: {
+      type: Date,
+      default: null,
+    },
+    amountPaid: {
+      type: Number,
+      default: 0,
+    },
     remark: {
       type: String,
       trim: true,

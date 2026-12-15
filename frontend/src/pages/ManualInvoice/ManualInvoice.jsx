@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ClassicNavbar from '../../components/navigation/ClassicNavbar';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
-import { handleEnterNavigation } from '../../hooks/useEnterKeyNavigation';
 import api from '../../services/api';
 import { useConfirm } from '../../context/ConfirmContext';
 import { compareBillPrintItems } from '../../utils/itemSort';
@@ -15,7 +14,6 @@ import {
   getBillFooterLines,
 } from '../../utils/companyDetails';
 import './ManualInvoice.css';
-import { displayCustomerName, DAILY_SALES_NAME, withDailySalesNames } from '../../utils/dailySales';
 
 /**
  * SOFAST MOTORS - Manual Invoice Module
@@ -55,7 +53,7 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
     invoiceNumber: '',
     invoiceDate: new Date().toISOString().split('T')[0],
     customerCode: '',
-    customerName: DAILY_SALES_NAME,
+    customerName: 'Walk In Customer',
     customerAddress: '',
     customerTelephone: '',
     paymentMethod: 'Cash',
@@ -192,7 +190,7 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
     try {
       const res = await api.get('/customers');
       if (res.data?.success && Array.isArray(res.data.data)) {
-        setCustomersList(withDailySalesNames(res.data.data));
+        setCustomersList(res.data.data);
       }
     } catch (err) {
       console.warn('Failed to load customers:', err);
@@ -516,7 +514,7 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
       invoiceNumber: '',
       invoiceDate: new Date().toISOString().split('T')[0],
       customerCode: '',
-      customerName: DAILY_SALES_NAME,
+      customerName: 'Walk In Customer',
       customerAddress: '',
       customerTelephone: '',
       paymentMethod: 'Cash',
@@ -565,7 +563,7 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
       const payload = {
         invoiceNumber: invoiceHeader.invoiceNumber.trim(),
         date: invoiceHeader.invoiceDate,
-        customerName: displayCustomerName(invoiceHeader.customerName),
+        customerName: invoiceHeader.customerName || 'Walk In Customer',
         customerCode: invoiceHeader.customerCode || '',
         customerAddress: invoiceHeader.customerAddress || '',
         customerTelephone: invoiceHeader.customerTelephone || '',
@@ -783,7 +781,7 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
       invoiceNumber: inv.invoiceNumber || '',
       invoiceDate: inv.date ? String(inv.date).split('T')[0] : new Date().toISOString().split('T')[0],
       customerCode: inv.customerCode || inv.cuscode || '',
-      customerName: displayCustomerName(inv.customerName || inv.cusname),
+      customerName: inv.customerName || inv.cusname || 'Walk In Customer',
       customerAddress: inv.customerAddress || '',
       customerTelephone: inv.customerTelephone || '',
       paymentMethod: inv.paymentMethod || 'Cash',
@@ -835,7 +833,7 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
     setInvoiceHeader((prev) => ({
       ...prev,
       customerCode: c.code || c.customerCode || '',
-      customerName: displayCustomerName(c.name || c.customerName),
+      customerName: c.name || c.customerName || 'Walk In Customer',
       customerAddress: c.address || '',
       customerTelephone: c.telephone1 || c.telephone || '',
     }));
@@ -843,16 +841,16 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
     showNotification(`Customer "${c.name}" selected`, 'info');
   };
 
-  // Reset to Daily Sales (no registered customer)
-  const handleResetDailySales = () => {
+  // Reset to Walk-in customer
+  const handleResetWalkInCustomer = () => {
     setInvoiceHeader((prev) => ({
       ...prev,
       customerCode: '',
-      customerName: DAILY_SALES_NAME,
+      customerName: 'Walk In Customer',
       customerAddress: '',
       customerTelephone: '',
     }));
-    showNotification(`Customer reset to ${DAILY_SALES_NAME}`, 'info');
+    showNotification('Customer reset to Walk-In Customer', 'info');
   };
 
   // Filtered customers for lookup
@@ -892,6 +890,10 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
     return (
       <div className="manual-receipt-preview-container">
         <div className="manual-receipt-header">
+          <div className="manual-receipt-title">SOFAST (PVT) LTD</div>
+          <div className="manual-receipt-subtitle">Dealer for David Pieris Motor Company</div>
+          <div>7E, MADDE GODA ROAD, MATHUGAMA</div>
+          <div>034-2210680, 074-0295088</div>
           <div className="manual-receipt-title">{companyDetails.companyName}</div>
           {companyDetails.companyDescription && (
             <div className="manual-receipt-subtitle">{companyDetails.companyDescription}</div>
@@ -1004,6 +1006,9 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
 
         <div className="manual-receipt-dashed" />
         <div className="manual-receipt-footer">
+          <div>Goods once sold will not be accepted or exchanged without bill.</div>
+          <div style={{ fontWeight: 'bold', marginTop: '4px' }}>Thank You! Come Again</div>
+          <div style={{ fontSize: '9px', color: '#666' }}>SOFAST ERP Solutions</div>
           {getBillFooterLines(companyDetails).map((line, i) => (
             <div key={i}>{line}</div>
           ))}
@@ -1027,7 +1032,7 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
             type="button"
             className="manual-win-control-btn"
             title="Minimize"
-            onClick={() => {}}
+            onClick={() => { }}
           >
             _
           </button>
@@ -1035,7 +1040,7 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
             type="button"
             className="manual-win-control-btn"
             title="Maximize"
-            onClick={() => {}}
+            onClick={() => { }}
           >
             □
           </button>
@@ -1151,10 +1156,10 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
                     fontSize: '10px',
                     textDecoration: 'underline',
                   }}
-                  onClick={handleResetDailySales}
-                  title="Reset to Daily Sales (no registered customer)"
+                  onClick={handleResetWalkInCustomer}
+                  title="Reset to default Walk-In customer"
                 >
-                  Daily Sales
+                  Walk-In
                 </span>
               </label>
               <div className="manual-input-with-button">
@@ -1165,7 +1170,7 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
                   onChange={(e) =>
                     setInvoiceHeader({ ...invoiceHeader, customerName: e.target.value })
                   }
-                  placeholder={DAILY_SALES_NAME}
+                  placeholder="Walk In Customer"
                 />
                 <button
                   type="button"
@@ -1731,9 +1736,8 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
                 {invoiceCalculations.balance >= 0 ? 'Change / Balance:' : 'Due Balance:'}
               </span>
               <span
-                className={`manual-balance-val ${
-                  invoiceCalculations.balance >= 0 ? 'positive' : 'negative'
-                }`}
+                className={`manual-balance-val ${invoiceCalculations.balance >= 0 ? 'positive' : 'negative'
+                  }`}
               >
                 Rs. {Math.abs(invoiceCalculations.balance).toFixed(2)}
               </span>
@@ -1979,7 +1983,7 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
                         >
                           <td><b>{inv.invoiceNumber}</b></td>
                           <td>{inv.date ? String(inv.date).split('T')[0] : '-'}</td>
-                          <td>{displayCustomerName(inv.customerName)}</td>
+                          <td>{inv.customerName || 'Walk In Customer'}</td>
                           <td className="right bold">
                             Rs. {Number(inv.netTotal || inv.total || 0).toFixed(2)}
                           </td>

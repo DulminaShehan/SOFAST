@@ -24,7 +24,6 @@ export const SYSTEM_MODULES = [
   { id: 'estimate', label: 'Estimate', category: 'Sales & Service', path: '/estimate' },
   { id: 'settlement-invoice', label: 'Settlement Invoice', category: 'Sales & Service', path: '/settlement-invoice' },
   { id: 'remaining-balance', label: 'Remaining Balance', category: 'Sales & Service', path: '/remaining-balance' },
-  { id: 'warranty-claim', label: 'Warranty Claim', category: 'Sales & Service', path: '/warranty-claim' },
 
   // Administration
   { id: 'printer-setup', label: 'Printer Setup', category: 'Administration', path: '/printer-setup' },
@@ -96,126 +95,126 @@ export function AuthProvider({ children }) {
       permissionId === 'company-details' ||
       permissionId === 'administration/details'
     ) {
-      return isAdmin;
-    }
+    return isAdmin;
+  }
 
-    // Administrators have full access to all pages
-    if (isAdmin) return true;
+  // Administrators have full access to all pages
+  if (isAdmin) return true;
 
-    // Normal users check their granted permissions array
-    const userPerms = currentUser.permissions || [];
-    return userPerms.includes(permissionId);
-  };
+  // Normal users check their granted permissions array
+  const userPerms = currentUser.permissions || [];
+  return userPerms.includes(permissionId);
+};
 
-  /**
-   * Login with username and password
-   */
-  const login = async (username, password) => {
-    const cleanUser = String(username || '').trim().toLowerCase();
-    const cleanPass = String(password || '');
+/**
+ * Login with username and password
+ */
+const login = async (username, password) => {
+  const cleanUser = String(username || '').trim().toLowerCase();
+  const cleanPass = String(password || '');
 
-    if (!cleanUser || !cleanPass) {
-      return { success: false, message: 'Please enter both username and password.' };
-    }
+  if (!cleanUser || !cleanPass) {
+    return { success: false, message: 'Please enter both username and password.' };
+  }
 
+  try {
+    // 1. Attempt API authentication with the backend
     try {
-      // 1. Attempt API authentication with the backend
-      try {
-        const res = await api.post('/users/login', { username: cleanUser, password: cleanPass });
-        if (res.data?.success && res.data?.data) {
-          const userData = res.data.data;
-          setCurrentUser(userData);
-          setIsAuthenticated(true);
-          return { success: true, user: userData };
-        }
-        if (res.data?.message) {
-          return { success: false, message: res.data.message };
-        }
-      } catch (apiErr) {
-        // If the server responded with 401 or 403, it's an explicit rejection
-        if (apiErr.response && apiErr.response.status >= 400 && apiErr.response.status < 500) {
-          const serverMsg = apiErr.response.data?.message || 'Invalid username or password';
-          return { success: false, message: serverMsg };
-        }
-        // Otherwise, server/network is offline or unreachable - proceed to resilient fallback
-        console.warn('Backend login endpoint unreachable, checking offline accounts:', apiErr.message);
-      }
-
-      // 2. Resilient fallback for default system accounts (admin & cashier)
-      if (cleanUser === 'admin' && cleanPass === 'admin123') {
-        const adminUser = {
-          id: 'admin_local_01',
-          username: 'admin',
-          fullName: 'System Administrator',
-          role: 'admin',
-          permissions: SYSTEM_MODULES.map((m) => m.id),
-          isActive: true,
-        };
-        setCurrentUser(adminUser);
+      const res = await api.post('/users/login', { username: cleanUser, password: cleanPass });
+      if (res.data?.success && res.data?.data) {
+        const userData = res.data.data;
+        setCurrentUser(userData);
         setIsAuthenticated(true);
-        return { success: true, user: adminUser };
+        return { success: true, user: userData };
       }
-
-      if (cleanUser === 'cashier' && cleanPass === 'cashier123') {
-        const cashierUser = {
-          id: 'cashier_local_02',
-          username: 'cashier',
-          fullName: 'POS Cashier Staff',
-          role: 'user',
-          permissions: ['invoice', 'settlement-invoice', 'remaining-balance', 'customer-details'],
-          isActive: true,
-        };
-        setCurrentUser(cashierUser);
-        setIsAuthenticated(true);
-        return { success: true, user: cashierUser };
+      if (res.data?.message) {
+        return { success: false, message: res.data.message };
       }
-
-      return {
-        success: false,
-        message: 'Invalid username or password. Please verify credentials.',
-      };
-    } catch (err) {
-      return {
-        success: false,
-        message: err.message || 'Login failed. Please verify credentials.',
-      };
+    } catch (apiErr) {
+      // If the server responded with 401 or 403, it's an explicit rejection
+      if (apiErr.response && apiErr.response.status >= 400 && apiErr.response.status < 500) {
+        const serverMsg = apiErr.response.data?.message || 'Invalid username or password';
+        return { success: false, message: serverMsg };
+      }
+      // Otherwise, server/network is offline or unreachable - proceed to resilient fallback
+      console.warn('Backend login endpoint unreachable, checking offline accounts:', apiErr.message);
     }
-  };
 
-  /**
-   * Log out current user
-   */
-  const logout = () => {
-    setCurrentUser(null);
-    setIsAuthenticated(false);
-    localStorage.removeItem('sofast_auth_user');
-    localStorage.setItem('sofast_is_auth', 'false');
-  };
+    // 2. Resilient fallback for default system accounts (admin & cashier)
+    if (cleanUser === 'admin' && cleanPass === 'admin123') {
+      const adminUser = {
+        id: 'admin_local_01',
+        username: 'admin',
+        fullName: 'System Administrator',
+        role: 'admin',
+        permissions: SYSTEM_MODULES.map((m) => m.id),
+        isActive: true,
+      };
+      setCurrentUser(adminUser);
+      setIsAuthenticated(true);
+      return { success: true, user: adminUser };
+    }
 
-  /**
-   * Quick Switch User (e.g. for testing between Admin and Normal User)
-   */
-  const switchUser = (userObj) => {
-    setCurrentUser(userObj);
-    setIsAuthenticated(true);
-  };
+    if (cleanUser === 'cashier' && cleanPass === 'cashier123') {
+      const cashierUser = {
+        id: 'cashier_local_02',
+        username: 'cashier',
+        fullName: 'POS Cashier Staff',
+        role: 'user',
+        permissions: ['invoice', 'settlement-invoice', 'remaining-balance', 'customer-details'],
+        isActive: true,
+      };
+      setCurrentUser(cashierUser);
+      setIsAuthenticated(true);
+      return { success: true, user: cashierUser };
+    }
 
-  return (
-    <AuthContext.Provider
-      value={{
-        currentUser,
-        isAuthenticated,
-        isAdmin,
-        hasPermission,
-        login,
-        logout,
-        switchUser,
-        setCurrentUser,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
+    return {
+      success: false,
+      message: 'Invalid username or password. Please verify credentials.',
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: err.message || 'Login failed. Please verify credentials.',
+    };
+  }
+};
+
+/**
+ * Log out current user
+ */
+const logout = () => {
+  setCurrentUser(null);
+  setIsAuthenticated(false);
+  localStorage.removeItem('sofast_auth_user');
+  localStorage.setItem('sofast_is_auth', 'false');
+};
+
+/**
+ * Quick Switch User (e.g. for testing between Admin and Normal User)
+ */
+const switchUser = (userObj) => {
+  setCurrentUser(userObj);
+  setIsAuthenticated(true);
+};
+
+return (
+  <AuthContext.Provider
+    value={{
+      currentUser,
+      isAuthenticated,
+      isAdmin,
+      hasPermission,
+      login,
+      logout,
+      switchUser,
+      setCurrentUser,
+    }}
+  >
+    {children}
+  </AuthContext.Provider>
+);
 }
 
 export const useAuth = () => {

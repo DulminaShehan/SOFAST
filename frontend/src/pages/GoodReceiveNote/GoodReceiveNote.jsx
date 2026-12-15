@@ -38,6 +38,7 @@ function GoodReceiveNote() {
     supplierCode: '',
     supplierName: '',
     paidBy: 'Cash',
+    payDate: '',
     supplierInvoiceNo: '',
     masterPo: '',
     useBarcode: false,
@@ -416,6 +417,7 @@ function GoodReceiveNote() {
           supplierCode: g.supplierCode || g.supplier || '',
           supplierName: g.supplierName || '',
           paidBy: g.paidBy || 'Cash',
+          payDate: g.payDate ? new Date(g.payDate).toISOString().split('T')[0] : '',
           supplierInvoiceNo: g.supplierInvoiceNo || g.invoice || '',
           masterPo: g.masterPo || '',
           useBarcode: Boolean(g.useBarcode),
@@ -1221,6 +1223,7 @@ function GoodReceiveNote() {
           supplierCode: '',
           supplierName: '',
           paidBy: 'Cash',
+          payDate: '',
           supplierInvoiceNo: '',
           masterPo: '',
           useBarcode: false,
@@ -1235,6 +1238,7 @@ function GoodReceiveNote() {
         supplierCode: '',
         supplierName: '',
         paidBy: 'Cash',
+        payDate: '',
         supplierInvoiceNo: '',
         masterPo: '',
         useBarcode: false,
@@ -1381,6 +1385,7 @@ function GoodReceiveNote() {
       supplierName: grnHeader.supplierName,
       supplierInvoiceNo: grnHeader.supplierInvoiceNo,
       paidBy: grnHeader.paidBy,
+      payDate: grnHeader.payDate || null,
       masterPo: grnHeader.masterPo,
       useBarcode: grnHeader.useBarcode,
       date: grnHeader.date,
@@ -1487,6 +1492,7 @@ function GoodReceiveNote() {
       supplierName: grnHeader.supplierName,
       supplierInvoiceNo: grnHeader.supplierInvoiceNo,
       paidBy: grnHeader.paidBy,
+      payDate: grnHeader.payDate || null,
       masterPo: grnHeader.masterPo,
       useBarcode: grnHeader.useBarcode,
       date: grnHeader.date,
@@ -1924,6 +1930,19 @@ function GoodReceiveNote() {
                         placeholder="Supplier invoice no."
                         value={grnHeader.supplierInvoiceNo}
                         onChange={handleHeaderChange}
+                      />
+                    </div>
+
+                    <div className="grn-field">
+                      <span className="grn-field-label" style={{ whiteSpace: 'nowrap' }}>Supplier Payment Due Date</span>
+                      <input
+                        type="date"
+                        name="payDate"
+                        className="grn-input"
+                        style={{ flex: 1, minWidth: 0 }}
+                        value={grnHeader.payDate}
+                        onChange={handleHeaderChange}
+                        title="Supplier Payment Due Date (agreed with supplier)"
                       />
                     </div>
 

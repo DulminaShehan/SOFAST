@@ -24,6 +24,7 @@ import CreateLabel from './pages/CreateLabel/CreateLabel';
 import UpdateNewPrice from './pages/UpdateNewPrice/UpdateNewPrice';
 import Estimate from './pages/Estimate/Estimate';
 import CompanyDetails from './pages/CompanyDetails/CompanyDetails';
+import HaveToPay from './pages/HaveToPay/HaveToPay';
 import PrinterSetup from './pages/PrinterSetup/PrinterSetup';
 import NewUser from './pages/NewUser/NewUser';
 import Approvement from './pages/Approvement/Approvement';
@@ -191,6 +192,8 @@ function App() {
         <Route path="/category-master" element={<Navigate to="/management" replace />} />
         <Route path="/sub-category-master" element={<Navigate to="/management" replace />} />
         <Route path="/accounting" element={<ProtectedModuleRoute permission="accounting"><ManagementSystem defaultModule="Accounting" /></ProtectedModuleRoute>} />
+        <Route path="/have-to-pay" element={<ProtectedModuleRoute permission="accounting"><HaveToPay /></ProtectedModuleRoute>} />
+        <Route path="/accounting/have-to-pay" element={<ProtectedModuleRoute permission="accounting"><HaveToPay /></ProtectedModuleRoute>} />
         <Route path="/stock-control" element={<Navigate to="/grn" replace />} />
         <Route path="/sales-service" element={<Navigate to="/invoice" replace />} />
         <Route path="/selection" element={<ProtectedRoute><SelectionScreen /></ProtectedRoute>} />

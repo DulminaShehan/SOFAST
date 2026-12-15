@@ -1,0 +1,591 @@
+.htp-page {
+  min-height: 100vh;
+  background-color: #d8e2ef;
+  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
+  color: #0f172a;
+  display: flex;
+  flex-direction: column;
+}
+
+.htp-shell {
+  padding: 10px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.htp-title-bar {
+  background: linear-gradient(180deg, #1b5fa8 0%, #0d417a 100%);
+  color: #ffffff;
+  padding: 7px 14px;
+  border-radius: 3px;
+  border: 1px solid #09325f;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+
+.htp-title-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.htp-title-left h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+.htp-subtitle {
+  font-size: 11px;
+  color: #dbeafe;
+}
+
+.htp-banner {
+  padding: 7px 12px;
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.htp-banner.success {
+  background: #dcfce7;
+  border: 1px solid #16a34a;
+  color: #14532d;
+}
+
+.htp-banner.error {
+  background: #fee2e2;
+  border: 1px solid #dc2626;
+  color: #7f1d1d;
+}
+
+.htp-banner.info {
+  background: #dbeafe;
+  border: 1px solid #2563eb;
+  color: #1e3a8a;
+}
+
+/* 5-Day Supplier Payment Reminder Panel */
+.htp-reminder-panel {
+  background: #fff7ed;
+  border: 1px solid #ea580c;
+  border-left: 5px solid #ea580c;
+  border-radius: 3px;
+  padding: 8px 12px;
+  box-shadow: 0 1px 3px rgba(234, 88, 12, 0.12);
+}
+
+.htp-reminder-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: #9a3412;
+  margin-bottom: 6px;
+}
+
+.htp-reminder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.htp-reminder-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #ffffff;
+  border: 1px solid #fed7aa;
+  border-radius: 2px;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+
+.htp-reminder-item.overdue {
+  border-color: #fca5a5;
+  background: #fef2f2;
+}
+
+.htp-reminder-msg {
+  font-weight: 600;
+  color: #7c2d12;
+}
+
+.htp-reminder-item.overdue .htp-reminder-msg {
+  color: #991b1b;
+}
+
+.htp-reminder-meta {
+  font-size: 11px;
+  color: #475569;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Summary Cards */
+.htp-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.htp-summary-card {
+  background: #ffffff;
+  border: 1px solid #9ab4d4;
+  border-top: 3px solid #1b5fa8;
+  border-radius: 3px;
+  padding: 8px 10px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.htp-summary-card.upcoming {
+  border-top-color: #2563eb;
+}
+
+.htp-summary-card.reminder {
+  border-top-color: #ea580c;
+  background: #fff7ed;
+}
+
+.htp-summary-card.overdue {
+  border-top-color: #dc2626;
+  background: #fff5f5;
+}
+
+.htp-summary-card.paid {
+  border-top-color: #16a34a;
+  background: #f0fdf4;
+}
+
+.htp-summary-card.remaining {
+  border-top-color: #0284c7;
+}
+
+.htp-summary-label {
+  font-size: 11px;
+  color: #475569;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+
+.htp-summary-value {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0b3a75;
+}
+
+.htp-summary-card.reminder .htp-summary-value {
+  color: #c2410c;
+}
+
+.htp-summary-card.overdue .htp-summary-value {
+  color: #b91c1c;
+}
+
+.htp-summary-card.paid .htp-summary-value {
+  color: #15803d;
+}
+
+/* Card Sections */
+.htp-card {
+  background: #f4f7fb;
+  border: 1px solid #8fa9c9;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.htp-card-header {
+  background: linear-gradient(180deg, #2a6db5 0%, #174c8a 100%);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.htp-card-body {
+  padding: 10px;
+}
+
+/* Filters */
+.htp-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.htp-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.htp-filter-group label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #1e3a5f;
+}
+
+.htp-input,
+.htp-select {
+  height: 27px;
+  padding: 2px 7px;
+  border: 1px solid #8fa9c9;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.htp-input:focus,
+.htp-select:focus {
+  outline: none;
+  border-color: #1b5fa8;
+  box-shadow: 0 0 0 1px rgba(27, 95, 168, 0.25);
+}
+
+.htp-status-pills {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.htp-pill-btn {
+  height: 27px;
+  padding: 0 10px;
+  border: 1px solid #8fa9c9;
+  background: #ffffff;
+  color: #1e3a5f;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.htp-pill-btn.active {
+  background: #1b5fa8;
+  color: #ffffff;
+  border-color: #0d417a;
+}
+
+.htp-pill-btn.reminder-pill.active {
+  background: #ea580c;
+  border-color: #c2410c;
+  color: #ffffff;
+}
+
+.htp-pill-btn.overdue-pill.active {
+  background: #dc2626;
+  border-color: #991b1b;
+  color: #ffffff;
+}
+
+.htp-pill-btn.paid-pill.active {
+  background: #16a34a;
+  border-color: #15803d;
+  color: #ffffff;
+}
+
+/* Buttons */
+.htp-btn {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid #64748b;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.htp-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #f8fafc 0%, #cbd5e1 100%);
+}
+
+.htp-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.htp-btn-primary {
+  background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+  border-color: #1e40af;
+  color: #ffffff;
+}
+
+.htp-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #1d4ed8 0%, #1e40af 100%);
+}
+
+.htp-btn-success {
+  background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+  border-color: #166534;
+  color: #ffffff;
+}
+
+.htp-btn-success:hover:not(:disabled) {
+  background: linear-gradient(180deg, #15803d 0%, #166534 100%);
+}
+
+.htp-btn-orange {
+  background: linear-gradient(180deg, #f97316 0%, #ea580c 100%);
+  border-color: #c2410c;
+  color: #ffffff;
+}
+
+.htp-btn-sm {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+/* Table */
+.htp-table-wrap {
+  max-height: 310px;
+  overflow: auto;
+  background: #ffffff;
+  border: 1px solid #9ab4d4;
+}
+
+.htp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.htp-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #e1ebf7;
+  color: #0b3a75;
+  font-weight: 700;
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid #8fa9c9;
+  border-right: 1px solid #cbd5e1;
+  white-space: nowrap;
+}
+
+.htp-table thead th.num,
+.htp-table tbody td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.htp-table tbody td {
+  padding: 5px 8px;
+  border-bottom: 1px solid #e2e8f0;
+  border-right: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.htp-table tbody tr {
+  cursor: pointer;
+}
+
+.htp-table tbody tr:hover {
+  background: #eff6ff;
+}
+
+.htp-table tbody tr.selected-row {
+  background: #dbeafe !important;
+  outline: 1px solid #2563eb;
+}
+
+.htp-table tbody tr.reminder-row {
+  background: #fff7ed;
+}
+
+.htp-table tbody tr.reminder-row:hover {
+  background: #ffedd5;
+}
+
+.htp-table tbody tr.overdue-row {
+  background: #fef2f2;
+}
+
+.htp-table tbody tr.overdue-row:hover {
+  background: #fee2e2;
+}
+
+.htp-status-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.htp-status-badge.upcoming {
+  background: #dbeafe;
+  color: #1d4ed8;
+  border: 1px solid #93c5fd;
+}
+
+.htp-status-badge.reminder-due,
+.htp-status-badge.due-today {
+  background: #ffedd5;
+  color: #c2410c;
+  border: 1px solid #fdba74;
+}
+
+.htp-status-badge.partially-paid {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #7dd3fc;
+}
+
+.htp-status-badge.fully-paid {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #86efac;
+}
+
+.htp-status-badge.overdue {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+}
+
+/* Bottom Split: Details + Record Payment */
+.htp-bottom-split {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 10px;
+  align-items: start;
+}
+
+.htp-details-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px 12px;
+  font-size: 12px;
+}
+
+.htp-detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 2px;
+  padding: 5px 8px;
+}
+
+.htp-detail-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+}
+
+.htp-detail-val {
+  font-size: 12px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.htp-detail-val.danger {
+  color: #b91c1c;
+  font-weight: 700;
+}
+
+.htp-detail-val.orange {
+  color: #c2410c;
+  font-weight: 700;
+}
+
+.htp-detail-val.success {
+  color: #15803d;
+  font-weight: 700;
+}
+
+.htp-pay-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(130px, 1fr));
+  gap: 8px 12px;
+}
+
+.htp-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.htp-form-field.span-2 {
+  grid-column: span 2;
+}
+
+.htp-form-field.span-3 {
+  grid-column: span 3;
+}
+
+.htp-form-field label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #1e3a5f;
+}
+
+.htp-form-actions {
+  margin-top: 10px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* History Modal */
+.htp-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  z-index: 999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.htp-modal {
+  width: min(1020px, 96vw);
+  max-height: 86vh;
+  background: #f4f7fb;
+  border: 2px solid #1b5fa8;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+
+.htp-modal-body {
+  padding: 10px;
+  overflow: auto;
+}
+
+@media (max-width: 1180px) {
+  .htp-summary-grid {
+    grid-template-columns: repeat(3, minmax(150px, 1fr));
+  }
+  .htp-bottom-split {
+    grid-template-columns: 1fr;
+  }
+}

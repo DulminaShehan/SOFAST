@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ClassicNavbar from '../../components/navigation/ClassicNavbar';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
-import { handleEnterNavigation } from '../../hooks/useEnterKeyNavigation';
 import { useAuth, SYSTEM_MODULES } from '../../context/AuthContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import api from '../../services/api';

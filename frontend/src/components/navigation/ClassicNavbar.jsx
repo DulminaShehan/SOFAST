@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import api from '../../services/api';
 import './ClassicNavbar.css';
 
 /**
@@ -10,11 +11,38 @@ import './ClassicNavbar.css';
  */
 function ClassicNavbar({ activeMenu = '', className = '' }) {
   const [activeDropdown, setActiveDropdown] = useState(null);
+  const [paymentReminders, setPaymentReminders] = useState([]);
   const menuRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
   const currentPath = (location.pathname || '').toLowerCase().replace(/\/+$/, '');
   const { currentUser, isAdmin, hasPermission, logout } = useAuth();
+
+  const canViewAccounting = isAdmin || hasPermission('accounting');
+
+  const fetchPaymentReminders = useCallback(async () => {
+    if (!canViewAccounting) return;
+    try {
+      const res = await api.get('/have-to-pay/reminders');
+      if (res.data?.success) {
+        const list = res.data.data || [];
+        const uniqueMap = new Map();
+        for (const r of list) {
+          if (!uniqueMap.has(r.grnNumber)) uniqueMap.set(r.grnNumber, r);
+        }
+        setPaymentReminders(Array.from(uniqueMap.values()));
+      }
+    } catch {
+      // Ignore transient network errors in navbar
+    }
+  }, [canViewAccounting]);
+
+  useEffect(() => {
+    fetchPaymentReminders();
+    const handler = () => fetchPaymentReminders();
+    window.addEventListener('sofast:supplier-reminders-updated', handler);
+    return () => window.removeEventListener('sofast:supplier-reminders-updated', handler);
+  }, [fetchPaymentReminders]);
 
   const topMenuItems = [
     {
@@ -55,7 +83,8 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
     {
       id: 'accounting',
       label: 'Accounting',
-      path: '/management',
+      hasDropdown: true,
+      defaultPath: '/have-to-pay',
       permitted: isAdmin || hasPermission('accounting'),
     },
     // Administration is strictly hidden from non-admin accounts
@@ -143,6 +172,13 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
       ? [{ id: 'receive-inbox', label: '📥 Admin Receive Inbox', path: '/receive-inbox', badge: 'Admin' }]
       : []),
   ].filter((item) => isAdmin || !item.permKey || hasPermission(item.permKey));
+
+  const accountingDropdownItems = (isAdmin || hasPermission('accounting'))
+    ? [
+        { id: 'have-to-pay', label: '💳 Have to Pay (Supplier GRN Payables)', path: '/have-to-pay', badge: 'New' },
+        { id: 'accounting-hub', label: '📘 Accounting Overview', path: '/management', badge: 'Hub' },
+      ]
+    : [];
 
   // Administration dropdown is strictly empty for non-admin accounts
   const administrationDropdownItems = isAdmin
@@ -343,6 +379,29 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
                   </ul>
                 )}
 
+                {/* 5b. Accounting Dropdown */}
+                {item.id === 'accounting' && activeDropdown === 'accounting' && (
+                  <ul className="cust-dropdown-menu" role="menu" style={{ minWidth: '290px' }}>
+                    {accountingDropdownItems.map((dropItem) => (
+                      <li key={dropItem.id} className="cust-dropdown-entry" role="none">
+                        <button
+                          type="button"
+                          className={`cust-dropdown-item-btn ${currentPath === dropItem.path ? 'selected' : ''}`}
+                          role="menuitem"
+                          onClick={() => handleDropdownItemClick(dropItem.path)}
+                        >
+                          <span className="cust-dropdown-item-left">{dropItem.label}</span>
+                          {dropItem.badge && (
+                            <span className={`cust-dropdown-badge ${dropItem.badge === 'New' ? 'admin-badge' : 'hub-badge'}`}>
+                              {dropItem.badge}
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
                 {/* 6. Administration Dropdown */}
                 {item.id === 'administration' && activeDropdown === 'administration' && (
                   <ul className="cust-dropdown-menu" role="menu">
@@ -369,8 +428,80 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
         </ul>
       </div>
 
-      {/* Right side: User information & quick Logout button */}
+      {/* Right side: Supplier Payment Reminders, User info & Logout */}
       <div className="cust-menubar-right">
+        {canViewAccounting && paymentReminders.length > 0 && (
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              onClick={() =>
+                setActiveDropdown((prev) => (prev === 'reminders' ? null : 'reminders'))
+              }
+              style={{
+                background: paymentReminders.some((r) => r.isOverdue) ? '#dc2626' : '#ea580c',
+                color: '#ffffff',
+                border: '1px solid rgba(255,255,255,0.45)',
+                borderRadius: '3px',
+                padding: '3px 9px',
+                fontSize: '11px',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+              title="Supplier Payment Reminders (Due within 5 days or Overdue)"
+            >
+              🔔 Due ({paymentReminders.length})
+            </button>
+            {activeDropdown === 'reminders' && (
+              <div
+                className="cust-dropdown-menu"
+                style={{
+                  right: 0,
+                  left: 'auto',
+                  minWidth: '340px',
+                  maxHeight: '300px',
+                  overflowY: 'auto',
+                  padding: '6px',
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    color: '#0b3a75',
+                    padding: '4px 6px',
+                    borderBottom: '1px solid #cbd5e1',
+                    marginBottom: '4px',
+                  }}
+                >
+                  Supplier Payment Reminder ({paymentReminders.length})
+                </div>
+                {paymentReminders.map((rem) => (
+                  <button
+                    key={rem.id}
+                    type="button"
+                    className="cust-dropdown-item-btn"
+                    style={{
+                      display: 'block',
+                      textAlign: 'left',
+                      whiteSpace: 'normal',
+                      padding: '6px 8px',
+                      borderBottom: '1px solid #e2e8f0',
+                      background: rem.isOverdue ? '#fef2f2' : '#fff7ed',
+                    }}
+                    onClick={() => handleDropdownItemClick('/have-to-pay')}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: '11px', color: rem.isOverdue ? '#b91c1c' : '#9a3412' }}>
+                      {rem.message}
+                    </div>
+                    <div style={{ fontSize: '10px', color: '#475569', marginTop: '2px' }}>
+                      GRN: {rem.grnNumber} | Due: {rem.supplierPaymentDueDate}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {currentUser && (
           <div className="cust-user-pill">
             <span>👤</span>

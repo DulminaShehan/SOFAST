@@ -65,7 +65,8 @@ function MainMenu({ onMenuSelect }) {
     {
       id: 'accounting',
       label: 'Accounting',
-      path: '/management',
+      hasDropdown: true,
+      defaultPath: '/have-to-pay',
       permitted: isAdmin || hasPermission('accounting'),
     },
     ...(isAdmin
@@ -166,6 +167,27 @@ function MainMenu({ onMenuSelect }) {
 
             {item.id === 'reports' && openDropdown === 'reports' && (
               <ReportsDropdown onItemClick={handleDropdownItemClick} />
+            )}
+
+            {item.id === 'accounting' && openDropdown === 'accounting' && (
+              <div className="sofast-dropdown-menu" role="menu">
+                <button
+                  type="button"
+                  className="sofast-dropdown-item"
+                  role="menuitem"
+                  onClick={() => handleDropdownItemClick({ label: 'Have to Pay', path: '/have-to-pay' })}
+                >
+                  💳 Have to Pay
+                </button>
+                <button
+                  type="button"
+                  className="sofast-dropdown-item"
+                  role="menuitem"
+                  onClick={() => handleDropdownItemClick({ label: 'Accounting Overview', path: '/management' })}
+                >
+                  📘 Accounting Overview
+                </button>
+              </div>
             )}
 
             {item.id === 'administration' && openDropdown === 'administration' && (

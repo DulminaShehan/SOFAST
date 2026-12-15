@@ -6,7 +6,6 @@ import ErrorBoundary from '../../components/ErrorBoundary';
 import api from '../../services/api';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useConfirmDialog } from '../../context/ConfirmDialogContext';
-import { handleEnterNavigation } from '../../hooks/useEnterKeyNavigation';
 import { useKeyboardShortcut } from '../../hooks/useKeyboardShortcut';
 import { compareBillPrintItems } from '../../utils/itemSort';
 import { resolveColorHex, PRESET_COLORS } from '../ItemMaster/ItemMaster';
@@ -18,7 +17,6 @@ import {
   getBillFooterLines,
 } from '../../utils/companyDetails';
 import './Invoice.css';
-import { displayCustomerName, DAILY_SALES_NAME, withDailySalesNames } from '../../utils/dailySales';
 
 /**
  * Sales Invoice Module
@@ -399,17 +397,6 @@ function Invoice() {
         </svg>
       ),
     },
-    {
-      id: 'warranty-claim',
-      label: 'Warranty Claim',
-      path: '/warranty-claim',
-      renderIcon: () => (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" strokeWidth="2">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-          <path d="M9 12l2 2 4-4" />
-        </svg>
-      ),
-    },
   ];
 
   // Fetch initial data (Next Invoice Number, Customers, Items, Invoices)
@@ -432,7 +419,7 @@ function Invoice() {
         }));
       }
       if (custRes?.data?.data) {
-        setCustomersList(withDailySalesNames(custRes.data.data));
+        setCustomersList(custRes.data.data);
       }
       if (itemsRes?.data?.data) {
         setItemsList(itemsRes.data.data);
@@ -578,7 +565,7 @@ function Invoice() {
       invoiceNumber: inv.invoiceNumber || '',
       date: inv.date ? new Date(inv.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
       customerCode: inv.customerCode || inv.cuscode || '',
-      customerName: displayCustomerName(inv.customerName || inv.cusname),
+      customerName: inv.customerName || inv.cusname || 'Walk In Customer',
       customerAddress: inv.customerAddress || 'No Address',
       customerTelephone: inv.customerTelephone || inv.telephone || '-',
       jd: inv.jd || 'Invoice',
@@ -655,8 +642,8 @@ function Invoice() {
       inv.customerPaidAmount !== undefined && inv.customerPaidAmount !== null
         ? String(inv.customerPaidAmount)
         : (inv.amountReceived !== undefined && inv.amountReceived !== null
-            ? String(inv.amountReceived)
-            : (inv.paidAmount !== undefined ? String(inv.paidAmount) : ''));
+          ? String(inv.amountReceived)
+          : (inv.paidAmount !== undefined ? String(inv.paidAmount) : ''));
 
     setPayment({
       paymentMethod: loadedMethod,
@@ -780,8 +767,8 @@ function Invoice() {
     payment.customerPaidAmount !== '' && !isNaN(parseFloat(payment.customerPaidAmount))
       ? parseFloat(payment.customerPaidAmount)
       : (payment.amountReceived !== '' && !isNaN(parseFloat(payment.amountReceived))
-          ? parseFloat(payment.amountReceived)
-          : 0);
+        ? parseFloat(payment.amountReceived)
+        : 0);
 
   // Balance: Paid - Total (matches screenshot: Paid 5,000, Total 4,564.80 => Balance 435.20)
   const balanceAmount =
@@ -800,7 +787,7 @@ function Invoice() {
       setInvoiceHeader((prev) => ({
         ...prev,
         customerCode: '',
-        customerName: DAILY_SALES_NAME,
+        customerName: 'Walk In Customer',
         customerAddress: 'No Address',
         customerTelephone: '-',
       }));
@@ -1381,7 +1368,7 @@ function Invoice() {
         returnDate: new Date(latestPrev.date || latestPrev.createdAt || Date.now()).toLocaleDateString('en-CA'),
         returnTime: new Date(latestPrev.date || latestPrev.createdAt || Date.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
         customerCode: invoice.customerCode || invoice.cuscode || '',
-        customerName: displayCustomerName(invoice.customerName || invoice.cusname),
+        customerName: invoice.customerName || invoice.cusname || 'Walk In Customer',
         customerTelephone: invoice.customerTelephone || invoice.telephone || '',
         customerAddress: invoice.customerAddress || '',
         paymentMethod: invoice.paymentMethod || 'Cash',
@@ -1788,7 +1775,7 @@ function Invoice() {
           returnDate: new Date().toLocaleDateString('en-CA'),
           returnTime: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
           customerCode: invoiceHeader.customerCode || returnData?.customerCode || '',
-          customerName: displayCustomerName(invoiceHeader.customerName || returnData?.customerName),
+          customerName: invoiceHeader.customerName || returnData?.customerName || 'Walk In Customer',
           customerTelephone: invoiceHeader.customerTelephone || returnData?.customerTelephone || '',
           customerAddress: invoiceHeader.customerAddress || returnData?.customerAddress || '',
           paymentMethod: invoiceHeader.paymentMethod || returnData?.paymentMethod || 'Cash',
@@ -3046,7 +3033,7 @@ function Invoice() {
           invoiceNumber: invNum,
           date: new Date().toISOString().split('T')[0],
           customerCode: '',
-          customerName: DAILY_SALES_NAME,
+          customerName: 'Walk In Customer',
           customerAddress: '',
           customerTelephone: '',
           jd: 'Invoice',
@@ -3064,7 +3051,7 @@ function Invoice() {
         invoiceNumber: '0001',
         date: new Date().toISOString().split('T')[0],
         customerCode: '',
-        customerName: DAILY_SALES_NAME,
+        customerName: 'Walk In Customer',
         customerAddress: '',
         customerTelephone: '',
         jd: 'Invoice',
@@ -3125,7 +3112,7 @@ function Invoice() {
       invoiceNumber: invoiceHeader.invoiceNumber,
       date: invoiceHeader.date,
       customerCode: invoiceHeader.customerCode,
-      customerName: displayCustomerName(invoiceHeader.customerName),
+      customerName: invoiceHeader.customerName || 'Walk In Customer',
       customerAddress: invoiceHeader.customerAddress || '',
       customerTelephone: invoiceHeader.customerTelephone || '',
       jobType: invoiceHeader.jobType || 'Material',
@@ -3440,7 +3427,7 @@ function Invoice() {
     showNotification('No saved invoice or line item selected to delete', 'info');
   };
 
-// Note: handleBillPrint is unified with handleSaveAndPrint
+  // Note: handleBillPrint is unified with handleSaveAndPrint
 
   // Print updated customer bill for an invoice that has returns or after return is processed
   const handlePrintUpdatedCustomerBill = () => {
@@ -3701,7 +3688,17 @@ function Invoice() {
         {/* Header (Centered) */}
         <div className="thermal-receipt-header" style={{ textAlign: 'center' }}>
           <div className="thermal-receipt-title" style={{ color: '#cc0000', fontWeight: 'bold', fontSize: '18px' }}>
+            SOFAST (PVT) LTD
             {companyDetails.companyName}
+          </div>
+          <div className="thermal-receipt-subtitle" style={{ fontSize: '11px', fontWeight: 'bold' }}>
+            Dealer for David Peris Motor Company
+          </div>
+          <div className="thermal-receipt-address" style={{ fontSize: '10.5px' }}>
+            7E, MADDEGODA ROAD, MATHUGAMA
+          </div>
+          <div className="thermal-receipt-address" style={{ fontSize: '10.5px' }}>
+            034-2210680, 074-0295088
           </div>
           {companyDetails.companyDescription && (
             <div className="thermal-receipt-subtitle" style={{ fontSize: '11px', fontWeight: 'bold' }}>
@@ -3865,6 +3862,10 @@ function Invoice() {
 
         <div className="thermal-receipt-dashed"></div>
 
+        {/* Footer */}
+        <div className="thermal-receipt-notice" style={{ fontSize: '10px', textAlign: 'center', lineHeight: '1.25', margin: '4px 0' }}>
+          In case of price discrepancy, return the items & bill within 3 days for refund of difference
+        </div>
         {/* Editable Bill Footer Descriptions */}
         <div className="thermal-receipt-notice" style={{ fontSize: '10.5px', textAlign: 'center', margin: '4px 0', lineHeight: 1.35 }}>
           {getBillFooterLines(companyDetails).map((line, i) => (
@@ -3888,195 +3889,199 @@ function Invoice() {
 
     const grossTotal = lineItems.reduce((acc, item) => {
       const p = parseFloat(item.rate !== undefined && item.rate !== '' ? item.rate : (item.sellingPrice || item.price || 0)) || 0;
-      const q = item.quantity !== undefined && item.quantity !== null && item.quantity !== ''
+        const q = item.quantity !== undefined && item.quantity !== null && item.quantity !== ''
         ? Number(item.quantity)
         : (item.qty !== undefined && item.qty !== null && item.qty !== '' ? Number(item.qty) : 0);
-      return acc + (p * q);
+        return acc + (p * q);
     }, 0);
     const calculatedDiscount = (grossTotal - amountToPay) > 0 ? (grossTotal - amountToPay) : specialDiscVal;
 
-    const formattedDate = formatInvoiceDate(invoiceHeader.date);
-    const printOnFormatted = formatPrintOnDateTime();
+        const formattedDate = formatInvoiceDate(invoiceHeader.date);
+        const printOnFormatted = formatPrintOnDateTime();
 
-    const customerDisplay = invoiceHeader.customerName
-      ? `${invoiceHeader.customerName}${invoiceHeader.customerAddress ? `, ${invoiceHeader.customerAddress}` : ''}`
-      : DAILY_SALES_NAME;
+        const customerDisplay = invoiceHeader.customerName
+        ? `${invoiceHeader.customerName}${invoiceHeader.customerAddress ? `, ${invoiceHeader.customerAddress}` : ''}`
+        : 'Walk-in Customer';
 
-    const vehicleDisplay = invoiceHeader.vehicleNo || invoiceHeader.model || invoiceHeader.brand || '';
-    const jobDoneByDisplay = invoiceHeader.jobDoneBy || '';
-    const remarkDisplay = invoiceHeader.remark || invoiceHeader.note || '';
+        const vehicleDisplay = invoiceHeader.vehicleNo || invoiceHeader.model || invoiceHeader.brand || '';
+        const jobDoneByDisplay = invoiceHeader.jobDoneBy || '';
+        const remarkDisplay = invoiceHeader.remark || invoiceHeader.note || '';
 
-    return (
-      <div className="a4-cash-invoice">
-        {/* Top Header */}
-        <div className="a4-inv-header-top">
-          <div className="a4-inv-copy-status">Copy 2</div>
-        </div>
-
-        <div className="a4-inv-title-block">
-          <div className="a4-inv-company-name">{companyDetails.companyName}</div>
-          {companyDetails.companyDescription && (
-            <div className="a4-inv-sub1">{companyDetails.companyDescription}</div>
-          )}
-          {formatCompanyAddress(companyDetails) && (
-            <div className="a4-inv-sub2">{formatCompanyAddress(companyDetails)}</div>
-          )}
-          {(formatCompanyPhones(companyDetails) || companyDetails.mobileNumber) && (
-            <div className="a4-inv-sub3">
-              Tel:{[formatCompanyPhones(companyDetails), companyDetails.mobileNumber].filter(Boolean).join(', ')}
-              {companyDetails.email ? ` | ${companyDetails.email}` : ''}
-            </div>
-          )}
-          <div className="a4-inv-title">CASH INVOICE</div>
-        </div>
-
-        {/* Metadata Grid */}
-        <div className="a4-inv-meta-grid">
-          <div className="a4-inv-meta-left">
-            <div className="a4-inv-meta-line">
-              <span className="a4-meta-lbl">Customer Name:</span>
-              <span className="a4-meta-val" style={{ textTransform: 'uppercase' }}>{customerDisplay}</span>
-            </div>
-            <div className="a4-inv-meta-line" style={{ display: 'flex', gap: '16px' }}>
-              <div>
-                <span className="a4-meta-lbl">Vehicle No:</span>
-                <span className="a4-meta-val" style={{ marginLeft: '12px' }}>{vehicleDisplay}</span>
-              </div>
-              <div style={{ marginLeft: '30px' }}>
-                <span className="a4-meta-lbl">Job Done by:</span>
-                <span className="a4-meta-val" style={{ marginLeft: '8px' }}>{jobDoneByDisplay}</span>
-              </div>
-            </div>
+        return (
+        <div className="a4-cash-invoice">
+          {/* Top Header */}
+          <div className="a4-inv-header-top">
+            <div className="a4-inv-copy-status">Copy 2</div>
           </div>
 
-          <div className="a4-inv-meta-right">
-            <div className="a4-inv-meta-line" style={{ textAlign: 'right' }}>
-              <span className="a4-meta-lbl">Invoice Number:</span>
-              <span className="a4-meta-val" style={{ minWidth: '90px', display: 'inline-block', textAlign: 'right', fontWeight: 'bold' }}>
-                {invoiceHeader.invoiceNumber || '-'}
-              </span>
-            </div>
-            <div className="a4-inv-meta-line" style={{ textAlign: 'right' }}>
-              <span className="a4-meta-lbl">Date:</span>
-              <span className="a4-meta-val" style={{ minWidth: '90px', display: 'inline-block', textAlign: 'right' }}>
-                {formattedDate}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Itemized Table */}
-        <table className="a4-inv-table">
-          <thead>
-            <tr>
-              <th className="a4-th-loca">Loca.</th>
-              <th className="a4-th-desc">Description</th>
-              <th className="a4-th-qty">Qty</th>
-              <th className="a4-th-rate">Rate</th>
-              <th className="a4-th-disc">Discount</th>
-              <th className="a4-th-amount">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sortedPrintLineItems.length === 0 ? (
-              <tr>
-                <td colSpan="6" style={{ textAlign: 'center', padding: '16px 0', fontStyle: 'italic' }}>
-                  No line items
-                </td>
-              </tr>
-            ) : (
-              sortedPrintLineItems.map((item, idx) => {
-                const itemQty = item.quantity !== undefined && item.quantity !== null && item.quantity !== ''
-                  ? Number(item.quantity)
-                  : (item.qty !== undefined && item.qty !== null && item.qty !== '' ? Number(item.qty) : 0);
-                const itemRate = parseFloat(item.rate !== undefined && item.rate !== '' ? item.rate : (item.sellingPrice || item.price || 0)) || 0;
-                const itemTotal = parseFloat(item.value !== undefined && item.value !== '' ? item.value : (item.finalPrice !== undefined ? item.finalPrice : itemRate * itemQty)) || 0;
-                const grossLine = itemRate * itemQty;
-                const lineDisc = Math.max(0, grossLine - itemTotal);
-
-                const loc = String(item.rackBin || item.bin || item.location || '').trim();
-                const hasLoc = loc && loc !== '-' && loc.toLowerCase() !== 'main store';
-                const code = String(item.code || item.itemCode || '').trim();
-                const desc = String(item.description || item.name || '').trim();
-                const isRet = item.isFullyReturned || (item.returnedQuantity > 0 && itemQty === 0);
-
-                const locaDisplay = hasLoc ? `${loc} ${code}` : code;
-                const descDisplay = isRet ? `${desc} [RETURNED]` : desc;
-
-                return (
-                  <tr key={idx} className="a4-tr-item" style={isRet ? { color: '#666' } : {}}>
-                    <td className="a4-td-loca">{locaDisplay}</td>
-                    <td className="a4-td-desc">{descDisplay}</td>
-                    <td className="a4-td-qty">{itemQty.toFixed(2)}</td>
-                    <td className="a4-td-rate">
-                      {itemRate.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                    <td className="a4-td-disc">
-                      {lineDisc > 0 && !isRet
-                        ? lineDisc.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-                        : '0.00'}
-                    </td>
-                    <td className="a4-td-amount">
-                      {itemTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                  </tr>
-                );
-              })
+          <div className="a4-inv-title-block">
+            <div className="a4-inv-company-name">SOFAST (PVT) LTD</div>
+            <div className="a4-inv-sub1">Spare Parts Dealer for David Pieris Motor Company</div>
+            <div className="a4-inv-sub2">7E, MADDEGODA ROAD, MATHUGAMA</div>
+            <div className="a4-inv-sub3">Tel:034-2210680, 074-0295088</div>
+            <div className="a4-inv-company-name">{companyDetails.companyName}</div>
+            {companyDetails.companyDescription && (
+              <div className="a4-inv-sub1">{companyDetails.companyDescription}</div>
             )}
-          </tbody>
-        </table>
+            {formatCompanyAddress(companyDetails) && (
+              <div className="a4-inv-sub2">{formatCompanyAddress(companyDetails)}</div>
+            )}
+            {(formatCompanyPhones(companyDetails) || companyDetails.mobileNumber) && (
+              <div className="a4-inv-sub3">
+                Tel:{[formatCompanyPhones(companyDetails), companyDetails.mobileNumber].filter(Boolean).join(', ')}
+                {companyDetails.email ? ` | ${companyDetails.email}` : ''}
+              </div>
+            )}
+            <div className="a4-inv-title">CASH INVOICE</div>
+          </div>
 
-        {/* Totals & Notes */}
-        <div className="a4-inv-totals-block">
-          <div className="a4-inv-totals-left">
-            <div className="a4-discount-line">
-              <span className="a4-total-lbl">Total Discount:</span>
-              <span className="a4-total-val">
-                {Number(calculatedDiscount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </span>
+          {/* Metadata Grid */}
+          <div className="a4-inv-meta-grid">
+            <div className="a4-inv-meta-left">
+              <div className="a4-inv-meta-line">
+                <span className="a4-meta-lbl">Customer Name:</span>
+                <span className="a4-meta-val" style={{ textTransform: 'uppercase' }}>{customerDisplay}</span>
+              </div>
+              <div className="a4-inv-meta-line" style={{ display: 'flex', gap: '16px' }}>
+                <div>
+                  <span className="a4-meta-lbl">Vehicle No:</span>
+                  <span className="a4-meta-val" style={{ marginLeft: '12px' }}>{vehicleDisplay}</span>
+                </div>
+                <div style={{ marginLeft: '30px' }}>
+                  <span className="a4-meta-lbl">Job Done by:</span>
+                  <span className="a4-meta-val" style={{ marginLeft: '8px' }}>{jobDoneByDisplay}</span>
+                </div>
+              </div>
             </div>
-            {(invoiceHeader.hasReturns || Number(invoiceHeader.totalReturnedAmount || 0) > 0) && (
-              <div className="a4-discount-line" style={{ marginTop: '4px', color: '#b91c1c' }}>
-                <span className="a4-total-lbl">Total Returned:</span>
-                <span className="a4-total-val">
-                  Rs. {Number(invoiceHeader.totalReturnedAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+
+            <div className="a4-inv-meta-right">
+              <div className="a4-inv-meta-line" style={{ textAlign: 'right' }}>
+                <span className="a4-meta-lbl">Invoice Number:</span>
+                <span className="a4-meta-val" style={{ minWidth: '90px', display: 'inline-block', textAlign: 'right', fontWeight: 'bold' }}>
+                  {invoiceHeader.invoiceNumber || '-'}
                 </span>
               </div>
-            )}
-            <div className="a4-remark-line" style={{ marginTop: '8px' }}>
-              <span className="a4-total-lbl">Remark:</span>
-              <span className="a4-total-val" style={{ marginLeft: '6px' }}>{remarkDisplay}</span>
+              <div className="a4-inv-meta-line" style={{ textAlign: 'right' }}>
+                <span className="a4-meta-lbl">Date:</span>
+                <span className="a4-meta-val" style={{ minWidth: '90px', display: 'inline-block', textAlign: 'right' }}>
+                  {formattedDate}
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="a4-inv-totals-right">
-            <div className="a4-grand-total-line">
-              <span className="a4-grand-lbl">Grand Total:</span>
-              <span className="a4-grand-val">
-                {Number(amountToPay || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </span>
+          {/* Itemized Table */}
+          <table className="a4-inv-table">
+            <thead>
+              <tr>
+                <th className="a4-th-loca">Loca.</th>
+                <th className="a4-th-desc">Description</th>
+                <th className="a4-th-qty">Qty</th>
+                <th className="a4-th-rate">Rate</th>
+                <th className="a4-th-disc">Discount</th>
+                <th className="a4-th-amount">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sortedPrintLineItems.length === 0 ? (
+                <tr>
+                  <td colSpan="6" style={{ textAlign: 'center', padding: '16px 0', fontStyle: 'italic' }}>
+                    No line items
+                  </td>
+                </tr>
+              ) : (
+                sortedPrintLineItems.map((item, idx) => {
+                  const itemQty = item.quantity !== undefined && item.quantity !== null && item.quantity !== ''
+                    ? Number(item.quantity)
+                    : (item.qty !== undefined && item.qty !== null && item.qty !== '' ? Number(item.qty) : 0);
+                  const itemRate = parseFloat(item.rate !== undefined && item.rate !== '' ? item.rate : (item.sellingPrice || item.price || 0)) || 0;
+                  const itemTotal = parseFloat(item.value !== undefined && item.value !== '' ? item.value : (item.finalPrice !== undefined ? item.finalPrice : itemRate * itemQty)) || 0;
+                  const grossLine = itemRate * itemQty;
+                  const lineDisc = Math.max(0, grossLine - itemTotal);
+
+                  const loc = String(item.rackBin || item.bin || item.location || '').trim();
+                  const hasLoc = loc && loc !== '-' && loc.toLowerCase() !== 'main store';
+                  const code = String(item.code || item.itemCode || '').trim();
+                  const desc = String(item.description || item.name || '').trim();
+                  const isRet = item.isFullyReturned || (item.returnedQuantity > 0 && itemQty === 0);
+
+                  const locaDisplay = hasLoc ? `${loc} ${code}` : code;
+                  const descDisplay = isRet ? `${desc} [RETURNED]` : desc;
+
+                  return (
+                    <tr key={idx} className="a4-tr-item" style={isRet ? { color: '#666' } : {}}>
+                      <td className="a4-td-loca">{locaDisplay}</td>
+                      <td className="a4-td-desc">{descDisplay}</td>
+                      <td className="a4-td-qty">{itemQty.toFixed(2)}</td>
+                      <td className="a4-td-rate">
+                        {itemRate.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="a4-td-disc">
+                        {lineDisc > 0 && !isRet
+                          ? lineDisc.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+                          : '0.00'}
+                      </td>
+                      <td className="a4-td-amount">
+                        {itemTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+
+          {/* Totals & Notes */}
+          <div className="a4-inv-totals-block">
+            <div className="a4-inv-totals-left">
+              <div className="a4-discount-line">
+                <span className="a4-total-lbl">Total Discount:</span>
+                <span className="a4-total-val">
+                  {Number(calculatedDiscount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+              {(invoiceHeader.hasReturns || Number(invoiceHeader.totalReturnedAmount || 0) > 0) && (
+                <div className="a4-discount-line" style={{ marginTop: '4px', color: '#b91c1c' }}>
+                  <span className="a4-total-lbl">Total Returned:</span>
+                  <span className="a4-total-val">
+                    Rs. {Number(invoiceHeader.totalReturnedAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+              )}
+              <div className="a4-remark-line" style={{ marginTop: '8px' }}>
+                <span className="a4-total-lbl">Remark:</span>
+                <span className="a4-total-val" style={{ marginLeft: '6px' }}>{remarkDisplay}</span>
+              </div>
+            </div>
+
+            <div className="a4-inv-totals-right">
+              <div className="a4-grand-total-line">
+                <span className="a4-grand-lbl">Grand Total:</span>
+                <span className="a4-grand-val">
+                  {Number(amountToPay || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Footer Block */}
-        <div className="a4-inv-footer-block">
-          <div className="a4-inv-footer-sign">
-            <div className="a4-sign-user">PC004</div>
-            <div className="a4-sign-label">Prepared By</div>
+          {/* Footer Block */}
+          <div className="a4-inv-footer-block">
+            <div className="a4-inv-footer-sign">
+              <div className="a4-sign-user">PC004</div>
+              <div className="a4-sign-label">Prepared By</div>
+            </div>
+
+            <div className="a4-inv-footer-printon">
+              Print on : {printOnFormatted}
+            </div>
           </div>
 
-          <div className="a4-inv-footer-printon">
-            Print on : {printOnFormatted}
+          {/* Bottom Terms */}
+          <div className="a4-inv-bottom-terms">
+            Electric items will not be changed. Returns are accepted within 2 days if items are unused and in the same condition.Your item need to have the original bill.
           </div>
         </div>
-
-        {/* Bottom Terms */}
-        <div className="a4-inv-bottom-terms">
-          Electric items will not be changed. Returns are accepted within 2 days if items are unused and in the same condition.Your item need to have the original bill.
-        </div>
-      </div>
-    );
+        );
   };
 
   // Render dedicated 80mm Thermal Receipt for SALES RETURN / RETURN BILL
@@ -4087,2717 +4092,2717 @@ function Invoice() {
         <div className="thermal-receipt" style={{ textAlign: 'center', padding: '16px 0', color: '#666' }}>
           No return transaction data available.
         </div>
-      );
+        );
     }
 
-    const {
-      originalInvoiceNumber,
-      originalInvoiceDate,
-      returnNumber,
-      returnDate,
-      returnTime,
-      customerCode,
-      customerName,
-      customerTelephone,
-      customerAddress,
-      returnedItems = [],
-      totalReturnAmount = 0,
-      balanceAdjusted = 0,
-      refundPaid = 0,
-      paymentMethod = 'Cash',
-      user = 'PC004',
-      returnReason = 'Customer Return',
+        const {
+          originalInvoiceNumber,
+          originalInvoiceDate,
+          returnNumber,
+          returnDate,
+          returnTime,
+          customerCode,
+          customerName,
+          customerTelephone,
+          customerAddress,
+          returnedItems = [],
+          totalReturnAmount = 0,
+          balanceAdjusted = 0,
+          refundPaid = 0,
+          paymentMethod = 'Cash',
+          user = 'PC004',
     } = lastProcessedReturn;
 
-    return (
-      <div className="thermal-receipt thermal-return-receipt">
-        {/* 1. Header (Dynamic Company Details) */}
-        <div className="thermal-receipt-header">
-          <div className="thermal-receipt-title">{companyDetails.companyName}</div>
-          {companyDetails.companyDescription && (
-            <div className="thermal-receipt-subtitle">{companyDetails.companyDescription}</div>
-          )}
-          {formatCompanyAddress(companyDetails) && (
-            <div className="thermal-receipt-address">{formatCompanyAddress(companyDetails)}</div>
-          )}
-          {formatCompanyPhones(companyDetails) && (
-            <div className="thermal-receipt-address">{formatCompanyPhones(companyDetails)}</div>
-          )}
-          {companyDetails.mobileNumber && (
-            <div className="thermal-receipt-address">Mobile: {companyDetails.mobileNumber}</div>
-          )}
-          {companyDetails.email && (
-            <div className="thermal-receipt-address">{companyDetails.email}</div>
-          )}
-        </div>
-
-        <div className="thermal-receipt-dashed"></div>
-
-        {/* 2. Clear Document Heading */}
-        <div className="thermal-return-banner" style={{ textAlign: 'center', padding: '4px 0' }}>
-          <div className="thermal-return-heading" style={{ fontSize: '17px', fontWeight: '900', letterSpacing: '0.8px' }}>
-            RETURN RECEIPT
-          </div>
-          <div className="thermal-return-subheading" style={{ fontSize: '11px', fontWeight: 'bold', color: '#111' }}>
-            (CREDIT NOTE / REFUND VOUCHER)
-          </div>
-        </div>
-
-        <div className="thermal-receipt-dashed"></div>
-
-        {/* 3. Original Invoice Reference & Metadata */}
-        <div className="thermal-receipt-meta">
-          <div className="thermal-receipt-meta-row" style={{ fontSize: '13px', fontWeight: 'bold' }}>
-            <span>Original Invoice No:</span>
-            <span className="thermal-orig-inv-highlight" style={{ fontSize: '14px', fontWeight: '900' }}>
-              {originalInvoiceNumber || '-'}
-            </span>
-          </div>
-          <div className="thermal-receipt-meta-row">
-            <span>Original Inv Date:</span>
-            <span>
-              {originalInvoiceDate
-                ? new Date(originalInvoiceDate).toLocaleDateString('en-CA')
-                : '-'}
-            </span>
-          </div>
-          <div className="thermal-receipt-meta-row">
-            <span>Return Date:</span>
-            <span>{returnDate || new Date().toLocaleDateString('en-CA')}</span>
-          </div>
-          <div className="thermal-receipt-meta-row">
-            <span>Return Time:</span>
-            <span>{returnTime || new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}</span>
-          </div>
-          <div className="thermal-receipt-meta-row">
-            <span>Return Trans ID:</span>
-            <span style={{ fontWeight: 'bold' }}>{returnNumber || '-'}</span>
-          </div>
-          <div className="thermal-receipt-meta-row">
-            <span>User / Cashier:</span>
-            <span>{user || 'PC004'}</span>
-          </div>
-          {customerName && (
-            <div className="thermal-receipt-meta-row">
-              <span>Customer Name:</span>
-              <span style={{ fontWeight: 'bold', textAlign: 'right' }}>
-                {customerCode ? `${customerCode} - ` : ''}
-                {customerName}
-              </span>
-            </div>
-          )}
-          {customerTelephone && (
-            <div className="thermal-receipt-meta-row">
-              <span>Customer Tel:</span>
-              <span>{customerTelephone}</span>
-            </div>
-          )}
-          {customerAddress && (
-            <div className="thermal-receipt-meta-row">
-              <span>Customer Details:</span>
-              <span style={{ textAlign: 'right', maxWidth: '65%', wordBreak: 'break-word' }}>
-                {customerAddress}
-              </span>
-            </div>
-          )}
-        </div>
-
-        <div className="thermal-receipt-dashed"></div>
-
-        {/* 4. Returned Items Table */}
-        <div style={{ fontWeight: 'bold', fontSize: '11px', paddingBottom: '2px', textTransform: 'uppercase' }}>
-          RETURNED ITEMS:
-        </div>
-        <table className="thermal-receipt-table thermal-return-table" style={{ width: '100%', fontSize: '11px' }}>
-          <thead>
-            <tr style={{ borderBottom: '1px dashed #000' }}>
-              <th style={{ textAlign: 'left', width: '44%', padding: '2px 0' }}>Item</th>
-              <th style={{ textAlign: 'center', width: '26%', padding: '2px 0' }}>Quantities</th>
-              <th style={{ textAlign: 'right', width: '30%', padding: '2px 0' }}>Price &amp; Return</th>
-            </tr>
-          </thead>
-          <tbody>
-            {returnedItems.length === 0 ? (
-              <tr>
-                <td colSpan="3" style={{ textAlign: 'center', color: '#666', fontStyle: 'italic', padding: '4px 0' }}>
-                  No items returned
-                </td>
-              </tr>
-            ) : (
-              returnedItems.map((item, idx) => {
-                const sold = Number(item.originalSoldQuantity || 0);
-                const prev = Number(item.previouslyReturnedQuantity || 0);
-                const ret = Number(item.currentReturnQuantity || 0);
-                const price = Number(item.sellingPrice || 0);
-                const discPct = Number(item.discountPercentage || 0);
-                const discAmt = Number(item.discountAmount || 0);
-                const effPrice = Number(item.effectiveUnitPrice || (price * (1 - discPct / 100)));
-                const retAmt = Number(item.returnValue || (ret * effPrice));
-
-                return (
-                  <tr key={idx} style={{ borderBottom: idx < returnedItems.length - 1 ? '1px dotted #ccc' : 'none' }}>
-                    <td style={{ textAlign: 'left', verticalAlign: 'top', padding: '3px 0', wordBreak: 'break-word' }}>
-                      <div style={{ fontWeight: 'bold' }}>{item.itemCode}</div>
-                      <div style={{ fontSize: '10px' }}>{item.description}</div>
-                      {discPct > 0 ? (
-                        <div style={{ fontSize: '9.5px', color: '#444' }}>Disc: {discPct}%</div>
-                      ) : discAmt > 0 ? (
-                        <div style={{ fontSize: '9.5px', color: '#444' }}>Disc: Rs. {discAmt.toFixed(2)}</div>
-                      ) : null}
-                    </td>
-                    <td style={{ textAlign: 'center', verticalAlign: 'top', padding: '3px 0', fontSize: '10px' }}>
-                      <div style={{ fontWeight: 'bold', fontSize: '11.5px', color: '#000' }}>Ret: {ret.toFixed(2)}</div>
-                      <div style={{ color: '#555' }}>Sold: {sold.toFixed(2)}</div>
-                      <div style={{ color: '#555' }}>Prev: {prev.toFixed(2)}</div>
-                    </td>
-                    <td style={{ textAlign: 'right', verticalAlign: 'top', padding: '3px 0' }}>
-                      <div style={{ fontSize: '10px', color: '#555' }}>
-                        Orig: {price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </div>
-                      <div style={{ fontWeight: 'bold', fontSize: '11.5px', color: '#000', marginTop: '2px' }}>
-                        Rs. {retAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
+        return (
+        <div className="thermal-receipt thermal-return-receipt">
+          {/* 1. Header (Dynamic Company Details) */}
+          <div className="thermal-receipt-header">
+            <div className="thermal-receipt-title">{companyDetails.companyName}</div>
+            {companyDetails.companyDescription && (
+              <div className="thermal-receipt-subtitle">{companyDetails.companyDescription}</div>
             )}
-          </tbody>
-        </table>
-
-        <div className="thermal-receipt-dashed"></div>
-
-        {/* 5. Totals & Refund Details */}
-        <div className="thermal-receipt-totals">
-          <div className="thermal-receipt-total-row thermal-receipt-total-main" style={{ fontSize: '14px', fontWeight: 'bold' }}>
-            <span>TOTAL RETURN AMOUNT:</span>
-            <span>
-              Rs. {Number(totalReturnAmount || 0).toLocaleString('en-US', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
-            </span>
+            {formatCompanyAddress(companyDetails) && (
+              <div className="thermal-receipt-address">{formatCompanyAddress(companyDetails)}</div>
+            )}
+            {formatCompanyPhones(companyDetails) && (
+              <div className="thermal-receipt-address">{formatCompanyPhones(companyDetails)}</div>
+            )}
+            {companyDetails.mobileNumber && (
+              <div className="thermal-receipt-address">Mobile: {companyDetails.mobileNumber}</div>
+            )}
+            {companyDetails.email && (
+              <div className="thermal-receipt-address">{companyDetails.email}</div>
+            )}
           </div>
 
-          {Number(balanceAdjusted || 0) > 0 && (
-            <div className="thermal-receipt-total-row">
-              <span>Customer Due Offset:</span>
+          <div className="thermal-receipt-dashed"></div>
+
+          {/* 2. Clear Document Heading */}
+          <div className="thermal-return-banner" style={{ textAlign: 'center', padding: '4px 0' }}>
+            <div className="thermal-return-heading" style={{ fontSize: '17px', fontWeight: '900', letterSpacing: '0.8px' }}>
+              RETURN RECEIPT
+            </div>
+            <div className="thermal-return-subheading" style={{ fontSize: '11px', fontWeight: 'bold', color: '#111' }}>
+              (CREDIT NOTE / REFUND VOUCHER)
+            </div>
+          </div>
+
+          <div className="thermal-receipt-dashed"></div>
+
+          {/* 3. Original Invoice Reference & Metadata */}
+          <div className="thermal-receipt-meta">
+            <div className="thermal-receipt-meta-row" style={{ fontSize: '13px', fontWeight: 'bold' }}>
+              <span>Original Invoice No:</span>
+              <span className="thermal-orig-inv-highlight" style={{ fontSize: '14px', fontWeight: '900' }}>
+                {originalInvoiceNumber || '-'}
+              </span>
+            </div>
+            <div className="thermal-receipt-meta-row">
+              <span>Original Inv Date:</span>
               <span>
-                Rs. {Number(balanceAdjusted || 0).toLocaleString('en-US', {
+                {originalInvoiceDate
+                  ? new Date(originalInvoiceDate).toLocaleDateString('en-CA')
+                  : '-'}
+              </span>
+            </div>
+            <div className="thermal-receipt-meta-row">
+              <span>Return Date:</span>
+              <span>{returnDate || new Date().toLocaleDateString('en-CA')}</span>
+            </div>
+            <div className="thermal-receipt-meta-row">
+              <span>Return Time:</span>
+              <span>{returnTime || new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}</span>
+            </div>
+            <div className="thermal-receipt-meta-row">
+              <span>Return Trans ID:</span>
+              <span style={{ fontWeight: 'bold' }}>{returnNumber || '-'}</span>
+            </div>
+            <div className="thermal-receipt-meta-row">
+              <span>User / Cashier:</span>
+              <span>{user || 'PC004'}</span>
+            </div>
+            {customerName && (
+              <div className="thermal-receipt-meta-row">
+                <span>Customer Name:</span>
+                <span style={{ fontWeight: 'bold', textAlign: 'right' }}>
+                  {customerCode ? `${customerCode} - ` : ''}
+                  {customerName}
+                </span>
+              </div>
+            )}
+            {customerTelephone && (
+              <div className="thermal-receipt-meta-row">
+                <span>Customer Tel:</span>
+                <span>{customerTelephone}</span>
+              </div>
+            )}
+            {customerAddress && (
+              <div className="thermal-receipt-meta-row">
+                <span>Customer Details:</span>
+                <span style={{ textAlign: 'right', maxWidth: '65%', wordBreak: 'break-word' }}>
+                  {customerAddress}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="thermal-receipt-dashed"></div>
+
+          {/* 4. Returned Items Table */}
+          <div style={{ fontWeight: 'bold', fontSize: '11px', paddingBottom: '2px', textTransform: 'uppercase' }}>
+            RETURNED ITEMS:
+          </div>
+          <table className="thermal-receipt-table thermal-return-table" style={{ width: '100%', fontSize: '11px' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px dashed #000' }}>
+                <th style={{ textAlign: 'left', width: '44%', padding: '2px 0' }}>Item</th>
+                <th style={{ textAlign: 'center', width: '26%', padding: '2px 0' }}>Quantities</th>
+                <th style={{ textAlign: 'right', width: '30%', padding: '2px 0' }}>Price &amp; Return</th>
+              </tr>
+            </thead>
+            <tbody>
+              {returnedItems.length === 0 ? (
+                <tr>
+                  <td colSpan="3" style={{ textAlign: 'center', color: '#666', fontStyle: 'italic', padding: '4px 0' }}>
+                    No items returned
+                  </td>
+                </tr>
+              ) : (
+                returnedItems.map((item, idx) => {
+                  const sold = Number(item.originalSoldQuantity || 0);
+                  const prev = Number(item.previouslyReturnedQuantity || 0);
+                  const ret = Number(item.currentReturnQuantity || 0);
+                  const price = Number(item.sellingPrice || 0);
+                  const discPct = Number(item.discountPercentage || 0);
+                  const discAmt = Number(item.discountAmount || 0);
+                  const effPrice = Number(item.effectiveUnitPrice || (price * (1 - discPct / 100)));
+                  const retAmt = Number(item.returnValue || (ret * effPrice));
+
+                  return (
+                    <tr key={idx} style={{ borderBottom: idx < returnedItems.length - 1 ? '1px dotted #ccc' : 'none' }}>
+                      <td style={{ textAlign: 'left', verticalAlign: 'top', padding: '3px 0', wordBreak: 'break-word' }}>
+                        <div style={{ fontWeight: 'bold' }}>{item.itemCode}</div>
+                        <div style={{ fontSize: '10px' }}>{item.description}</div>
+                        {discPct > 0 ? (
+                          <div style={{ fontSize: '9.5px', color: '#444' }}>Disc: {discPct}%</div>
+                        ) : discAmt > 0 ? (
+                          <div style={{ fontSize: '9.5px', color: '#444' }}>Disc: Rs. {discAmt.toFixed(2)}</div>
+                        ) : null}
+                      </td>
+                      <td style={{ textAlign: 'center', verticalAlign: 'top', padding: '3px 0', fontSize: '10px' }}>
+                        <div style={{ fontWeight: 'bold', fontSize: '11.5px', color: '#000' }}>Ret: {ret.toFixed(2)}</div>
+                        <div style={{ color: '#555' }}>Sold: {sold.toFixed(2)}</div>
+                        <div style={{ color: '#555' }}>Prev: {prev.toFixed(2)}</div>
+                      </td>
+                      <td style={{ textAlign: 'right', verticalAlign: 'top', padding: '3px 0' }}>
+                        <div style={{ fontSize: '10px', color: '#555' }}>
+                          Orig: {price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </div>
+                        <div style={{ fontWeight: 'bold', fontSize: '11.5px', color: '#000', marginTop: '2px' }}>
+                          Rs. {retAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+
+          <div className="thermal-receipt-dashed"></div>
+
+          {/* 5. Totals & Refund Details */}
+          <div className="thermal-receipt-totals">
+            <div className="thermal-receipt-total-row thermal-receipt-total-main" style={{ fontSize: '14px', fontWeight: 'bold' }}>
+              <span>TOTAL RETURN AMOUNT:</span>
+              <span>
+                Rs. {Number(totalReturnAmount || 0).toLocaleString('en-US', {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
                 })}
               </span>
             </div>
-          )}
 
-          <div className="thermal-receipt-total-row">
-            <span>Payment / Refund Details:</span>
-            <span style={{ fontWeight: 'bold' }}>
-              Rs. {Number(
-                refundPaid !== undefined
-                  ? refundPaid
-                  : (Number(totalReturnAmount || 0) - Number(balanceAdjusted || 0))
-              ).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </span>
-          </div>
-
-          <div className="thermal-receipt-total-row">
-            <span>Refund Method:</span>
-            <span>{paymentMethod || 'Cash Refund'}</span>
-          </div>
-        </div>
-
-        <div className="thermal-receipt-dashed"></div>
-
-        {/* 6. Audit Notes */}
-        <div className="thermal-receipt-meta" style={{ fontSize: '9.5px', color: '#444' }}>
-          <div>Original Invoice Ref: #{originalInvoiceNumber}</div>
-          <div>Return Transaction ID: {returnNumber || '-'}</div>
-          <div>Reason: {returnReason || 'Customer Return'}</div>
-        </div>
-
-        <div className="thermal-receipt-dashed"></div>
-
-        {/* 7. Footer Notice */}
-        <div className="thermal-receipt-notice" style={{ fontWeight: 'bold', fontSize: '10.5px' }}>
-          <div>*** OFFICIAL RETURN RECEIPT — RETAIN FOR RECORDS ***</div>
-          {getBillFooterLines(companyDetails).map((line, i) => (
-            <div key={i} style={{ fontWeight: 'normal', marginTop: '2px' }}>{line}</div>
-          ))}
-        </div>
-      </div>
-    );
-  };
-
-  return (
-    <div className="invoice-container">
-      {/* 1. Windows Blue Header */}
-      <header className="invoice-titlebar">
-        <div className="invoice-titlebar-brand">
-          <svg className="invoice-titlebar-car-icon" viewBox="0 0 24 24">
-            <path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z" />
-          </svg>
-          <span className="invoice-titlebar-heading">SOFAST MOTORS - Management System</span>
-        </div>
-        <div className="invoice-titlebar-controls">
-          <button type="button" className="control-btn" aria-label="Minimize">&#8212;</button>
-          <button type="button" className="control-btn" aria-label="Maximize">&#9633;</button>
-          <button
-            type="button"
-            className="control-btn close"
-            aria-label="Close"
-            onClick={() => navigate('/management')}
-          >
-            &#x2715;
-          </button>
-        </div>
-      </header>
-
-      {/* 2. Top Classic Menu Bar */}
-      <ClassicNavbar activeMenu="sales-service" />
-
-      {/* Main Canvas */}
-      <main className="invoice-main-canvas">
-        {/* Blue Banner Header */}
-        <div className="invoice-blue-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span>Sales Invoice</span>
-          <button
-            type="button"
-            style={{
-              background: '#ffffff',
-              color: '#00227b',
-              border: '1px solid #707070',
-              fontSize: '11px',
-              fontWeight: 'bold',
-              padding: '2px 8px',
-              cursor: 'pointer',
-              borderRadius: '2px',
-            }}
-            onClick={() => navigate('/settlement-invoice')}
-            title="Open Settlement Invoice"
-          >
-            Settlement Invoice ▶
-          </button>
-        </div>
-
-        {/* Notification Box */}
-        {notification && (
-          <div className={`invoice-alert ${notification.type}`}>
-            <span>{notification.message}</span>
-            <button
-              type="button"
-              style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}
-              onClick={() => setNotification(null)}
-            >
-              &#x2715;
-            </button>
-          </div>
-        )}        <div className="sofast-window-container">
-          {/* TOP SECTION: Left (Customer + Vehicle Info + Action Buttons) and Right (Tall Catalog Table) */}
-          <div className="sofast-top-middle-grid">
-            {/* Left Side: Header Panel + Item Entry Frame */}
-            <div className="sofast-left-side">
-              {/* Header Panel (Customer Col + Vehicle Col + 4 Buttons + Settlement Invoice button) */}
-              <div className="sofast-header-panel">
-                {/* 1. Customer Column (Left) */}
-                <div className="sofast-customer-col">
-                  <div className="sofast-navy-label sofast-field-header-label">Customer</div>
-                  <div className="sofast-combo-box">
-                    <input
-                      type="text"
-                      className="sofast-input sofast-customer-input"
-                      value={invoiceHeader.customerCode}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setInvoiceHeader({ ...invoiceHeader, customerCode: val });
-                      }}
-                      placeholder="Customer Code"
-                    />
-                    <button
-                      type="button"
-                      className="sofast-combo-btn"
-                      onClick={() =>
-                        setLookupModal({
-                          isOpen: true,
-                          type: 'customer',
-                          title: 'Select Customer from Database',
-                          search: '',
-                        })
-                      }
-                    >
-                      &#x25BC;
-                    </button>
-                  </div>
-
-                  {/* Scrollable Customer Listbox */}
-                  <div className="sofast-customer-listbox">
-                    {customersList.map((c) => {
-                      const cCode = c.code || c.customerCode || '';
-                      const isSelected = invoiceHeader.customerCode === cCode;
-                      return (
-                        <div
-                          key={c._id || cCode}
-                          className={`sofast-listbox-item ${isSelected ? 'selected' : ''}`}
-                          onClick={() => handleSelectCustomerFromListbox(c)}
-                        >
-                          {cCode} - {c.name}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Invoice No under listbox with green Return button */}
-                  <div className="sofast-inv-no-row">
-                    <span className="sofast-navy-label" style={{ minWidth: '65px' }}>Invoice No .</span>
-                    <div className="sofast-combo-box" style={{ flex: 1, position: 'relative', display: 'flex', alignItems: 'center' }}>
-                      <input
-                        ref={invoiceNumberInputRef}
-                        type="text"
-                        className={`sofast-input ${isReturnMode ? 'invoice-return-mode-input' : invoiceSearchState.status === 'not_found' ? 'invoice-not-found-input' : ''}`}
-                        value={invoiceHeader.invoiceNumber || ''}
-                        onChange={handleInvoiceNumberChange}
-                        onKeyDown={handleInvoiceNumberKeyDown}
-                        placeholder="Invoice No"
-                        title="Enter an existing invoice number and click Return or press Enter to activate Invoice Return Mode"
-                      />
-                      <button
-                        type="button"
-                        className="sofast-return-green-btn"
-                        title="Search original invoice in MongoDB and activate Invoice Return Mode"
-                        onClick={() => handleActivateReturnMode()}
-                        disabled={isSubmittingReturn}
-                      >
-                        Return
-                      </button>
-                      <button
-                        type="button"
-                        className="sofast-combo-btn"
-                        title="Browse existing invoices"
-                        onClick={() =>
-                          setLookupModal({
-                            isOpen: true,
-                            type: 'invoice',
-                            title: 'Select Existing Invoice',
-                            search: '',
-                          })
-                        }
-                      >
-                        &#x25BC;
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Customer Due field */}
-                  <div className="sofast-inv-no-row" style={{ marginTop: '2px' }}>
-                    <span className="sofast-navy-label" style={{ minWidth: '65px' }}>Due . . . . .</span>
-                    <input
-                      type="text"
-                      className="sofast-input"
-                      style={{
-                        flex: 1,
-                        backgroundColor: '#f4f4f4',
-                        fontWeight: 'bold',
-                        color: Number(customerDue) > 0 ? '#b91c1c' : '#000080',
-                        textAlign: 'right',
-                        paddingRight: '6px',
-                      }}
-                      readOnly
-                      value={invoiceHeader.customerCode ? Number(customerDue || 0).toFixed(2) : '0.00'}
-                      title="Customer Outstanding Due Balance"
-                      placeholder="0.00"
-                    />
-                  </div>
-                </div>
-
-                {/* 2. Vehicle & Job Info (Middle) */}
-                <div className="sofast-vehicle-col">
-                  {/* Row 1: Brand & Pucha. On: */}
-                  <div className="sofast-row">
-                    <span className="sofast-navy-label" style={{ width: '45px' }}>Brand</span>
-                    <input
-                      type="text"
-                      className="sofast-input"
-                      style={{ width: '105px', marginRight: '6px' }}
-                      value={invoiceHeader.brand || ''}
-                      onChange={(e) => setInvoiceHeader({ ...invoiceHeader, brand: e.target.value })}
-                    />
-                    <span className="sofast-navy-label" style={{ width: '65px' }}>Pucha. On:</span>
-                    <div className="sofast-combo-box" style={{ width: '125px' }}>
-                      <input
-                        type="text"
-                        className="sofast-input"
-                        value={invoiceHeader.puchaOn || ''}
-                        onChange={(e) => setInvoiceHeader({ ...invoiceHeader, puchaOn: e.target.value })}
-                      />
-                      <button type="button" className="sofast-combo-btn">&#x25BC;</button>
-                    </div>
-                  </div>
-
-                  {/* Row 2: Model & Payment Method . . . */}
-                  <div className="sofast-row">
-                    <span className="sofast-navy-label" style={{ width: '45px' }}>Model</span>
-                    <input
-                        type="text"
-                      className="sofast-input"
-                      style={{ width: '105px', marginRight: '6px' }}
-                      value={invoiceHeader.model || ''}
-                      onChange={(e) => setInvoiceHeader({ ...invoiceHeader, model: e.target.value })}
-                    />
-                    <span className="sofast-navy-label" style={{ width: '110px' }}>Payment Method . . .</span>
-                    <div className="sofast-combo-box" style={{ width: '80px' }}>
-                      <select
-                        className="sofast-select"
-                        value={invoiceHeader.paymentMethod || invoiceHeader.type || 'Cash'}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setInvoiceHeader({ ...invoiceHeader, paymentMethod: val, type: val });
-                          setPayment({ ...payment, paymentMethod: val });
-                        }}
-                      >
-                        <option value="Cash">Cash</option>
-                        <option value="Credit">Credit</option>
-                        <option value="Cheque">Cheque</option>
-                        <option value="Card">Card</option>
-                        <option value="Bank Transfer">Bank Transfer</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Row 3: Address (multi-row box) */}
-                  <div className="sofast-row" style={{ height: '36px', alignItems: 'flex-start' }}>
-                    <span className="sofast-navy-label" style={{ width: '45px', marginTop: '2px' }}>Address</span>
-                    <textarea
-                      className="sofast-input sofast-address-textarea"
-                      style={{ flex: 1, height: '34px', resize: 'none' }}
-                      value={invoiceHeader.customerAddress || ''}
-                      onChange={(e) => setInvoiceHeader({ ...invoiceHeader, customerAddress: e.target.value })}
-                    />
-                  </div>
-
-                  {/* Row 4: Job Done by .. */}
-                  <div className="sofast-row">
-                    <span className="sofast-navy-label" style={{ width: '80px' }}>Job Done by ..</span>
-                    <div className="sofast-combo-box" style={{ width: '145px' }}>
-                      <input
-                        type="text"
-                        className="sofast-input"
-                        value={invoiceHeader.jobDoneBy || ''}
-                        onChange={(e) => setInvoiceHeader({ ...invoiceHeader, jobDoneBy: e.target.value })}
-                      />
-                      <button type="button" className="sofast-combo-btn">&#x25BC;</button>
-                    </div>
-                  </div>
-
-                  {/* Row 5: Date . . . . . . . */}
-                  <div className="sofast-row">
-                    <span className="sofast-navy-label" style={{ width: '80px' }}>Date . . . . . . .</span>
-                    <div className="sofast-combo-box" style={{ width: '145px' }}>
-                      <input
-                        type="text"
-                        className="sofast-input"
-                        value={invoiceHeader.date || ''}
-                        onChange={(e) => setInvoiceHeader({ ...invoiceHeader, date: e.target.value })}
-                      />
-                      <button type="button" className="sofast-combo-btn">&#x25BC;</button>
-                    </div>
-                  </div>
-
-                  {/* Row 6: Type . . . . . . . */}
-                  <div className="sofast-row">
-                    <span className="sofast-navy-label" style={{ width: '80px' }}>Type . . . . . . .</span>
-                    <div className="sofast-combo-box" style={{ width: '145px' }}>
-                      <select
-                        className="sofast-select"
-                        value={invoiceHeader.type || invoiceHeader.paymentMethod || 'Cash'}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setInvoiceHeader({ ...invoiceHeader, type: val, paymentMethod: val });
-                          setPayment({ ...payment, paymentMethod: val });
-                        }}
-                      >
-                        <option value="Cash">Cash</option>
-                        <option value="Credit">Credit</option>
-                        <option value="Cheque">Cheque</option>
-                        <option value="Card">Card</option>
-                        <option value="Bank Transfer">Bank Transfer</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Bottom: Create New Invoice / Settlement Invoice button */}
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
-                    <button
-                      type="button"
-                      className="sofast-classic-btn"
-                      style={{ padding: '2px 14px', height: '22px' }}
-                      onClick={handleCreateInvoiceButtonClick}
-                    >
-                      Create New Invoice / Settlement Invoice
-                    </button>
-                  </div>
-                </div>
-
-                {/* 3. Action Buttons (Right of Middle Column) */}
-                <div className="sofast-actions-col">
-                  <button
-                    type="button"
-                    className="sofast-classic-btn"
-                    onClick={() => handleNew()}
-                    title="Prepare form for New Invoice"
-                  >
-                    New
-                  </button>
-                  <button
-                    type="button"
-                    className="sofast-classic-btn"
-                    onClick={handleSaveAndPrint}
-                    disabled={loading}
-                    title="Save invoice to database, update stock, and print bill (Enter / Click)"
-                  >
-                    Save
-                  </button>
-                  <button
-                    type="button"
-                    className="sofast-classic-btn print"
-                    onClick={() => handlePrint()}
-                    disabled={lineItems.length === 0}
-                    title="Print or Reprint Invoice Bill (F3)"
-                  >
-                    Print (F3)
-                  </button>
-                  <button
-                    type="button"
-                    className="sofast-classic-btn delete"
-                    onClick={handleDeleteInvoice}
-                    title="Delete or Cancel Invoice"
-                  >
-                    Delete
-                  </button>
-                  <button
-                    type="button"
-                    className="sofast-classic-btn"
-                    onClick={handleCalculateDiscount}
-                  >
-                    Cal. Discount
-                  </button>
-                  <button
-                    type="button"
-                    className="sofast-classic-btn"
-                    onClick={handleRemoveDiscount}
-                  >
-                    Rem. Discount
-                  </button>
-                  <button
-                    type="button"
-                    className="sofast-classic-btn"
-                    onClick={handleManualInvoiceClick}
-                    title="Open Manual Invoice form for non-stock items"
-                  >
-                    Manual Invoice
-                  </button>
-                </div>
-              </div>
-
-              {/* Item Entry Box */}
-              <div className="sofast-item-entry-frame">
-                {/* Header row: Type of Job */}
-                <div className="sofast-entry-header-row">
-                  <div className="sofast-job-type-box">
-                    <span className="sofast-navy-label" style={{ marginRight: '6px' }}>Type of Job . . . .</span>
-                    <label className="sofast-radio-label">
-                      <input
-                        type="radio"
-                        name="jobType"
-                        value="Material"
-                        checked={invoiceHeader.jobType === 'Material'}
-                        onChange={(e) => handleJobTypeChange(e.target.value)}
-                      />
-                      Material
-                    </label>
-                    <label className="sofast-radio-label">
-                      <input
-                        type="radio"
-                        name="jobType"
-                        value="Labour"
-                        checked={invoiceHeader.jobType === 'Labour'}
-                        onChange={(e) => handleJobTypeChange(e.target.value)}
-                      />
-                      Labour
-                    </label>
-                    <label className="sofast-radio-label">
-                      <input
-                        type="radio"
-                        name="jobType"
-                        value="Group"
-                        checked={invoiceHeader.jobType === 'Group'}
-                        onChange={(e) => handleJobTypeChange(e.target.value)}
-                      />
-                      Group
-                    </label>
-                    <label className="sofast-radio-label">
-                      <input
-                        type="radio"
-                        name="jobType"
-                        value="J.G."
-                        checked={invoiceHeader.jobType === 'J.G.'}
-                        onChange={(e) => handleJobTypeChange(e.target.value)}
-                      />
-                      J.G.
-                    </label>
-
-                    <span className="sofast-radio-divider">|</span>
-
-                    <label className="sofast-radio-label">
-                      <input
-                        type="radio"
-                        name="itemLookupMode"
-                        value="Item Code"
-                        checked={invoiceHeader.itemLookupMode === 'Item Code'}
-                        onChange={(e) => setInvoiceHeader({ ...invoiceHeader, itemLookupMode: e.target.value })}
-                      />
-                      Item Code
-                    </label>
-                    <label className="sofast-radio-label">
-                      <input
-                        type="radio"
-                        name="itemLookupMode"
-                        value="Bar Code"
-                        checked={invoiceHeader.itemLookupMode === 'Bar Code'}
-                        onChange={(e) => setInvoiceHeader({ ...invoiceHeader, itemLookupMode: e.target.value })}
-                      />
-                      Bar Code
-                    </label>
-                  </div>
-                </div>
-
-                {/* Form Row 1: Code & GRN */}
-                <div className="sofast-form-row">
-                  <span className="sofast-navy-label" style={{ width: '95px' }}>Code</span>
-                  <div
-                    className="sofast-code-search-container"
-                    style={{ position: 'relative', display: 'flex', alignItems: 'center', width: '215px', marginRight: '8px' }}
-                  >
-                    <input
-                      ref={itemCodeInputRef}
-                      type="text"
-                      name="code"
-                      className="sofast-input"
-                      style={{
-                        flex: 1,
-                        paddingRight: '22px',
-                        backgroundColor: '#ffffff',
-                        color: '#111827',
-                        border: '1px solid #7f9db9',
-                        height: '25px',
-                      }}
-                      value={itemEntry.code}
-                      onChange={handleItemEntryChange}
-                      onKeyDown={handleCodeKeyDown}
-                      placeholder="Item Code / Barcode (F2)"
-                      autoComplete="off"
-                    />
-                    <button
-                      type="button"
-                      className="sofast-item-search-btn"
-                      onClick={() => {
-                        if (invoiceHeader.jobType === 'Labour') {
-                          showNotification('Labour delivery charge does not require Item Master search', 'info');
-                          return;
-                        }
-                        setLookupModal({
-                          isOpen: true,
-                          type: 'item',
-                          title: 'Select Item from Item Master',
-                          search: itemEntry.code || '',
-                        });
-                        setLookupPage(1);
-                      }}
-                      title={invoiceHeader.jobType === 'Labour' ? 'Labour delivery charge (no Item Master needed)' : 'Search all items in Item Master (F2)'}
-                    >
-                      &#128269;
-                    </button>
-                  </div>
-                  <span className="sofast-navy-label" style={{ width: '45px' }}>GRN . .</span>
-                  <input
-                    type="text"
-                    className="sofast-input"
-                    style={{ width: '180px' }}
-                    readOnly
-                    value={itemEntry.lastGrnFormatted || itemEntry.lastGrn || ''}
-                  />
-                </div>
-
-                {/* Form Row 2: Coupon No & INV */}
-                <div className="sofast-form-row">
-                  <span className="sofast-navy-label" style={{ width: '95px' }}>Coupon No . . . .</span>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', width: '210px', marginRight: '8px' }}>
-                    <input
-                      type="text"
-                      className="sofast-input coupon-green-input"
-                      style={{
-                        flex: 1,
-                        cursor: alternativeProducts.length > 0 ? 'pointer' : 'default',
-                        fontWeight: alternativeProducts.length > 0 ? 'bold' : 'normal',
-                      }}
-                      title={alternativeProducts.length > 0 ? 'Click to view and choose Alternative Products' : ''}
-                      onClick={() => {
-                        if (alternativeProducts.length > 0) setAltModalOpen(true);
-                      }}
-                      value={
-                        invoiceHeader.jobType === 'Labour'
-                          ? '-'
-                          : (itemEntry.code
-                              ? (alternativeProducts.length > 0
-                                  ? `${alternativeProducts.length} Alternative(s) Available`
-                                  : 'No Product Available')
-                              : '')
-                      }
-                      readOnly
-                    />
-                    {alternativeProducts.length > 0 && (
-                      <button
-                        type="button"
-                        className="sofast-btn"
-                        style={{
-                          marginLeft: '4px',
-                          padding: '2px 6px',
-                          fontSize: '11px',
-                          height: '22px',
-                          background: '#0055ea',
-                          color: '#fff',
-                          fontWeight: 'bold',
-                        }}
-                        title="View and choose Alternative Products"
-                        onClick={() => setAltModalOpen(true)}
-                      >
-                        Alt
-                      </button>
-                    )}
-                  </div>
-                  <span className="sofast-navy-label" style={{ width: '45px' }}>INV . . .</span>
-                  <input
-                    type="text"
-                    className="sofast-input"
-                    style={{ width: '185px' }}
-                    readOnly
-                    value={itemEntry.lastInv || ''}
-                  />
-                </div>
-
-                {/* Form Row 3: Description & Color */}
-                <div className="sofast-form-row">
-                  <span className="sofast-navy-label" style={{ width: '95px', flexShrink: 0 }}>Description . . . .</span>
-                  <input
-                    type="text"
-                    name="description"
-                    className="sofast-input"
-                    style={{
-                      flex: 1,
-                      minWidth: '260px',
-                      marginRight: '10px',
-                      height: '25px',
-                    }}
-                    value={itemEntry.description}
-                    onChange={handleItemEntryChange}
-                    placeholder={invoiceHeader.jobType === 'Labour' ? 'e.g. Delivery Charge' : ''}
-                    title={itemEntry.description || ''}
-                  />
-                  <span className="sofast-navy-label" style={{ width: '45px', flexShrink: 0 }}>Color . .</span>
-                  <div
-                    className="sofast-color-field-container"
-                    ref={invoiceColorPaletteRef}
-                    style={{ position: 'relative', display: 'flex', alignItems: 'center', width: '130px', flexShrink: 0 }}
-                  >
-                    {/* Color Text Box (Shows only color fill, no name text) */}
-                    <input
-                      type="text"
-                      name="color"
-                      readOnly
-                      className="sofast-input"
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        height: '25px',
-                        backgroundColor: resolveColorHex(itemEntry.color) || '#ffffff',
-                        border: '1px solid #7f9db9',
-                        borderRadius: '1px',
-                        cursor: 'pointer',
-                        color: 'transparent',
-                        caretColor: 'transparent',
-                        boxShadow: itemEntry.color ? 'inset 0 0 2px rgba(0,0,0,0.25)' : 'none',
-                        transition: 'background-color 0.15s ease',
-                      }}
-                      value=""
-                      onClick={() => setShowInvoiceColorPalette((prev) => !prev)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setShowInvoiceColorPalette((prev) => !prev);
-                        }
-                      }}
-                      title={itemEntry.color ? `Color: ${itemEntry.color} (Click to change)` : 'Click to select Color'}
-                      autoComplete="off"
-                    />
-
-                    {/* Color Palette Trigger Button */}
-                    <button
-                      type="button"
-                      className="sofast-color-picker-btn"
-                      onClick={() => setShowInvoiceColorPalette((prev) => !prev)}
-                      title="Choose Color Palette"
-                      style={{
-                        marginLeft: '4px',
-                        width: '26px',
-                        height: '25px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        padding: 0,
-                        cursor: 'pointer',
-                        fontSize: '12px',
-                        backgroundColor: '#f8fafc',
-                        border: '1px solid #7f9db9',
-                        borderRadius: '1px',
-                        flexShrink: 0,
-                      }}
-                    >
-                      🎨
-                    </button>
-
-                    {/* Hidden native color picker */}
-                    <input
-                      type="color"
-                      ref={invoiceNativeColorRef}
-                      style={{ position: 'absolute', opacity: 0, pointerEvents: 'none', width: 0, height: 0 }}
-                      value={
-                        /^#([0-9A-F]{3}){1,2}$/i.test(resolveColorHex(itemEntry.color))
-                          ? resolveColorHex(itemEntry.color)
-                          : '#000000'
-                      }
-                      onChange={(e) => {
-                        setItemEntry((prev) => ({ ...prev, color: e.target.value }));
-                        setShowInvoiceColorPalette(false);
-                      }}
-                    />
-
-                    {/* Popover Color Palette */}
-                    {showInvoiceColorPalette && (
-                      <div className="invoice-color-palette-popover">
-                        <div className="palette-header">
-                          <span className="palette-title">Color Palette</span>
-                          <button
-                            type="button"
-                            className="palette-close-btn"
-                            onClick={() => setShowInvoiceColorPalette(false)}
-                            title="Close"
-                          >
-                            &times;
-                          </button>
-                        </div>
-                        <div className="palette-grid">
-                          {PRESET_COLORS.map((c) => (
-                            <button
-                              key={c.name}
-                              type="button"
-                              className="palette-color-btn"
-                              style={{ backgroundColor: c.hex }}
-                              onClick={() => {
-                                setItemEntry((prev) => ({ ...prev, color: c.name }));
-                                setShowInvoiceColorPalette(false);
-                              }}
-                              title={`${c.name} (${c.hex})`}
-                            />
-                          ))}
-                        </div>
-                        <div className="palette-footer">
-                          <button
-                            type="button"
-                            className="btn-classic palette-custom-btn"
-                            onClick={() => invoiceNativeColorRef.current?.click()}
-                            title="Choose custom color from system palette"
-                          >
-                            Custom...
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-classic palette-clear-btn"
-                            onClick={() => {
-                              setItemEntry((prev) => ({ ...prev, color: '' }));
-                              setShowInvoiceColorPalette(false);
-                            }}
-                            title="Clear Color"
-                          >
-                            Clear
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Form Row 4: Quantity, Rate, Add a Note */}
-                <div className="sofast-form-row">
-                  <span className="sofast-navy-label" style={{ width: '95px' }}>Quantity . . . . . .</span>
-                  <input
-                    ref={quantityInputRef}
-                    type="number"
-                    name="quantity"
-                    className="sofast-input"
-                    style={{ width: '115px', marginRight: '10px' }}
-                    value={itemEntry.quantity}
-                    onChange={handleItemEntryChange}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        rateInputRef.current?.focus();
-                        rateInputRef.current?.select();
-                      }
-                    }}
-                  />
-                  <span className="sofast-navy-label" style={{ width: '75px' }}>Rate . . . . . . . .</span>
-                  <input
-                    ref={rateInputRef}
-                    type="text"
-                    name="rate"
-                    className="sofast-input"
-                    style={{ width: '120px', marginRight: 'auto' }}
-                    value={itemEntry.rate}
-                    onChange={handleItemEntryChange}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        priceInputRef.current?.focus();
-                        priceInputRef.current?.select();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="sofast-classic-btn"
-                    style={{ width: '95px' }}
-                    onClick={handleOpenNoteModal}
-                    title={invoiceHeader.note ? `Note attached: ${invoiceHeader.note}` : 'Add or edit customer note for this invoice'}
-                  >
-                    Add a Note{invoiceHeader.note ? ' •' : ''}
-                  </button>
-                </div>
-
-                {/* Form Row 5: Selling Price, Discount, Cost */}
-                <div className="sofast-form-row">
-                  <span className="sofast-navy-label" style={{ width: '95px' }}>Selling Price . . .</span>
-                  <input
-                    ref={priceInputRef}
-                    type="number"
-                    name="price"
-                    className="sofast-input"
-                    style={{ width: '115px', marginRight: '10px' }}
-                    value={itemEntry.price}
-                    onChange={handleItemEntryChange}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        entryDiscountInputRef.current?.focus();
-                        entryDiscountInputRef.current?.select();
-                      }
-                    }}
-                  />
-                  <span className="sofast-navy-label" style={{ width: '75px' }}>Discount . . .</span>
-                  <input
-                    ref={entryDiscountInputRef}
-                    type="text"
-                    name="discountPercentage"
-                    className="sofast-input discount-lavender-input"
-                    style={{ width: '120px', marginRight: '10px' }}
-                    value={itemEntry.discountPercentage}
-                    onChange={handleItemEntryChange}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddOrUpdateItem();
-                        setTimeout(() => {
-                          itemCodeInputRef.current?.focus();
-                          itemCodeInputRef.current?.select();
-                        }, 50);
-                      }
-                    }}
-                  />
-                  <span className="sofast-navy-label" style={{ width: '45px' }}>Cost . . .</span>
-                  <input
-                    type="text"
-                    className="sofast-input"
-                    style={{ width: '95px' }}
-                    readOnly
-                    value={itemEntry.itemCost !== undefined && itemEntry.itemCost !== null ? itemEntry.itemCost : ''}
-                  />
-                </div>
-
-                {/* Form Row 6: Value, Location, Available Stock, Add Item */}
-                <div className="sofast-form-row">
-                  <span className="sofast-navy-label" style={{ width: '95px' }}>Value . . . . . . . .</span>
-                  <input
-                    type="text"
-                    className="sofast-input"
-                    style={{ width: '115px', marginRight: '10px' }}
-                    readOnly
-                    value={itemEntry.value || itemEntry.finalPrice || ''}
-                  />
-                  <span className="sofast-navy-label" style={{ width: '75px' }}>Location . . . .</span>
-                  <div className="sofast-combo-box" style={{ width: '120px', marginRight: '10px' }}>
-                    <select
-                      className="sofast-select"
-                      value={invoiceHeader.jobType === 'Labour' ? '-' : (itemEntry.location || 'Main Store')}
-                      onChange={(e) => handleItemLocationChange(e.target.value)}
-                      disabled={invoiceHeader.jobType === 'Labour'}
-                    >
-                      {invoiceHeader.jobType === 'Labour' && <option value="-">-</option>}
-                      {locationsList.map((loc) => (
-                        <option key={loc} value={loc}>{loc}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <span className="sofast-navy-label" style={{ width: '45px' }}>Stock . .</span>
-                  <input
-                    type="text"
-                    className="sofast-input"
-                    style={{ width: '80px', backgroundColor: '#f0f0f0', fontWeight: 'bold', textAlign: 'center', marginRight: '8px' }}
-                    readOnly
-                    value={invoiceHeader.jobType === 'Labour' ? '-' : (itemEntry.availableQty !== '' && itemEntry.availableQty !== undefined && itemEntry.availableQty !== null ? itemEntry.availableQty : '')}
-                    title={invoiceHeader.jobType === 'Labour' ? 'Delivery charges do not require inventory stock' : 'Available Stock in Inventory for Selected Item and Location'}
-                  />
-                  <button
-                    type="button"
-                    className="sofast-classic-btn"
-                    style={{
-                      height: '20px',
-                      padding: '0 8px',
-                      fontWeight: 'bold',
-                      color: '#000080',
-                      cursor: 'pointer',
-                    }}
-                    onClick={handleAddOrUpdateItem}
-                    title="Add selected item to invoice table (or press Enter)"
-                  >
-                    Add Item
-                  </button>
-                </div>
-
-                {/* Read-Only Location-Wise Stock Display */}
-                {itemEntry.code && itemEntry.description && invoiceHeader.jobType !== 'Labour' && (() => {
-                  const positiveLocs = (Array.isArray(itemEntry.locationStocks) ? itemEntry.locationStocks : [])
-                    .filter((ls) => Number(ls.quantity || 0) > 0);
-                  const summaryText =
-                    positiveLocs.length > 0
-                      ? positiveLocs.map((ls) => `${ls.location} - ${ls.quantity}`).join(' / ')
-                      : 'No available stock';
-
-                  return (
-                    <div
-                      style={{
-                        marginTop: '4px',
-                        marginLeft: '95px',
-                        border: '1px solid #9db3cf',
-                        backgroundColor: '#ffffff',
-                        borderRadius: '2px',
-                        padding: '4px 8px',
-                        maxWidth: '470px',
-                        fontSize: '11px',
-                        lineHeight: '1.35',
-                      }}
-                    >
-                      <div style={{ fontWeight: 700, color: '#000080', marginBottom: '2px' }}>
-                        Location-Wise Stock ({itemEntry.code})
-                      </div>
-                      <div
-                        style={{
-                          color: positiveLocs.length > 0 ? '#0f2a4a' : '#b91c1c',
-                          fontWeight: 600,
-                          wordBreak: 'break-word',
-                        }}
-                      >
-                        {summaryText}
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-            </div>
-
-            {/* Right Side: Quick Catalog Lookup Table + Customer Display Item Photo Window */}
-            <div className="sofast-right-tables-col">
-              {/* 1. Quick Catalog Items Lookup Table */}
-              <div className="sofast-table-panel sofast-catalog-table-panel">
-                <div className="sofast-table-scroll-container">
-                  <table className="sofast-classic-table" style={{ minWidth: '500px' }}>
-                    <thead>
-                      <tr>
-                        <th style={{ width: '100px', minWidth: '95px' }}>Code</th>
-                        <th style={{ minWidth: '150px' }}>
-                          Description
-                          {itemEntry.code && (
-                            <span style={{ fontSize: '11px', color: '#000080', marginLeft: '6px', fontWeight: 'bold' }}>
-                              ({filteredCatalogItems.length} found)
-                            </span>
-                          )}
-                        </th>
-                        <th style={{ width: '65px', minWidth: '60px', textAlign: 'center' }}>Quantity</th>
-                        <th style={{ width: '85px', minWidth: '80px', textAlign: 'right' }}>Selling Price</th>
-                        <th style={{ width: '90px', minWidth: '85px' }}>Location</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredCatalogItems.length === 0 ? (
-                        <tr>
-                          <td colSpan="5" style={{ padding: '8px', color: '#888', fontStyle: 'italic', textAlign: 'center' }}>
-                            No items matching "{itemEntry.code}"
-                          </td>
-                        </tr>
-                      ) : (
-                        <>
-                          {filteredCatalogItems.slice(0, 150).map((item) => {
-                            const isSelected =
-                              (activePreviewItem && activePreviewItem.code?.toLowerCase() === item.code?.toLowerCase()) ||
-                              (itemEntry.code && item.code?.toLowerCase() === itemEntry.code.toLowerCase());
-
-                            const stockQty = item.quantity !== undefined
-                              ? Number(item.quantity)
-                              : (item.stockInHand !== undefined ? Number(item.stockInHand) : 0);
-
-                            const sellingPrice = Number(
-                              item.sellingPrice !== undefined && Number(item.sellingPrice) >= 0
-                                ? item.sellingPrice
-                                : (item.finalSellingPrice !== undefined && Number(item.finalSellingPrice) >= 0
-                                    ? item.finalSellingPrice
-                                    : (item.price || 0))
-                            ).toFixed(2);
-
-                            const loc = item.location || (Array.isArray(item.locations) && item.locations[0]?.name) || 'Main Store';
-
-                            return (
-                              <tr
-                                key={item._id || item.code}
-                                className={isSelected ? 'selected-row' : ''}
-                                onClick={() => handleSelectItemFromLookup(item)}
-                                title={`Click to select ${item.code} (${item.description}) — Available: ${stockQty} in ${loc}`}
-                              >
-                                <td className="sofast-cell-code">{item.code}</td>
-                                <td className="sofast-cell-desc" title={item.description}>{item.description}</td>
-                                <td
-                                  style={{
-                                    textAlign: 'center',
-                                    fontWeight: 'bold',
-                                    color: isSelected ? '#ffffff' : (stockQty <= 0 ? '#b00020' : '#000000'),
-                                  }}
-                                  title={`Available Stock: ${stockQty}`}
-                                >
-                                  {stockQty}
-                                </td>
-                                <td style={{ textAlign: 'right' }}>
-                                  {sellingPrice}
-                                </td>
-                                <td className="sofast-cell-loc" title={loc}>
-                                  {loc}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                          {filteredCatalogItems.length > 150 && (
-                            <tr>
-                              <td colSpan="5" style={{ padding: '4px', color: '#000080', background: '#ece9d8', textAlign: 'center', fontSize: '11px', fontStyle: 'italic', borderTop: '1px solid #7f9db9' }}>
-                                Showing top 150 of {filteredCatalogItems.length} items. Type to search or press F2 for all.
-                              </td>
-                            </tr>
-                          )}
-                        </>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* 2. Customer Display - Selected Item Photo & Specs Window */}
-              <div className="sofast-customer-display-window">
-                <div className="sofast-display-titlebar">
-                  <div className="sofast-display-title">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                      <circle cx="12" cy="13" r="4" />
-                    </svg>
-                    <span>Customer Display — Item Photo & Details</span>
-                  </div>
-                  {activePreviewItem?.image && (
-                    <button
-                      type="button"
-                      className="sofast-display-enlarge-btn"
-                      onClick={() => setIsImageModalOpen(true)}
-                      title="Enlarge item image for customer"
-                    >
-                      🔍 Enlarge
-                    </button>
-                  )}
-                </div>
-
-                <div className="sofast-display-body">
-                  {activePreviewItem ? (
-                    <div className="sofast-display-item-content">
-                      <div
-                        className={`sofast-display-img-box ${activePreviewItem.image ? 'clickable' : ''}`}
-                        onClick={() => {
-                          if (activePreviewItem.image) setIsImageModalOpen(true);
-                        }}
-                        title={activePreviewItem.image ? 'Click to view full-size photo' : 'No photo uploaded for this item'}
-                      >
-                        {activePreviewItem.image ? (
-                          <img
-                            src={activePreviewItem.image}
-                            alt={activePreviewItem.description}
-                            className="sofast-display-img"
-                          />
-                        ) : (
-                          <div className="sofast-display-no-img">
-                            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#7f9db9" strokeWidth="1.5">
-                              <rect x="3" y="3" width="18" height="18" rx="2" />
-                              <circle cx="8.5" cy="8.5" r="1.5" />
-                              <path d="M21 15l-5-5L5 21" />
-                            </svg>
-                            <span>No Photo</span>
-                            <small>Item Master</small>
-                          </div>
-                        )}
-                        {activePreviewItem.image && (
-                          <span className="sofast-display-zoom-hint">🔍 Zoom</span>
-                        )}
-                      </div>
-
-                      <div className="sofast-display-info-col">
-                        <div className="sofast-display-code-row">
-                          <span className="sofast-display-code-badge">{activePreviewItem.code}</span>
-                          {activePreviewItem.brand && (
-                            <span className="sofast-display-brand-badge">{activePreviewItem.brand}</span>
-                          )}
-                        </div>
-                        <div className="sofast-display-desc" title={activePreviewItem.description}>
-                          {activePreviewItem.description}
-                        </div>
-                        <div className="sofast-display-price-stock-row">
-                          <div className="sofast-display-price-tag">
-                            <span className="sofast-display-price-lbl">Price:</span>
-                            <span className="sofast-display-price-val">
-                              Rs. {Number(
-                                activePreviewItem.sellingPrice !== undefined && Number(activePreviewItem.sellingPrice) >= 0
-                                  ? activePreviewItem.sellingPrice
-                                  : (activePreviewItem.finalSellingPrice || activePreviewItem.price || 0)
-                              ).toFixed(2)}
-                            </span>
-                          </div>
-                          <div className="sofast-display-stock-tag">
-                            <span className="sofast-display-stock-lbl">Stock:</span>
-                            <span className={`sofast-display-stock-val ${Number(activePreviewItem.quantity || activePreviewItem.stockInHand || 0) <= 0 ? 'out' : ''}`}>
-                              {activePreviewItem.quantity !== undefined
-                                ? activePreviewItem.quantity
-                                : (activePreviewItem.stockInHand !== undefined ? activePreviewItem.stockInHand : '0')}
-                            </span>
-                          </div>
-                        </div>
-                        {activePreviewItem.category && (
-                          <div className="sofast-display-cat">
-                            Category: <b>{activePreviewItem.category}</b>
-                          </div>
-                        )}
-                        {activePreviewItem.color && (
-                          <div style={{ marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px' }}>
-                            <span style={{ color: '#555', fontWeight: 'bold' }}>Color:</span>
-                            <span
-                              style={{
-                                width: '28px',
-                                height: '16px',
-                                borderRadius: '2px',
-                                backgroundColor: resolveColorHex(activePreviewItem.color) || '#ffffff',
-                                border: '1px solid #7f9db9',
-                                display: 'inline-block',
-                                boxShadow: 'inset 0 0 2px rgba(0,0,0,0.2)',
-                                verticalAlign: 'middle',
-                              }}
-                              title={activePreviewItem.color}
-                            />
-                          </div>
-                        )}
-                        {alternativeProducts.length > 0 && (
-                          <div
-                            style={{
-                              marginTop: '6px',
-                              padding: '3px 6px',
-                              background: '#e0f2fe',
-                              border: '1px solid #7dd3fc',
-                              borderRadius: '3px',
-                              fontSize: '11px',
-                              color: '#0369a1',
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              cursor: 'pointer',
-                            }}
-                            onClick={() => setAltModalOpen(true)}
-                            title="Click to view and choose Alternative Products"
-                          >
-                            <span>🔄 <b>{alternativeProducts.length}</b> Alternative Product(s) Available</span>
-                            <span style={{ textDecoration: 'underline', fontWeight: 'bold' }}>View / Swap</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="sofast-display-empty-state">
-                      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#7f9db9" strokeWidth="1.5">
-                        <rect x="3" y="3" width="18" height="18" rx="2" />
-                        <circle cx="8.5" cy="8.5" r="1.5" />
-                        <path d="M21 15l-5-5L5 21" />
-                      </svg>
-                      <span className="empty-title">Customer Item Photo Display</span>
-                      <span className="empty-subtitle">
-                        Select an item from the catalog or invoice to view photo and details for the customer
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* BOTTOM FULL-WIDTH MAIN INVOICE GRID OR RETURN MODE GRID */}
-          {isReturnMode ? (
-            <div className="sofast-bottom-grid-container sofast-return-mode-grid">
-              {/* Return Mode Banner Bar */}
-              <div className="sofast-return-mode-banner">
-                <div className="sofast-return-banner-left">
-                  <span className="sofast-return-tag">↩ INVOICE RETURN MODE</span>
-                  <span className="sofast-return-inv-title">
-                    Invoice: <strong>#{invoiceHeader.invoiceNumber || invoiceHeader.no}</strong>
-                    {invoiceHeader.customerName && ` — ${invoiceHeader.customerName}`}
-                  </span>
-                  {lastReturnNumber && (
-                    <span className="sofast-last-return-badge">
-                      Last Return: <strong>{lastReturnNumber}</strong>
-                    </span>
-                  )}
-                </div>
-                <div className="sofast-return-banner-right" style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                  <button
-                    type="button"
-                    className="sofast-action-pill-btn"
-                    onClick={handleReturnAllItems}
-                    style={{ background: '#0284c7', color: '#fff', border: '1px solid #0369a1', padding: '3px 8px', borderRadius: '4px', fontSize: '11px', cursor: 'pointer', fontWeight: 'bold' }}
-                    title="Return maximum available quantities for all items"
-                  >
-                    ↩ Return All Items
-                  </button>
-                  <button
-                    type="button"
-                    className="sofast-action-pill-btn"
-                    onClick={handleClearReturnQuantities}
-                    style={{ background: '#f1f5f9', color: '#475569', border: '1px solid #cbd5e1', padding: '3px 8px', borderRadius: '4px', fontSize: '11px', cursor: 'pointer' }}
-                    title="Clear entered return quantities"
-                  >
-                    Clear
-                  </button>
-                  <button
-                    type="button"
-                    className="sofast-exit-return-btn"
-                    onClick={handleExitReturnMode}
-                    title="Exit Return Mode and switch back to normal sales invoice (Esc)"
-                  >
-                    ✕ Exit Return Mode
-                  </button>
-                </div>
-              </div>
-
-              <table className="sofast-grid-table sofast-return-grid-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: '110px' }}>SKU (Item Code)</th>
-                    <th style={{ minWidth: '240px' }}>Item Name (Description)</th>
-                    <th style={{ width: '90px', textAlign: 'right' }}>Unit Price</th>
-                    <th style={{ width: '90px', textAlign: 'right' }}>Purchased Qty</th>
-                    <th style={{ width: '90px', textAlign: 'right' }}>Previously Returned</th>
-                    <th style={{ width: '95px', textAlign: 'right' }}>Remaining Returnable</th>
-                    <th style={{ width: '90px', textAlign: 'center' }}>Return Quantity</th>
-                    <th style={{ width: '70px', textAlign: 'center' }}>Discount</th>
-                    <th style={{ width: '100px', textAlign: 'right' }}>Refund Value</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {returnItems.length === 0 ? (
-                    Array.from({ length: 6 }).map((_, emptyIdx) => (
-                      <tr key={`empty-${emptyIdx}`} className="empty-grid-row">
-                        <td>&nbsp;</td>
-                        <td>&nbsp;</td>
-                        <td>&nbsp;</td>
-                        <td>&nbsp;</td>
-                        <td>&nbsp;</td>
-                        <td>&nbsp;</td>
-                        <td>&nbsp;</td>
-                        <td>&nbsp;</td>
-                        <td>&nbsp;</td>
-                      </tr>
-                    ))
-                  ) : (
-                    returnItems.map((item, index) => {
-                      const isSelected = selectedReturnItemIndex === index;
-                      const hasQty = Number(item.returnQuantity) > 0;
-                      const isFullyReturned = item.availableReturnQuantity === 0;
-
-                      return (
-                        <tr
-                          key={item.itemCode || index}
-                          className={`${isSelected ? 'selected-row' : ''} ${hasQty ? 'return-item-active-row' : ''} ${isFullyReturned ? 'return-item-fully-returned' : ''}`}
-                          onClick={() => {
-                            setSelectedReturnItemIndex(index);
-                            returnQtyInputsRef.current[index]?.focus();
-                          }}
-                        >
-                          <td className="sofast-cell-code" style={{ fontWeight: 'bold' }}>{item.itemCode}</td>
-                          <td>{item.description}</td>
-                          <td style={{ textAlign: 'right' }}>{item.originalSoldQuantity}</td>
-                          <td style={{ textAlign: 'right', color: item.previouslyReturnedQuantity > 0 ? '#b91c1c' : '#555' }}>
-                            {item.previouslyReturnedQuantity}
-                          </td>
-                          <td style={{ textAlign: 'right', fontWeight: 'bold', color: item.availableReturnQuantity > 0 ? '#15803d' : '#888' }}>
-                            {item.availableReturnQuantity}
-                          </td>
-                          <td style={{ textAlign: 'center', padding: '2px 4px' }}>
-                            <input
-                              ref={(el) => (returnQtyInputsRef.current[index] = el)}
-                              type="number"
-                              min="0"
-                              max={item.availableReturnQuantity}
-                              step="any"
-                              className="sofast-return-table-qty-input"
-                              value={item.returnQuantity}
-                              disabled={!item.canReturn || isSubmittingReturn}
-                              placeholder={item.canReturn ? '0' : '—'}
-                              onChange={(e) => handleReturnItemQtyChange(index, e.target.value)}
-                              onKeyDown={(e) => handleReturnQtyKeyDown(e, index)}
-                              onFocus={() => setSelectedReturnItemIndex(index)}
-                            />
-                          </td>
-                          <td style={{ textAlign: 'right' }}>
-                            {Number(item.sellingPrice || 0).toFixed(2)}
-                          </td>
-                          <td style={{ textAlign: 'center' }}>
-                            {item.discountPercentage ? `${item.discountPercentage}%` : (item.discountAmount > 0 ? `${item.discountAmount.toFixed(2)}` : '0%')}
-                          </td>
-                          <td style={{ textAlign: 'right', fontWeight: 'bold', color: item.returnValue > 0 ? '#000080' : '#444' }}>
-                            {Number(item.returnValue || 0).toFixed(2)}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="sofast-bottom-grid-container">
-              <table className="sofast-grid-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: '115px' }}>Code</th>
-                    <th>Description</th>
-                    <th style={{ width: '130px' }}>Location</th>
-                    <th style={{ width: '100px', textAlign: 'right' }}>Selling Price</th>
-                    <th style={{ width: '75px', textAlign: 'center' }}>Quantity</th>
-                    <th style={{ width: '75px', textAlign: 'center' }}>Discount</th>
-                    <th style={{ width: '105px', textAlign: 'right' }}>Value</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lineItems.length === 0 ? (
-                    Array.from({ length: 7 }).map((_, emptyIdx) => (
-                      <tr key={`empty-${emptyIdx}`} className="empty-grid-row">
-                        <td>&nbsp;</td>
-                        <td>&nbsp;</td>
-                        <td>&nbsp;</td>
-                        <td>&nbsp;</td>
-                        <td>&nbsp;</td>
-                        <td>&nbsp;</td>
-                        <td>&nbsp;</td>
-                      </tr>
-                    ))
-                  ) : (
-                    lineItems.map((item, index) => {
-                      const itemRate = Number(item.rate !== undefined && item.rate !== '' ? item.rate : (item.sellingPrice || item.price || 0));
-                      const itemPrice = Number(item.sellingPrice || item.price || itemRate);
-                      const itemQty = Number(item.quantity !== undefined ? item.quantity : 0);
-                      const itemVal = Number(item.finalPrice !== undefined ? item.finalPrice : (item.value || 0));
-                      const itemLoc = item.isService || item.jobType === 'Labour'
-                        ? '-'
-                        : (item.location || 'Main Store');
-                      const isRet = item.isFullyReturned || (item.returnedQuantity > 0 && itemQty === 0);
-                      const isPartRet = item.isPartiallyReturned || (item.returnedQuantity > 0 && itemQty > 0);
-
-                      return (
-                        <tr
-                          key={index}
-                          className={`${selectedLineIndex === index ? 'selected-row' : ''} ${isRet ? 'returned-item-row' : ''}`}
-                          style={isRet ? { opacity: 0.65, backgroundColor: '#f9fafb' } : {}}
-                          onClick={() => handleRowClick(index)}
-                          title={isRet ? 'Item has been fully returned' : 'Click to edit, Double click to remove'}
-                          onDoubleClick={(e) => !isRet && handleRemoveLineItem(index, e)}
-                        >
-                          <td className="sofast-cell-code" style={{ fontWeight: 'bold' }}>{item.code}</td>
-                          <td style={{ wordBreak: 'break-word', color: isRet ? '#6b7280' : 'inherit' }}>
-                            {item.description}
-                            {isRet && (
-                              <span style={{ marginLeft: '6px', fontSize: '10px', background: '#fee2e2', color: '#b91c1c', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold' }}>
-                                RETURNED
-                              </span>
-                            )}
-                            {isPartRet && (
-                              <span style={{ marginLeft: '6px', fontSize: '10px', background: '#fef3c7', color: '#92400e', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold' }}>
-                                PARTIAL RET ({item.returnedQuantity} ret)
-                              </span>
-                            )}
-                          </td>
-                          <td style={{ color: itemLoc === '-' ? '#888' : '#000080', fontWeight: itemLoc !== '-' ? '600' : 'normal' }}>
-                            {itemLoc}
-                          </td>
-                          <td style={{ textAlign: 'right' }}>
-                            {itemPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </td>
-                          <td style={{ textAlign: 'center', fontWeight: 'bold', color: isRet ? '#6b7280' : 'inherit' }}>
-                            {itemQty}
-                            {item.returnedQuantity > 0 && (
-                              <span style={{ display: 'block', fontSize: '10px', color: '#b91c1c', fontWeight: 'normal' }}>
-                                (-{item.returnedQuantity})
-                              </span>
-                            )}
-                          </td>
-                          <td style={{ textAlign: 'center' }}>
-                            {(() => {
-                              const gross = itemRate * itemQty;
-                              const disc = Math.max(0, parseFloat((gross - itemVal).toFixed(2)));
-                              if (disc > 0 && !isRet) {
-                                return (
-                                  <span>
-                                    {item.discountPercentage ? `${item.discountPercentage}% ` : ''}
-                                    <span style={{ fontSize: '11px', color: '#b91c1c', fontWeight: 'bold' }}>
-                                      (-{disc.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
-                                    </span>
-                                  </span>
-                                );
-                              }
-                              return item.discountPercentage ? `${item.discountPercentage}%` : (item.discountAmount > 0 ? Number(item.discountAmount).toFixed(2) : '0%');
-                            })()}
-                          </td>
-                          <td style={{ textAlign: 'right', fontWeight: 'bold', color: selectedLineIndex === index ? '#ffffff' : (isRet ? '#9ca3af' : '#000080') }}>
-                            {itemVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                  {/* Visual grid filler rows */}
-                  {lineItems.length > 0 && Array.from({ length: Math.max(0, 6 - lineItems.length) }).map((_, emptyIdx) => (
-                    <tr key={`empty-fill-${emptyIdx}`} className="empty-grid-row">
-                      <td>&nbsp;</td>
-                      <td>&nbsp;</td>
-                      <td>&nbsp;</td>
-                      <td>&nbsp;</td>
-                      <td>&nbsp;</td>
-                      <td>&nbsp;</td>
-                      <td>&nbsp;</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* BOTTOM ACTIONS BAR & SUMMARY TOTALS */}
-          {isReturnMode ? (
-            <div className="sofast-bottom-action-bar sofast-return-action-bar">
-              <div className="sofast-bottom-buttons-group">
-                <button
-                  type="button"
-                  className="sofast-bottom-btn sofast-btn-new"
-                  onClick={() => handleNew(false)}
-                  title="Start a new normal invoice (F2)"
-                >
-                  New (F2)
-                </button>
-                <button
-                  type="button"
-                  className="sofast-bottom-btn sofast-btn-return-confirm"
-                  onClick={handleConfirmAndProcessReturn}
-                  disabled={isSubmittingReturn || returnItems.every((it) => !Number(it.returnQuantity))}
-                  title="Confirm and process return for selected items (Enter)"
-                >
-                  {isSubmittingReturn ? 'Processing...' : 'Confirm Return (Enter)'}
-                </button>
-                <button
-                  type="button"
-                  className="sofast-bottom-btn sofast-btn-exit-return"
-                  onClick={handleExitReturnMode}
-                  title="Exit Return Mode without processing"
-                >
-                  Exit Return Mode
-                </button>
-                {lastProcessedReturn && (
-                  <>
-                    <button
-                      type="button"
-                      className="sofast-bottom-btn sofast-btn-reprint-return"
-                      onClick={() => handlePrintReturnBill()}
-                      title="Reprint the Return Bill for this invoice without modifying records"
-                    >
-                      🖨 Reprint Return Bill
-                    </button>
-                    <button
-                      type="button"
-                      className="sofast-bottom-btn sofast-btn-print-customer"
-                      onClick={handlePrintUpdatedCustomerBill}
-                      title="Print updated customer bill showing remaining items"
-                    >
-                      🖨️ Print Customer Bill
-                    </button>
-                  </>
-                )}
-              </div>
-
-              {/* Quick return summary totals on the right */}
-              <div className="sofast-bottom-summary">
-                <span className="sofast-bottom-summary-item">
-                  <span className="summary-label">Items Selected:</span>
-                  <span className="summary-value">
-                    {returnItems.filter((it) => Number(it.returnQuantity) > 0).length} of {returnItems.length}
-                  </span>
-                </span>
-                <span className="sofast-bottom-summary-item">
-                  <span className="summary-label">Return Qty:</span>
-                  <span className="summary-value">
-                    {returnItems.reduce((acc, it) => acc + (Number(it.returnQuantity) || 0), 0)}
-                  </span>
-                </span>
-                <span className="sofast-bottom-summary-item grand-total-item">
-                  <span className="summary-label">Return Total:</span>
-                  <span className="summary-value grand-total-value">
-                    Rs. {returnItems.reduce((acc, it) => acc + (Number(it.returnValue) || 0), 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div className="sofast-bottom-action-bar">
-              <div className="sofast-bottom-buttons-group">
-                <button
-                  type="button"
-                  className="sofast-bottom-btn sofast-btn-new"
-                  onClick={() => handleNew(false)}
-                  title="Start a new invoice (clears unsaved items with confirmation)"
-                >
-                  New
-                </button>
-                <button
-                  type="button"
-                  className="sofast-bottom-btn sofast-btn-save"
-                  onClick={handleSaveAndPrint}
-                  disabled={loading}
-                  title="Save invoice to database, update stock, and print bill (Enter / Click)"
-                >
-                  Save
-                </button>
-                <button
-                  type="button"
-                  className="sofast-bottom-btn sofast-btn-print"
-                  onClick={() => handlePrint()}
-                  disabled={loading || lineItems.length === 0}
-                  title="Print or Reprint Bill (F3)"
-                >
-                  🖨️ Print (F3)
-                </button>
-                <button
-                  type="button"
-                  className="sofast-bottom-btn sofast-btn-delete"
-                  onClick={handleDeleteInvoice}
-                  disabled={loading}
-                  title="Delete or cancel invoice and restore stock"
-                >
-                  Delete
-                </button>
-              </div>
-
-              {/* Quick summary totals on the right of the bottom bar */}
-              <div className="sofast-bottom-summary">
-                <span
-                  className="sofast-bottom-summary-item"
-                  title={
-                    lineItems.some((li) => li.jobType === 'Labour' || li.isService)
-                      ? `${lineItems.filter((li) => li.jobType !== 'Labour' && !li.isService).length} Stock, ${lineItems.filter((li) => li.jobType === 'Labour' || li.isService).length} Service`
-                      : `${lineItems.length} Items`
-                  }
-                >
-                  <span className="summary-label">Items:</span>
-                  <span className="summary-value">
-                    {lineItems.length}
-                    {lineItems.some((li) => li.jobType === 'Labour' || li.isService) && (
-                      <span style={{ fontSize: '11px', fontWeight: 'normal', color: '#555', marginLeft: '4px' }}>
-                        ({lineItems.filter((li) => li.jobType !== 'Labour' && !li.isService).length} stock, {lineItems.filter((li) => li.jobType === 'Labour' || li.isService).length} service)
-                      </span>
-                    )}
-                  </span>
-                </span>
-                <span className="sofast-bottom-summary-item">
-                  <span className="summary-label">Sub Total:</span>
-                  <span className="summary-value">{invoiceSubTotal.toFixed(2)}</span>
-                </span>
-                {specialDiscVal > 0 && (
-                  <span className="sofast-bottom-summary-item">
-                    <span className="summary-label">Discount:</span>
-                    <span className="summary-value">{specialDiscVal.toFixed(2)}</span>
-                  </span>
-                )}
-                <span className="sofast-bottom-summary-item grand-total-item">
-                  <span className="summary-label">Net Total:</span>
-                  <span className="summary-value grand-total-value">
-                    {totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-      </main>
-
-      {/* Lookup Modal (Customer / Item) */}
-      {lookupModal.isOpen && (
-        <div className="invoice-modal-overlay">
-          <div className="invoice-modal-window">
-            <div className="invoice-modal-titlebar">
-              <span>{lookupModal.title}</span>
-              <button
-                type="button"
-                className="control-btn close"
-                style={{ width: '24px', height: '20px' }}
-                onClick={() => setLookupModal({ isOpen: false, type: null, title: '', search: '' })}
-              >
-                &#x2715;
-              </button>
-            </div>
-            <div className="invoice-modal-body">
-              <input
-                type="text"
-                className="invoice-input"
-                style={{ width: '100%', padding: '4px 8px' }}
-                placeholder={
-                  lookupModal.type === 'item'
-                    ? "Type to search by code, description, category, barcode..."
-                    : lookupModal.type === 'invoice'
-                    ? "Type to search by invoice number, customer name, date..."
-                    : "Type to filter..."
-                }
-                autoFocus
-                value={lookupModal.search}
-                onChange={(e) => {
-                  setLookupModal({ ...lookupModal, search: e.target.value });
-                  setLookupPage(1);
-                }}
-              />
-
-              <div style={{ fontSize: '11px', color: '#000080', fontWeight: 'bold', margin: '4px 2px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            {Number(balanceAdjusted || 0) > 0 && (
+              <div className="thermal-receipt-total-row">
+                <span>Customer Due Offset:</span>
                 <span>
-                  {lookupModal.type === 'item'
-                    ? `Showing ${pagedItems.length} of ${filteredItems.length} matching items (Total: ${itemsList.length} items in Item Master)`
-                    : lookupModal.type === 'invoice'
-                    ? `Showing ${filteredInvoices.length} invoices (Total: ${invoicesList.length} invoices)`
-                    : `Showing ${filteredCustomers.length} customers (Total: ${customersList.length} customers)`}
+                  Rs. {Number(balanceAdjusted || 0).toLocaleString('en-US', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
                 </span>
-                {lookupModal.type === 'item' && totalLookupPages > 1 && (
-                  <span style={{ fontSize: '11px', color: '#555' }}>
-                    Page {lookupPage} of {totalLookupPages}
-                  </span>
-                )}
-              </div>
-
-              <div style={{ maxHeight: '350px', overflowY: 'auto' }}>
-                {lookupModal.type === 'customer' ? (
-                  <table className="invoice-lookup-table">
-                    <thead>
-                      <tr>
-                        <th style={{ width: '40px', textAlign: 'center' }}>#</th>
-                        <th style={{ width: '90px' }}>Code</th>
-                        <th>Customer Name</th>
-                        <th style={{ width: '160px' }}>Address</th>
-                        <th style={{ width: '100px' }}>Phone</th>
-                        <th style={{ width: '60px', textAlign: 'center' }}>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredCustomers.length === 0 ? (
-                        <tr>
-                          <td colSpan="6" style={{ textAlign: 'center', padding: '12px', color: '#666' }}>
-                            No customers found matching "{lookupModal.search}"
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredCustomers.map((c, idx) => (
-                          <tr key={c._id || c.code} onClick={() => handleSelectCustomerFromLookup(c)}>
-                            <td style={{ textAlign: 'center', color: '#666' }}>{idx + 1}</td>
-                            <td style={{ fontWeight: 'bold', color: '#000080' }}>{c.code || c.customerCode}</td>
-                            <td style={{ fontWeight: '600' }}>{c.name}</td>
-                            <td>{c.address || '-'}</td>
-                            <td>{c.telephone || c.telephone1 || '-'}</td>
-                            <td style={{ textAlign: 'center' }}>
-                              <button
-                                type="button"
-                                className="invoice-btn-classic"
-                                style={{ height: '20px', minWidth: '45px', padding: '0 4px', fontSize: '11px' }}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleSelectCustomerFromLookup(c);
-                                }}
-                              >
-                                Select
-                              </button>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                ) : lookupModal.type === 'invoice' ? (
-                  <table className="invoice-lookup-table">
-                    <thead>
-                      <tr>
-                        <th style={{ width: '35px', textAlign: 'center' }}>#</th>
-                        <th style={{ width: '110px' }}>Invoice No</th>
-                        <th style={{ width: '90px' }}>Date</th>
-                        <th>Customer</th>
-                        <th style={{ width: '90px', textAlign: 'center' }}>Method</th>
-                        <th style={{ width: '85px', textAlign: 'right' }}>Total</th>
-                        <th style={{ width: '80px', textAlign: 'right' }}>Due</th>
-                        <th style={{ width: '55px', textAlign: 'center' }}>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredInvoices.length === 0 ? (
-                        <tr>
-                          <td colSpan="8" style={{ textAlign: 'center', padding: '16px', color: '#666' }}>
-                            No invoices found matching "{lookupModal.search}"
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredInvoices.map((inv, idx) => (
-                          <tr key={inv._id || inv.invoiceNumber} onClick={() => handleSelectInvoiceFromLookup(inv)}>
-                            <td style={{ textAlign: 'center', color: '#666' }}>{idx + 1}</td>
-                            <td style={{ fontWeight: 'bold', color: '#000080' }}>{inv.invoiceNumber || inv.no}</td>
-                            <td>{inv.date ? new Date(inv.date).toISOString().split('T')[0] : '-'}</td>
-                            <td style={{ fontWeight: '600' }}>{displayCustomerName(inv.customerName)}</td>
-                            <td style={{ textAlign: 'center' }}>
-                              <span style={{
-                                padding: '1px 6px',
-                                borderRadius: '3px',
-                                fontSize: '10px',
-                                fontWeight: 'bold',
-                                background: inv.paymentMethod === 'Credit' ? '#fef3c7' : '#e0f2fe',
-                                color: inv.paymentMethod === 'Credit' ? '#92400e' : '#0369a1'
-                              }}>
-                                {inv.paymentMethod || inv.paidBy || 'Cash'}
-                              </span>
-                            </td>
-                            <td style={{ textAlign: 'right', fontWeight: 'bold' }}>
-                              {Number(inv.totalAmount || inv.total || 0).toFixed(2)}
-                            </td>
-                            <td style={{ textAlign: 'right', color: Number(inv.dueAmount || 0) > 0 ? '#b91c1c' : '#15803d', fontWeight: 'bold' }}>
-                              {Number(inv.dueAmount || 0).toFixed(2)}
-                            </td>
-                            <td style={{ textAlign: 'center' }}>
-                              <button
-                                type="button"
-                                className="invoice-btn-classic"
-                                style={{ height: '20px', minWidth: '45px', padding: '0 4px', fontSize: '11px' }}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleSelectInvoiceFromLookup(inv);
-                                }}
-                              >
-                                Select
-                              </button>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                ) : (
-                  <table className="invoice-lookup-table">
-                    <thead>
-                      <tr>
-                        <th style={{ width: '40px', textAlign: 'center' }}>#</th>
-                        <th style={{ width: '100px' }}>Code</th>
-                        <th>Description</th>
-                        <th style={{ width: '95px' }}>Category</th>
-                        <th style={{ width: '85px', textAlign: 'right' }}>Price</th>
-                        <th style={{ width: '85px', textAlign: 'right' }}>Cost</th>
-                        <th style={{ width: '65px', textAlign: 'center' }}>Stock</th>
-                        <th style={{ width: '60px', textAlign: 'center' }}>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredItems.length === 0 ? (
-                        <tr>
-                          <td colSpan="8" style={{ textAlign: 'center', padding: '16px', color: '#666' }}>
-                            No items found matching "{lookupModal.search}"
-                          </td>
-                        </tr>
-                      ) : (
-                        pagedItems.map((i, idx) => (
-                          <tr key={i._id || i.code} onClick={() => handleSelectItemFromLookup(i)}>
-                            <td style={{ textAlign: 'center', color: '#666' }}>
-                              {(lookupPage - 1) * ITEMS_PER_PAGE + idx + 1}
-                            </td>
-                            <td style={{ fontWeight: 'bold', color: '#000080' }}>{i.code}</td>
-                            <td>{i.description}</td>
-                            <td>{i.category || '-'}</td>
-                            <td style={{ textAlign: 'right' }}>
-                              {Number(i.finalSellingPrice || i.sellingPrice || 0).toFixed(2)}
-                            </td>
-                            <td style={{ textAlign: 'right' }}>
-                              {Number(i.lastGrnPrice || i.averageCost || 0).toFixed(2)}
-                            </td>
-                            <td style={{ textAlign: 'center', fontWeight: 'bold' }}>{i.quantity || 0}</td>
-                            <td style={{ textAlign: 'center' }}>
-                              <button
-                                type="button"
-                                className="invoice-btn-classic"
-                                style={{ height: '20px', minWidth: '45px', padding: '0 4px', fontSize: '11px' }}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleSelectItemFromLookup(i);
-                                }}
-                              >
-                                Select
-                              </button>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-            </div>
-            <div className="invoice-modal-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                {lookupModal.type === 'item' && totalLookupPages > 1 && (
-                  <>
-                    <button
-                      type="button"
-                      className="invoice-btn-classic"
-                      disabled={lookupPage <= 1}
-                      onClick={() => setLookupPage((p) => Math.max(1, p - 1))}
-                      style={{ padding: '2px 8px', fontSize: '11px' }}
-                    >
-                      ◀ Previous
-                    </button>
-                    <span style={{ fontSize: '11px', color: '#333' }}>
-                      Page <strong>{lookupPage}</strong> of <strong>{totalLookupPages}</strong>
-                    </span>
-                    <button
-                      type="button"
-                      className="invoice-btn-classic"
-                      disabled={lookupPage >= totalLookupPages}
-                      onClick={() => setLookupPage((p) => Math.min(totalLookupPages, p + 1))}
-                      style={{ padding: '2px 8px', fontSize: '11px' }}
-                    >
-                      Next ▶
-                    </button>
-                  </>
-                )}
-              </div>
-              <button
-                type="button"
-                className="invoice-btn-classic"
-                onClick={() => setLookupModal({ isOpen: false, type: null, title: '', search: '' })}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Invoice Note Modal */}
-      {noteModalOpen && (
-        <div className="invoice-modal-overlay" onClick={handleCloseNoteModal}>
-          <div
-            className="invoice-modal-window"
-            style={{ width: '640px', maxWidth: '96vw' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="invoice-modal-titlebar">
-              <span>Invoice Note</span>
-              <button
-                type="button"
-                className="control-btn close"
-                style={{ width: '24px', height: '20px' }}
-                onClick={handleCloseNoteModal}
-                title="Close dialog"
-              >
-                &#x2715;
-              </button>
-            </div>
-
-            <div className="invoice-modal-body" style={{ padding: '16px', gap: '12px' }}>
-              <div
-                style={{
-                  background: '#ffffff',
-                  border: '1px solid #7f9db9',
-                  padding: '14px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '12px',
-                  fontSize: '13px',
-                }}
-              >
-                {/* Customer Name */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontWeight: 600, color: '#000080' }}>Customer Name:</span>
-                  <span style={{ fontWeight: 'bold', fontSize: '13px', color: '#000000' }}>
-                    {displayCustomerName(invoiceHeader.customerName)}
-                    {invoiceHeader.customerCode ? ` (${invoiceHeader.customerCode})` : ''}
-                  </span>
-                </div>
-
-                {/* Invoice Number */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontWeight: 600, color: '#000080' }}>Invoice Number:</span>
-                  <span style={{ fontWeight: 'bold', fontSize: '13px', color: '#005bb7' }}>
-                    {invoiceHeader.invoiceNumber || 'Draft (New Invoice)'}
-                  </span>
-                </div>
-
-                {/* Note / Customer Details */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '4px' }}>
-                  <label htmlFor="invoice-note-textarea" style={{ fontWeight: 600, color: '#000080', fontSize: '13px' }}>
-                    Note / Customer Details:
-                  </label>
-                  <textarea
-                    id="invoice-note-textarea"
-                    ref={noteTextareaRef}
-                    rows={10}
-                    className="invoice-input"
-                    style={{
-                      width: '100%',
-                      minHeight: '220px',
-                      padding: '8px 10px',
-                      fontSize: '13px',
-                      lineHeight: 1.5,
-                      fontFamily: 'inherit',
-                      resize: 'vertical',
-                      boxSizing: 'border-box',
-                    }}
-                    placeholder="Enter delivery instructions, special requests, or customer details..."
-                    value={noteInputText}
-                    onChange={(e) => setNoteInputText(e.target.value)}
-                    autoFocus
-                  />
-                </div>
-              </div>
-
-              <div style={{ fontSize: '11px', color: '#555555', fontStyle: 'italic', lineHeight: 1.3 }}>
-                * This note is associated with this specific invoice and does not affect inventory stock, prices, or Customer Master records.
-              </div>
-            </div>
-
-            <div className="invoice-modal-footer">
-              <button
-                type="button"
-                className="invoice-btn-classic"
-                onClick={handleClearNoteModal}
-                style={{ minWidth: '70px', height: '26px' }}
-                title="Clear note text"
-              >
-                Clear
-              </button>
-              <button
-                type="button"
-                className="invoice-btn-classic"
-                onClick={handleCloseNoteModal}
-                style={{ minWidth: '70px', height: '26px' }}
-                title="Cancel without saving"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="invoice-btn-classic"
-                onClick={handleSaveNoteModal}
-                disabled={savingNote}
-                style={{ fontWeight: 'bold', minWidth: '95px', height: '26px' }}
-                title="Save note to invoice"
-              >
-                {savingNote ? 'Saving...' : 'Save Note'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Calculate Discount Modal (Common Discount for All Eligible Items) */}
-      {discountModalOpen && (
-        <div className="invoice-modal-overlay" onClick={handleCloseDiscountModal}>
-          <div
-            className="invoice-modal-window"
-            style={{ width: '420px', maxWidth: '95vw' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="invoice-modal-titlebar">
-              <span>Calculate Discount</span>
-              <button
-                type="button"
-                className="control-btn close"
-                style={{ width: '24px', height: '20px' }}
-                onClick={handleCloseDiscountModal}
-                title="Close dialog"
-              >
-                &#x2715;
-              </button>
-            </div>
-            <div className="invoice-modal-body" style={{ padding: '14px', gap: '10px' }}>
-              <div
-                style={{
-                  background: '#ffffff',
-                  border: '1px solid #7f9db9',
-                  padding: '12px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '10px',
-                  fontSize: '12px',
-                }}
-              >
-                {/* Current Invoice Subtotal */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontWeight: 600, color: '#000080' }}>Current Invoice Subtotal:</span>
-                  <span style={{ fontWeight: 'bold', fontSize: '13px', color: '#000000' }}>
-                    Rs. {discountCalculationSummary.eligibleGrossSubTotal.toLocaleString('en-US', {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                  </span>
-                </div>
-
-                {/* Discount Percentage Input */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label htmlFor="discount-pct-input" style={{ fontWeight: 600, color: '#000080' }}>
-                    Discount Percentage (%):
-                  </label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <input
-                      id="discount-pct-input"
-                      ref={discountInputRef}
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="any"
-                      value={discountInputPercentage}
-                      onChange={(e) => handleDiscountPercentageInputChange(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleApplyDiscountModal();
-                        if (e.key === 'Escape') handleCloseDiscountModal();
-                      }}
-                      className="invoice-input"
-                      style={{
-                        width: '90px',
-                        textAlign: 'right',
-                        padding: '3px 6px',
-                        fontWeight: 'bold',
-                        borderColor: discountInputError ? '#d32f2f' : '#7f9db9',
-                      }}
-                      placeholder="0.00"
-                      autoFocus
-                    />
-                    <span style={{ fontWeight: 'bold' }}>%</span>
-                  </div>
-                </div>
-
-                {/* Validation Error Message */}
-                {discountInputError && (
-                  <div style={{ color: '#d32f2f', fontSize: '11px', textAlign: 'right', marginTop: '-4px' }}>
-                    {discountInputError}
-                  </div>
-                )}
-
-                {/* Calculated Discount Amount */}
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    borderTop: '1px dashed #cccccc',
-                    paddingTop: '8px',
-                  }}
-                >
-                  <span style={{ fontWeight: 600, color: '#8b0000' }}>Calculated Discount Amount:</span>
-                  <span style={{ fontWeight: 'bold', fontSize: '13px', color: '#8b0000' }}>
-                    - Rs. {discountCalculationSummary.calculatedDiscountAmount.toLocaleString('en-US', {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                  </span>
-                </div>
-
-                {/* New Net Total */}
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    borderTop: '2px solid #005bb7',
-                    paddingTop: '8px',
-                  }}
-                >
-                  <span style={{ fontWeight: 700, fontSize: '13px', color: '#000080' }}>New Net Total:</span>
-                  <span style={{ fontWeight: 800, fontSize: '14px', color: '#005bb7' }}>
-                    Rs. {discountCalculationSummary.newNetTotal.toLocaleString('en-US', {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
-                  </span>
-                </div>
-              </div>
-
-              {/* Informative notice */}
-              <div style={{ fontSize: '11px', color: '#555555', fontStyle: 'italic', lineHeight: 1.3 }}>
-                * Applies to {discountCalculationSummary.eligibleCount} eligible item{discountCalculationSummary.eligibleCount === 1 ? '' : 's'}, replacing previous individual discounts.
-                {discountCalculationSummary.nonEligibleCount > 0 && ` (${discountCalculationSummary.nonEligibleCount} Labour/delivery charge line excluded)`}
-              </div>
-            </div>
-
-            <div className="invoice-modal-footer">
-              <button
-                type="button"
-                className="invoice-btn-classic"
-                onClick={handleClearDiscountModal}
-                title="Clear discount percentage"
-              >
-                Clear
-              </button>
-              <button
-                type="button"
-                className="invoice-btn-classic"
-                onClick={handleCloseDiscountModal}
-                title="Cancel and close dialog"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="invoice-btn-classic"
-                onClick={handleApplyDiscountModal}
-                style={{ fontWeight: 'bold' }}
-                title="Apply discount percentage to all eligible invoice items"
-              >
-                Apply Discount
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Invoice Receipt / Cash Invoice / Return Bill Preview Modal */}
-      {previewModalOpen && (
-        <div className="invoice-modal-overlay">
-          <div
-            className="invoice-modal-window"
-            style={{
-              width: isReturnPrintMode || printFormat === '80mm' ? '410px' : '860px',
-              maxWidth: '98vw',
-              transition: 'width 0.2s ease',
-            }}
-          >
-            <div className="invoice-modal-titlebar">
-              <span>
-                {isReturnPrintMode
-                  ? `Return Bill Preview — Original Invoice #${lastProcessedReturn?.originalInvoiceNumber || '-'}`
-                  : `${printFormat === 'a4' ? 'A4 Cash Invoice Preview' : '80mm Thermal Receipt Preview'} - Invoice #${invoiceHeader.invoiceNumber || '-'}`}
-              </span>
-              <button
-                type="button"
-                className="control-btn close"
-                style={{ width: '24px', height: '20px' }}
-                onClick={() => {
-                  setPreviewModalOpen(false);
-                  setIsReturnPrintMode(false);
-                }}
-              >
-                &#x2715;
-              </button>
-            </div>
-
-            {/* Print Format Selector (80mm vs A4) */}
-            {!isReturnPrintMode && (
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '8px 12px',
-                  background: '#ece9d8',
-                  borderBottom: '1px solid #7f9db9',
-                }}
-              >
-                <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#002D62' }}>Print Format:</span>
-                <button
-                  type="button"
-                  className="invoice-btn-classic"
-                  style={{
-                    padding: '3px 12px',
-                    fontWeight: printFormat === '80mm' ? 'bold' : 'normal',
-                    backgroundColor: printFormat === '80mm' ? '#002D62' : '#ece9d8',
-                    color: printFormat === '80mm' ? '#ffffff' : '#000000',
-                  }}
-                  onClick={() => {
-                    setPrintFormat('80mm');
-                    localStorage.setItem('sofast_print_format', '80mm');
-                  }}
-                  title="Switch to 80mm compact thermal receipt format"
-                >
-                  🖨️ 80mm Thermal Receipt
-                </button>
-                <button
-                  type="button"
-                  className="invoice-btn-classic"
-                  style={{
-                    padding: '3px 12px',
-                    fontWeight: printFormat === 'a4' ? 'bold' : 'normal',
-                    backgroundColor: printFormat === 'a4' ? '#002D62' : '#ece9d8',
-                    color: printFormat === 'a4' ? '#ffffff' : '#000000',
-                  }}
-                  onClick={() => {
-                    setPrintFormat('a4');
-                    localStorage.setItem('sofast_print_format', 'a4');
-                  }}
-                  title="Switch to full A4 Cash Invoice layout"
-                >
-                  📄 A4 Cash Invoice
-                </button>
               </div>
             )}
 
-            <div
-              className="invoice-modal-body"
-              style={{
-                background: '#808080',
-                display: 'flex',
-                justifyContent: 'center',
-                padding: '12px',
-                maxHeight: '75vh',
-                overflowY: 'auto',
-              }}
-            >
-              {isReturnPrintMode && lastProcessedReturn
-                ? renderReturnThermalReceiptContent()
-                : printFormat === 'a4'
-                  ? renderA4CashInvoiceContent()
-                  : renderThermalReceiptContent()}
+            <div className="thermal-receipt-total-row">
+              <span>Payment / Refund Details:</span>
+              <span style={{ fontWeight: 'bold' }}>
+                Rs. {Number(
+                  refundPaid !== undefined
+                    ? refundPaid
+                    : (Number(totalReturnAmount || 0) - Number(balanceAdjusted || 0))
+                ).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
             </div>
 
-            <div className="invoice-modal-footer">
-              <button
-                type="button"
-                className="invoice-btn-classic"
-                style={{ fontWeight: 'bold' }}
-                onClick={isReturnPrintMode ? () => handlePrintReturnBill() : () => handlePrint(printFormat)}
-              >
-                {isReturnPrintMode
-                  ? 'Print Return Bill'
-                  : `Print ${printFormat === 'a4' ? 'A4 Cash Invoice' : '80mm Receipt'}`}
-              </button>
-              <button
-                type="button"
-                className="invoice-btn-classic"
-                onClick={() => {
-                  setPreviewModalOpen(false);
-                  setIsReturnPrintMode(false);
-                }}
-              >
-                Close
-              </button>
+            <div className="thermal-receipt-total-row">
+              <span>Refund Method:</span>
+              <span>{paymentMethod || 'Cash Refund'}</span>
             </div>
           </div>
-        </div>
-      )}
 
-      {/* Full-size Product Image Modal for Customer Preview */}
-      {isImageModalOpen && activePreviewItem?.image && (
-        <div className="invoice-modal-overlay" onClick={() => setIsImageModalOpen(false)}>
-          <div
-            className="invoice-modal-window sofast-img-preview-modal"
-            onClick={(e) => e.stopPropagation()}
-            style={{ width: '560px', maxWidth: '95vw' }}
-          >
-            <div className="invoice-modal-titlebar">
-              <span>📷 Product Photo - {activePreviewItem.code} ({activePreviewItem.description})</span>
+          <div className="thermal-receipt-dashed"></div>
+
+          {/* 6. Audit Notes */}
+          <div className="thermal-receipt-meta" style={{ fontSize: '9.5px', color: '#444' }}>
+            <div>Original Invoice Ref: #{originalInvoiceNumber}</div>
+            <div>Return Transaction ID: {returnNumber || '-'}</div>
+            <div>Reason: {returnReason || 'Customer Return'}</div>
+          </div>
+
+          <div className="thermal-receipt-dashed"></div>
+
+          {/* 7. Footer Notice */}
+          <div className="thermal-receipt-notice" style={{ fontWeight: 'bold', fontSize: '10.5px' }}>
+            *** OFFICIAL RETURN RECEIPT — RETAIN FOR RECORDS ***
+            <div>*** OFFICIAL RETURN RECEIPT — RETAIN FOR RECORDS ***</div>
+            {getBillFooterLines(companyDetails).map((line, i) => (
+              <div key={i} style={{ fontWeight: 'normal', marginTop: '2px' }}>{line}</div>
+            ))}
+          </div>
+        </div>
+        );
+  };
+
+        return (
+        <div className="invoice-container">
+          {/* 1. Windows Blue Header */}
+          <header className="invoice-titlebar">
+            <div className="invoice-titlebar-brand">
+              <svg className="invoice-titlebar-car-icon" viewBox="0 0 24 24">
+                <path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z" />
+              </svg>
+              <span className="invoice-titlebar-heading">SOFAST MOTORS - Management System</span>
+            </div>
+            <div className="invoice-titlebar-controls">
+              <button type="button" className="control-btn" aria-label="Minimize">&#8212;</button>
+              <button type="button" className="control-btn" aria-label="Maximize">&#9633;</button>
               <button
                 type="button"
                 className="control-btn close"
-                style={{ width: '26px', height: '22px' }}
-                onClick={() => setIsImageModalOpen(false)}
+                aria-label="Close"
+                onClick={() => navigate('/management')}
               >
                 &#x2715;
               </button>
             </div>
-            <div className="sofast-modal-img-body">
-              <img
-                src={activePreviewItem.image}
-                alt={activePreviewItem.description}
-                className="sofast-modal-full-img"
-              />
-              <div className="sofast-modal-img-footer-details">
-                <div className="sofast-modal-code-desc">
-                  <span className="sofast-modal-code">{activePreviewItem.code}</span>
-                  <span className="sofast-modal-desc">{activePreviewItem.description}</span>
-                </div>
-                <div className="sofast-modal-price-stock">
-                  <span className="sofast-modal-price">
-                    Price: Rs. {Number(activePreviewItem.sellingPrice || activePreviewItem.finalSellingPrice || activePreviewItem.price || 0).toFixed(2)}
-                  </span>
-                  <span className="sofast-modal-stock">
-                    Available Stock: {activePreviewItem.quantity !== undefined ? activePreviewItem.quantity : (activePreviewItem.stockInHand || '0')}
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div className="invoice-modal-footer">
-              <button
-                type="button"
-                className="invoice-btn-classic"
-                onClick={() => setIsImageModalOpen(false)}
-              >
-                Close Preview
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </header>
 
-      {/* Alternative Products Modal */}
-      {altModalOpen && (
-        <div className="invoice-modal-overlay" onClick={() => setAltModalOpen(false)}>
-          <div
-            className="invoice-modal-window"
-            onClick={(e) => e.stopPropagation()}
-            style={{ width: '740px', maxWidth: '96vw' }}
-          >
-            <div className="invoice-modal-titlebar">
-              <span>🔄 Alternative Products for Item #{itemEntry.code || '-'}</span>
+          {/* 2. Top Classic Menu Bar */}
+          <ClassicNavbar activeMenu="sales-service" />
+
+          {/* Main Canvas */}
+          <main className="invoice-main-canvas">
+            {/* Blue Banner Header */}
+            <div className="invoice-blue-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>Sales Invoice</span>
               <button
                 type="button"
-                className="control-btn close"
-                style={{ width: '24px', height: '20px' }}
-                onClick={() => setAltModalOpen(false)}
-              >
-                &#x2715;
-              </button>
-            </div>
-            <div className="invoice-modal-body" style={{ padding: '12px', background: '#ece9d8' }}>
-              {/* Header Box: Current Item details */}
-              <div
                 style={{
                   background: '#ffffff',
-                  border: '1px solid #7f9db9',
-                  padding: '8px 12px',
-                  marginBottom: '10px',
-                  fontSize: '12px',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
+                  color: '#00227b',
+                  border: '1px solid #707070',
+                  fontSize: '11px',
+                  fontWeight: 'bold',
+                  padding: '2px 8px',
+                  cursor: 'pointer',
+                  borderRadius: '2px',
                 }}
+                onClick={() => navigate('/settlement-invoice')}
+                title="Open Settlement Invoice"
               >
-                <div>
-                  <strong>Current Item:</strong>{' '}
-                  <span style={{ color: '#000080', fontWeight: 'bold' }}>{itemEntry.code}</span>
-                  {itemEntry.description && ` — ${itemEntry.description}`}
-                  <div style={{ fontSize: '11px', color: '#555', marginTop: '2px' }}>
-                    Location: <strong>{itemEntry.location || 'Main Store'}</strong> | Available Stock:{' '}
-                    <span style={{ color: Number(itemEntry.availableQty || 0) > 0 ? '#008000' : '#cc0000', fontWeight: 'bold' }}>
-                      {itemEntry.availableQty !== undefined && itemEntry.availableQty !== '' ? itemEntry.availableQty : 0}
+                Settlement Invoice ▶
+              </button>
+            </div>
+
+            {/* Notification Box */}
+            {notification && (
+              <div className={`invoice-alert ${notification.type}`}>
+                <span>{notification.message}</span>
+                <button
+                  type="button"
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}
+                  onClick={() => setNotification(null)}
+                >
+                  &#x2715;
+                </button>
+              </div>
+            )}        <div className="sofast-window-container">
+              {/* TOP SECTION: Left (Customer + Vehicle Info + Action Buttons) and Right (Tall Catalog Table) */}
+              <div className="sofast-top-middle-grid">
+                {/* Left Side: Header Panel + Item Entry Frame */}
+                <div className="sofast-left-side">
+                  {/* Header Panel (Customer Col + Vehicle Col + 4 Buttons + Settlement Invoice button) */}
+                  <div className="sofast-header-panel">
+                    {/* 1. Customer Column (Left) */}
+                    <div className="sofast-customer-col">
+                      <div className="sofast-navy-label sofast-field-header-label">Customer</div>
+                      <div className="sofast-combo-box">
+                        <input
+                          type="text"
+                          className="sofast-input sofast-customer-input"
+                          value={invoiceHeader.customerCode}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setInvoiceHeader({ ...invoiceHeader, customerCode: val });
+                          }}
+                          placeholder="Customer Code"
+                        />
+                        <button
+                          type="button"
+                          className="sofast-combo-btn"
+                          onClick={() =>
+                            setLookupModal({
+                              isOpen: true,
+                              type: 'customer',
+                              title: 'Select Customer from Database',
+                              search: '',
+                            })
+                          }
+                        >
+                          &#x25BC;
+                        </button>
+                      </div>
+
+                      {/* Scrollable Customer Listbox */}
+                      <div className="sofast-customer-listbox">
+                        {customersList.map((c) => {
+                          const cCode = c.code || c.customerCode || '';
+                          const isSelected = invoiceHeader.customerCode === cCode;
+                          return (
+                            <div
+                              key={c._id || cCode}
+                              className={`sofast-listbox-item ${isSelected ? 'selected' : ''}`}
+                              onClick={() => handleSelectCustomerFromListbox(c)}
+                            >
+                              {cCode} - {c.name}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Invoice No under listbox with green Return button */}
+                      <div className="sofast-inv-no-row">
+                        <span className="sofast-navy-label" style={{ minWidth: '65px' }}>Invoice No .</span>
+                        <div className="sofast-combo-box" style={{ flex: 1, position: 'relative', display: 'flex', alignItems: 'center' }}>
+                          <input
+                            ref={invoiceNumberInputRef}
+                            type="text"
+                            className={`sofast-input ${isReturnMode ? 'invoice-return-mode-input' : invoiceSearchState.status === 'not_found' ? 'invoice-not-found-input' : ''}`}
+                            value={invoiceHeader.invoiceNumber || ''}
+                            onChange={handleInvoiceNumberChange}
+                            onKeyDown={handleInvoiceNumberKeyDown}
+                            placeholder="Invoice No"
+                            title="Enter an existing invoice number and click Return or press Enter to activate Invoice Return Mode"
+                          />
+                          <button
+                            type="button"
+                            className="sofast-return-green-btn"
+                            title="Search original invoice in MongoDB and activate Invoice Return Mode"
+                            onClick={() => handleActivateReturnMode()}
+                            disabled={isSubmittingReturn}
+                          >
+                            Return
+                          </button>
+                          <button
+                            type="button"
+                            className="sofast-combo-btn"
+                            title="Browse existing invoices"
+                            onClick={() =>
+                              setLookupModal({
+                                isOpen: true,
+                                type: 'invoice',
+                                title: 'Select Existing Invoice',
+                                search: '',
+                              })
+                            }
+                          >
+                            &#x25BC;
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Customer Due field */}
+                      <div className="sofast-inv-no-row" style={{ marginTop: '2px' }}>
+                        <span className="sofast-navy-label" style={{ minWidth: '65px' }}>Due . . . . .</span>
+                        <input
+                          type="text"
+                          className="sofast-input"
+                          style={{
+                            flex: 1,
+                            backgroundColor: '#f4f4f4',
+                            fontWeight: 'bold',
+                            color: Number(customerDue) > 0 ? '#b91c1c' : '#000080',
+                            textAlign: 'right',
+                            paddingRight: '6px',
+                          }}
+                          readOnly
+                          value={invoiceHeader.customerCode ? Number(customerDue || 0).toFixed(2) : '0.00'}
+                          title="Customer Outstanding Due Balance"
+                          placeholder="0.00"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 2. Vehicle & Job Info (Middle) */}
+                    <div className="sofast-vehicle-col">
+                      {/* Row 1: Brand & Pucha. On: */}
+                      <div className="sofast-row">
+                        <span className="sofast-navy-label" style={{ width: '45px' }}>Brand</span>
+                        <input
+                          type="text"
+                          className="sofast-input"
+                          style={{ width: '105px', marginRight: '6px' }}
+                          value={invoiceHeader.brand || ''}
+                          onChange={(e) => setInvoiceHeader({ ...invoiceHeader, brand: e.target.value })}
+                        />
+                        <span className="sofast-navy-label" style={{ width: '65px' }}>Pucha. On:</span>
+                        <div className="sofast-combo-box" style={{ width: '125px' }}>
+                          <input
+                            type="text"
+                            className="sofast-input"
+                            value={invoiceHeader.puchaOn || ''}
+                            onChange={(e) => setInvoiceHeader({ ...invoiceHeader, puchaOn: e.target.value })}
+                          />
+                          <button type="button" className="sofast-combo-btn">&#x25BC;</button>
+                        </div>
+                      </div>
+
+                      {/* Row 2: Model & Payment Method . . . */}
+                      <div className="sofast-row">
+                        <span className="sofast-navy-label" style={{ width: '45px' }}>Model</span>
+                        <input
+                          type="text"
+                          className="sofast-input"
+                          style={{ width: '105px', marginRight: '6px' }}
+                          value={invoiceHeader.model || ''}
+                          onChange={(e) => setInvoiceHeader({ ...invoiceHeader, model: e.target.value })}
+                        />
+                        <span className="sofast-navy-label" style={{ width: '110px' }}>Payment Method . . .</span>
+                        <div className="sofast-combo-box" style={{ width: '80px' }}>
+                          <select
+                            className="sofast-select"
+                            value={invoiceHeader.paymentMethod || invoiceHeader.type || 'Cash'}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setInvoiceHeader({ ...invoiceHeader, paymentMethod: val, type: val });
+                              setPayment({ ...payment, paymentMethod: val });
+                            }}
+                          >
+                            <option value="Cash">Cash</option>
+                            <option value="Credit">Credit</option>
+                            <option value="Cheque">Cheque</option>
+                            <option value="Card">Card</option>
+                            <option value="Bank Transfer">Bank Transfer</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Row 3: Address (multi-row box) */}
+                      <div className="sofast-row" style={{ height: '36px', alignItems: 'flex-start' }}>
+                        <span className="sofast-navy-label" style={{ width: '45px', marginTop: '2px' }}>Address</span>
+                        <textarea
+                          className="sofast-input sofast-address-textarea"
+                          style={{ flex: 1, height: '34px', resize: 'none' }}
+                          value={invoiceHeader.customerAddress || ''}
+                          onChange={(e) => setInvoiceHeader({ ...invoiceHeader, customerAddress: e.target.value })}
+                        />
+                      </div>
+
+                      {/* Row 4: Job Done by .. */}
+                      <div className="sofast-row">
+                        <span className="sofast-navy-label" style={{ width: '80px' }}>Job Done by ..</span>
+                        <div className="sofast-combo-box" style={{ width: '145px' }}>
+                          <input
+                            type="text"
+                            className="sofast-input"
+                            value={invoiceHeader.jobDoneBy || ''}
+                            onChange={(e) => setInvoiceHeader({ ...invoiceHeader, jobDoneBy: e.target.value })}
+                          />
+                          <button type="button" className="sofast-combo-btn">&#x25BC;</button>
+                        </div>
+                      </div>
+
+                      {/* Row 5: Date . . . . . . . */}
+                      <div className="sofast-row">
+                        <span className="sofast-navy-label" style={{ width: '80px' }}>Date . . . . . . .</span>
+                        <div className="sofast-combo-box" style={{ width: '145px' }}>
+                          <input
+                            type="text"
+                            className="sofast-input"
+                            value={invoiceHeader.date || ''}
+                            onChange={(e) => setInvoiceHeader({ ...invoiceHeader, date: e.target.value })}
+                          />
+                          <button type="button" className="sofast-combo-btn">&#x25BC;</button>
+                        </div>
+                      </div>
+
+                      {/* Row 6: Type . . . . . . . */}
+                      <div className="sofast-row">
+                        <span className="sofast-navy-label" style={{ width: '80px' }}>Type . . . . . . .</span>
+                        <div className="sofast-combo-box" style={{ width: '145px' }}>
+                          <select
+                            className="sofast-select"
+                            value={invoiceHeader.type || invoiceHeader.paymentMethod || 'Cash'}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setInvoiceHeader({ ...invoiceHeader, type: val, paymentMethod: val });
+                              setPayment({ ...payment, paymentMethod: val });
+                            }}
+                          >
+                            <option value="Cash">Cash</option>
+                            <option value="Credit">Credit</option>
+                            <option value="Cheque">Cheque</option>
+                            <option value="Card">Card</option>
+                            <option value="Bank Transfer">Bank Transfer</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Bottom: Create New Invoice / Settlement Invoice button */}
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
+                        <button
+                          type="button"
+                          className="sofast-classic-btn"
+                          style={{ padding: '2px 14px', height: '22px' }}
+                          onClick={handleCreateInvoiceButtonClick}
+                        >
+                          Create New Invoice / Settlement Invoice
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 3. Action Buttons (Right of Middle Column) */}
+                    <div className="sofast-actions-col">
+                      <button
+                        type="button"
+                        className="sofast-classic-btn"
+                        onClick={() => handleNew()}
+                        title="Prepare form for New Invoice"
+                      >
+                        New
+                      </button>
+                      <button
+                        type="button"
+                        className="sofast-classic-btn"
+                        onClick={handleSaveAndPrint}
+                        disabled={loading}
+                        title="Save invoice to database, update stock, and print bill (Enter / Click)"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        className="sofast-classic-btn print"
+                        onClick={() => handlePrint()}
+                        disabled={lineItems.length === 0}
+                        title="Print or Reprint Invoice Bill (F3)"
+                      >
+                        Print (F3)
+                      </button>
+                      <button
+                        type="button"
+                        className="sofast-classic-btn delete"
+                        onClick={handleDeleteInvoice}
+                        title="Delete or Cancel Invoice"
+                      >
+                        Delete
+                      </button>
+                      <button
+                        type="button"
+                        className="sofast-classic-btn"
+                        onClick={handleCalculateDiscount}
+                      >
+                        Cal. Discount
+                      </button>
+                      <button
+                        type="button"
+                        className="sofast-classic-btn"
+                        onClick={handleRemoveDiscount}
+                      >
+                        Rem. Discount
+                      </button>
+                      <button
+                        type="button"
+                        className="sofast-classic-btn"
+                        onClick={handleManualInvoiceClick}
+                        title="Open Manual Invoice form for non-stock items"
+                      >
+                        Manual Invoice
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Item Entry Box */}
+                  <div className="sofast-item-entry-frame">
+                    {/* Header row: Type of Job */}
+                    <div className="sofast-entry-header-row">
+                      <div className="sofast-job-type-box">
+                        <span className="sofast-navy-label" style={{ marginRight: '6px' }}>Type of Job . . . .</span>
+                        <label className="sofast-radio-label">
+                          <input
+                            type="radio"
+                            name="jobType"
+                            value="Material"
+                            checked={invoiceHeader.jobType === 'Material'}
+                            onChange={(e) => handleJobTypeChange(e.target.value)}
+                          />
+                          Material
+                        </label>
+                        <label className="sofast-radio-label">
+                          <input
+                            type="radio"
+                            name="jobType"
+                            value="Labour"
+                            checked={invoiceHeader.jobType === 'Labour'}
+                            onChange={(e) => handleJobTypeChange(e.target.value)}
+                          />
+                          Labour
+                        </label>
+                        <label className="sofast-radio-label">
+                          <input
+                            type="radio"
+                            name="jobType"
+                            value="Group"
+                            checked={invoiceHeader.jobType === 'Group'}
+                            onChange={(e) => handleJobTypeChange(e.target.value)}
+                          />
+                          Group
+                        </label>
+                        <label className="sofast-radio-label">
+                          <input
+                            type="radio"
+                            name="jobType"
+                            value="J.G."
+                            checked={invoiceHeader.jobType === 'J.G.'}
+                            onChange={(e) => handleJobTypeChange(e.target.value)}
+                          />
+                          J.G.
+                        </label>
+
+                        <span className="sofast-radio-divider">|</span>
+
+                        <label className="sofast-radio-label">
+                          <input
+                            type="radio"
+                            name="itemLookupMode"
+                            value="Item Code"
+                            checked={invoiceHeader.itemLookupMode === 'Item Code'}
+                            onChange={(e) => setInvoiceHeader({ ...invoiceHeader, itemLookupMode: e.target.value })}
+                          />
+                          Item Code
+                        </label>
+                        <label className="sofast-radio-label">
+                          <input
+                            type="radio"
+                            name="itemLookupMode"
+                            value="Bar Code"
+                            checked={invoiceHeader.itemLookupMode === 'Bar Code'}
+                            onChange={(e) => setInvoiceHeader({ ...invoiceHeader, itemLookupMode: e.target.value })}
+                          />
+                          Bar Code
+                        </label>
+                      </div>
+                    </div>
+
+                    {/* Form Row 1: Code & GRN */}
+                    <div className="sofast-form-row">
+                      <span className="sofast-navy-label" style={{ width: '95px' }}>Code</span>
+                      <div
+                        className="sofast-code-search-container"
+                        style={{ position: 'relative', display: 'flex', alignItems: 'center', width: '215px', marginRight: '8px' }}
+                      >
+                        <input
+                          ref={itemCodeInputRef}
+                          type="text"
+                          name="code"
+                          className="sofast-input"
+                          style={{
+                            flex: 1,
+                            paddingRight: '22px',
+                            backgroundColor: '#ffffff',
+                            color: '#111827',
+                            border: '1px solid #7f9db9',
+                            height: '25px',
+                          }}
+                          value={itemEntry.code}
+                          onChange={handleItemEntryChange}
+                          onKeyDown={handleCodeKeyDown}
+                          placeholder="Item Code / Barcode (F2)"
+                          autoComplete="off"
+                        />
+                        <button
+                          type="button"
+                          className="sofast-item-search-btn"
+                          onClick={() => {
+                            if (invoiceHeader.jobType === 'Labour') {
+                              showNotification('Labour delivery charge does not require Item Master search', 'info');
+                              return;
+                            }
+                            setLookupModal({
+                              isOpen: true,
+                              type: 'item',
+                              title: 'Select Item from Item Master',
+                              search: itemEntry.code || '',
+                            });
+                            setLookupPage(1);
+                          }}
+                          title={invoiceHeader.jobType === 'Labour' ? 'Labour delivery charge (no Item Master needed)' : 'Search all items in Item Master (F2)'}
+                        >
+                          &#128269;
+                        </button>
+                      </div>
+                      <span className="sofast-navy-label" style={{ width: '45px' }}>GRN . .</span>
+                      <input
+                        type="text"
+                        className="sofast-input"
+                        style={{ width: '180px' }}
+                        readOnly
+                        value={itemEntry.lastGrnFormatted || itemEntry.lastGrn || ''}
+                      />
+                    </div>
+
+                    {/* Form Row 2: Coupon No & INV */}
+                    <div className="sofast-form-row">
+                      <span className="sofast-navy-label" style={{ width: '95px' }}>Coupon No . . . .</span>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', width: '210px', marginRight: '8px' }}>
+                        <input
+                          type="text"
+                          className="sofast-input coupon-green-input"
+                          style={{
+                            flex: 1,
+                            cursor: alternativeProducts.length > 0 ? 'pointer' : 'default',
+                            fontWeight: alternativeProducts.length > 0 ? 'bold' : 'normal',
+                          }}
+                          title={alternativeProducts.length > 0 ? 'Click to view and choose Alternative Products' : ''}
+                          onClick={() => {
+                            if (alternativeProducts.length > 0) setAltModalOpen(true);
+                          }}
+                          value={
+                            invoiceHeader.jobType === 'Labour'
+                              ? '-'
+                              : (itemEntry.code
+                                ? (alternativeProducts.length > 0
+                                  ? `${alternativeProducts.length} Alternative(s) Available`
+                                  : 'No Product Available')
+                                : '')
+                          }
+                          readOnly
+                        />
+                        {alternativeProducts.length > 0 && (
+                          <button
+                            type="button"
+                            className="sofast-btn"
+                            style={{
+                              marginLeft: '4px',
+                              padding: '2px 6px',
+                              fontSize: '11px',
+                              height: '22px',
+                              background: '#0055ea',
+                              color: '#fff',
+                              fontWeight: 'bold',
+                            }}
+                            title="View and choose Alternative Products"
+                            onClick={() => setAltModalOpen(true)}
+                          >
+                            Alt
+                          </button>
+                        )}
+                      </div>
+                      <span className="sofast-navy-label" style={{ width: '45px' }}>INV . . .</span>
+                      <input
+                        type="text"
+                        className="sofast-input"
+                        style={{ width: '185px' }}
+                        readOnly
+                        value={itemEntry.lastInv || ''}
+                      />
+                    </div>
+
+                    {/* Form Row 3: Description & Color */}
+                    <div className="sofast-form-row">
+                      <span className="sofast-navy-label" style={{ width: '95px', flexShrink: 0 }}>Description . . . .</span>
+                      <input
+                        type="text"
+                        name="description"
+                        className="sofast-input"
+                        style={{
+                          flex: 1,
+                          minWidth: '260px',
+                          marginRight: '10px',
+                          height: '25px',
+                        }}
+                        value={itemEntry.description}
+                        onChange={handleItemEntryChange}
+                        placeholder={invoiceHeader.jobType === 'Labour' ? 'e.g. Delivery Charge' : ''}
+                        title={itemEntry.description || ''}
+                      />
+                      <span className="sofast-navy-label" style={{ width: '45px', flexShrink: 0 }}>Color . .</span>
+                      <div
+                        className="sofast-color-field-container"
+                        ref={invoiceColorPaletteRef}
+                        style={{ position: 'relative', display: 'flex', alignItems: 'center', width: '130px', flexShrink: 0 }}
+                      >
+                        {/* Color Text Box (Shows only color fill, no name text) */}
+                        <input
+                          type="text"
+                          name="color"
+                          readOnly
+                          className="sofast-input"
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            height: '25px',
+                            backgroundColor: resolveColorHex(itemEntry.color) || '#ffffff',
+                            border: '1px solid #7f9db9',
+                            borderRadius: '1px',
+                            cursor: 'pointer',
+                            color: 'transparent',
+                            caretColor: 'transparent',
+                            boxShadow: itemEntry.color ? 'inset 0 0 2px rgba(0,0,0,0.25)' : 'none',
+                            transition: 'background-color 0.15s ease',
+                          }}
+                          value=""
+                          onClick={() => setShowInvoiceColorPalette((prev) => !prev)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setShowInvoiceColorPalette((prev) => !prev);
+                            }
+                          }}
+                          title={itemEntry.color ? `Color: ${itemEntry.color} (Click to change)` : 'Click to select Color'}
+                          autoComplete="off"
+                        />
+
+                        {/* Color Palette Trigger Button */}
+                        <button
+                          type="button"
+                          className="sofast-color-picker-btn"
+                          onClick={() => setShowInvoiceColorPalette((prev) => !prev)}
+                          title="Choose Color Palette"
+                          style={{
+                            marginLeft: '4px',
+                            width: '26px',
+                            height: '25px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: 0,
+                            cursor: 'pointer',
+                            fontSize: '12px',
+                            backgroundColor: '#f8fafc',
+                            border: '1px solid #7f9db9',
+                            borderRadius: '1px',
+                            flexShrink: 0,
+                          }}
+                        >
+                          🎨
+                        </button>
+
+                        {/* Hidden native color picker */}
+                        <input
+                          type="color"
+                          ref={invoiceNativeColorRef}
+                          style={{ position: 'absolute', opacity: 0, pointerEvents: 'none', width: 0, height: 0 }}
+                          value={
+                            /^#([0-9A-F]{3}){1,2}$/i.test(resolveColorHex(itemEntry.color))
+                              ? resolveColorHex(itemEntry.color)
+                              : '#000000'
+                          }
+                          onChange={(e) => {
+                            setItemEntry((prev) => ({ ...prev, color: e.target.value }));
+                            setShowInvoiceColorPalette(false);
+                          }}
+                        />
+
+                        {/* Popover Color Palette */}
+                        {showInvoiceColorPalette && (
+                          <div className="invoice-color-palette-popover">
+                            <div className="palette-header">
+                              <span className="palette-title">Color Palette</span>
+                              <button
+                                type="button"
+                                className="palette-close-btn"
+                                onClick={() => setShowInvoiceColorPalette(false)}
+                                title="Close"
+                              >
+                                &times;
+                              </button>
+                            </div>
+                            <div className="palette-grid">
+                              {PRESET_COLORS.map((c) => (
+                                <button
+                                  key={c.name}
+                                  type="button"
+                                  className="palette-color-btn"
+                                  style={{ backgroundColor: c.hex }}
+                                  onClick={() => {
+                                    setItemEntry((prev) => ({ ...prev, color: c.name }));
+                                    setShowInvoiceColorPalette(false);
+                                  }}
+                                  title={`${c.name} (${c.hex})`}
+                                />
+                              ))}
+                            </div>
+                            <div className="palette-footer">
+                              <button
+                                type="button"
+                                className="btn-classic palette-custom-btn"
+                                onClick={() => invoiceNativeColorRef.current?.click()}
+                                title="Choose custom color from system palette"
+                              >
+                                Custom...
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-classic palette-clear-btn"
+                                onClick={() => {
+                                  setItemEntry((prev) => ({ ...prev, color: '' }));
+                                  setShowInvoiceColorPalette(false);
+                                }}
+                                title="Clear Color"
+                              >
+                                Clear
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Form Row 4: Quantity, Rate, Add a Note */}
+                    <div className="sofast-form-row">
+                      <span className="sofast-navy-label" style={{ width: '95px' }}>Quantity . . . . . .</span>
+                      <input
+                        ref={quantityInputRef}
+                        type="number"
+                        name="quantity"
+                        className="sofast-input"
+                        style={{ width: '115px', marginRight: '10px' }}
+                        value={itemEntry.quantity}
+                        onChange={handleItemEntryChange}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            rateInputRef.current?.focus();
+                            rateInputRef.current?.select();
+                          }
+                        }}
+                      />
+                      <span className="sofast-navy-label" style={{ width: '75px' }}>Rate . . . . . . . .</span>
+                      <input
+                        ref={rateInputRef}
+                        type="text"
+                        name="rate"
+                        className="sofast-input"
+                        style={{ width: '120px', marginRight: 'auto' }}
+                        value={itemEntry.rate}
+                        onChange={handleItemEntryChange}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            priceInputRef.current?.focus();
+                            priceInputRef.current?.select();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="sofast-classic-btn"
+                        style={{ width: '95px' }}
+                        onClick={handleOpenNoteModal}
+                        title={invoiceHeader.note ? `Note attached: ${invoiceHeader.note}` : 'Add or edit customer note for this invoice'}
+                      >
+                        Add a Note{invoiceHeader.note ? ' •' : ''}
+                      </button>
+                    </div>
+
+                    {/* Form Row 5: Selling Price, Discount, Cost */}
+                    <div className="sofast-form-row">
+                      <span className="sofast-navy-label" style={{ width: '95px' }}>Selling Price . . .</span>
+                      <input
+                        ref={priceInputRef}
+                        type="number"
+                        name="price"
+                        className="sofast-input"
+                        style={{ width: '115px', marginRight: '10px' }}
+                        value={itemEntry.price}
+                        onChange={handleItemEntryChange}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            entryDiscountInputRef.current?.focus();
+                            entryDiscountInputRef.current?.select();
+                          }
+                        }}
+                      />
+                      <span className="sofast-navy-label" style={{ width: '75px' }}>Discount . . .</span>
+                      <input
+                        ref={entryDiscountInputRef}
+                        type="text"
+                        name="discountPercentage"
+                        className="sofast-input discount-lavender-input"
+                        style={{ width: '120px', marginRight: '10px' }}
+                        value={itemEntry.discountPercentage}
+                        onChange={handleItemEntryChange}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddOrUpdateItem();
+                            setTimeout(() => {
+                              itemCodeInputRef.current?.focus();
+                              itemCodeInputRef.current?.select();
+                            }, 50);
+                          }
+                        }}
+                      />
+                      <span className="sofast-navy-label" style={{ width: '45px' }}>Cost . . .</span>
+                      <input
+                        type="text"
+                        className="sofast-input"
+                        style={{ width: '95px' }}
+                        readOnly
+                        value={itemEntry.itemCost !== undefined && itemEntry.itemCost !== null ? itemEntry.itemCost : ''}
+                      />
+                    </div>
+
+                    {/* Form Row 6: Value, Location, Available Stock, Add Item */}
+                    <div className="sofast-form-row">
+                      <span className="sofast-navy-label" style={{ width: '95px' }}>Value . . . . . . . .</span>
+                      <input
+                        type="text"
+                        className="sofast-input"
+                        style={{ width: '115px', marginRight: '10px' }}
+                        readOnly
+                        value={itemEntry.value || itemEntry.finalPrice || ''}
+                      />
+                      <span className="sofast-navy-label" style={{ width: '75px' }}>Location . . . .</span>
+                      <div className="sofast-combo-box" style={{ width: '120px', marginRight: '10px' }}>
+                        <select
+                          className="sofast-select"
+                          value={invoiceHeader.jobType === 'Labour' ? '-' : (itemEntry.location || 'Main Store')}
+                          onChange={(e) => handleItemLocationChange(e.target.value)}
+                          disabled={invoiceHeader.jobType === 'Labour'}
+                        >
+                          {invoiceHeader.jobType === 'Labour' && <option value="-">-</option>}
+                          {locationsList.map((loc) => (
+                            <option key={loc} value={loc}>{loc}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <span className="sofast-navy-label" style={{ width: '45px' }}>Stock . .</span>
+                      <input
+                        type="text"
+                        className="sofast-input"
+                        style={{ width: '80px', backgroundColor: '#f0f0f0', fontWeight: 'bold', textAlign: 'center', marginRight: '8px' }}
+                        readOnly
+                        value={invoiceHeader.jobType === 'Labour' ? '-' : (itemEntry.availableQty !== '' && itemEntry.availableQty !== undefined && itemEntry.availableQty !== null ? itemEntry.availableQty : '')}
+                        title={invoiceHeader.jobType === 'Labour' ? 'Delivery charges do not require inventory stock' : 'Available Stock in Inventory for Selected Item and Location'}
+                      />
+                      <button
+                        type="button"
+                        className="sofast-classic-btn"
+                        style={{
+                          height: '20px',
+                          padding: '0 8px',
+                          fontWeight: 'bold',
+                          color: '#000080',
+                          cursor: 'pointer',
+                        }}
+                        onClick={handleAddOrUpdateItem}
+                        title="Add selected item to invoice table (or press Enter)"
+                      >
+                        Add Item
+                      </button>
+                    </div>
+
+                    {/* Read-Only Location-Wise Stock Display */}
+                    {itemEntry.code && itemEntry.description && invoiceHeader.jobType !== 'Labour' && (() => {
+                      const positiveLocs = (Array.isArray(itemEntry.locationStocks) ? itemEntry.locationStocks : [])
+                        .filter((ls) => Number(ls.quantity || 0) > 0);
+                      const summaryText =
+                        positiveLocs.length > 0
+                          ? positiveLocs.map((ls) => `${ls.location} - ${ls.quantity}`).join(' / ')
+                          : 'No available stock';
+
+                      return (
+                        <div
+                          style={{
+                            marginTop: '4px',
+                            marginLeft: '95px',
+                            border: '1px solid #9db3cf',
+                            backgroundColor: '#ffffff',
+                            borderRadius: '2px',
+                            padding: '4px 8px',
+                            maxWidth: '470px',
+                            fontSize: '11px',
+                            lineHeight: '1.35',
+                          }}
+                        >
+                          <div style={{ fontWeight: 700, color: '#000080', marginBottom: '2px' }}>
+                            Location-Wise Stock ({itemEntry.code})
+                          </div>
+                          <div
+                            style={{
+                              color: positiveLocs.length > 0 ? '#0f2a4a' : '#b91c1c',
+                              fontWeight: 600,
+                              wordBreak: 'break-word',
+                            }}
+                          >
+                            {summaryText}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+
+                {/* Right Side: Quick Catalog Lookup Table + Customer Display Item Photo Window */}
+                <div className="sofast-right-tables-col">
+                  {/* 1. Quick Catalog Items Lookup Table */}
+                  <div className="sofast-table-panel sofast-catalog-table-panel">
+                    <div className="sofast-table-scroll-container">
+                      <table className="sofast-classic-table" style={{ minWidth: '500px' }}>
+                        <thead>
+                          <tr>
+                            <th style={{ width: '100px', minWidth: '95px' }}>Code</th>
+                            <th style={{ minWidth: '150px' }}>
+                              Description
+                              {itemEntry.code && (
+                                <span style={{ fontSize: '11px', color: '#000080', marginLeft: '6px', fontWeight: 'bold' }}>
+                                  ({filteredCatalogItems.length} found)
+                                </span>
+                              )}
+                            </th>
+                            <th style={{ width: '65px', minWidth: '60px', textAlign: 'center' }}>Quantity</th>
+                            <th style={{ width: '85px', minWidth: '80px', textAlign: 'right' }}>Selling Price</th>
+                            <th style={{ width: '90px', minWidth: '85px' }}>Location</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredCatalogItems.length === 0 ? (
+                            <tr>
+                              <td colSpan="5" style={{ padding: '8px', color: '#888', fontStyle: 'italic', textAlign: 'center' }}>
+                                No items matching "{itemEntry.code}"
+                              </td>
+                            </tr>
+                          ) : (
+                            <>
+                              {filteredCatalogItems.slice(0, 150).map((item) => {
+                                const isSelected =
+                                  (activePreviewItem && activePreviewItem.code?.toLowerCase() === item.code?.toLowerCase()) ||
+                                  (itemEntry.code && item.code?.toLowerCase() === itemEntry.code.toLowerCase());
+
+                                const stockQty = item.quantity !== undefined
+                                  ? Number(item.quantity)
+                                  : (item.stockInHand !== undefined ? Number(item.stockInHand) : 0);
+
+                                const sellingPrice = Number(
+                                  item.sellingPrice !== undefined && Number(item.sellingPrice) >= 0
+                                    ? item.sellingPrice
+                                    : (item.finalSellingPrice !== undefined && Number(item.finalSellingPrice) >= 0
+                                      ? item.finalSellingPrice
+                                      : (item.price || 0))
+                                ).toFixed(2);
+
+                                const loc = item.location || (Array.isArray(item.locations) && item.locations[0]?.name) || 'Main Store';
+
+                                return (
+                                  <tr
+                                    key={item._id || item.code}
+                                    className={isSelected ? 'selected-row' : ''}
+                                    onClick={() => handleSelectItemFromLookup(item)}
+                                    title={`Click to select ${item.code} (${item.description}) — Available: ${stockQty} in ${loc}`}
+                                  >
+                                    <td className="sofast-cell-code">{item.code}</td>
+                                    <td className="sofast-cell-desc" title={item.description}>{item.description}</td>
+                                    <td
+                                      style={{
+                                        textAlign: 'center',
+                                        fontWeight: 'bold',
+                                        color: isSelected ? '#ffffff' : (stockQty <= 0 ? '#b00020' : '#000000'),
+                                      }}
+                                      title={`Available Stock: ${stockQty}`}
+                                    >
+                                      {stockQty}
+                                    </td>
+                                    <td style={{ textAlign: 'right' }}>
+                                      {sellingPrice}
+                                    </td>
+                                    <td className="sofast-cell-loc" title={loc}>
+                                      {loc}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                              {filteredCatalogItems.length > 150 && (
+                                <tr>
+                                  <td colSpan="5" style={{ padding: '4px', color: '#000080', background: '#ece9d8', textAlign: 'center', fontSize: '11px', fontStyle: 'italic', borderTop: '1px solid #7f9db9' }}>
+                                    Showing top 150 of {filteredCatalogItems.length} items. Type to search or press F2 for all.
+                                  </td>
+                                </tr>
+                              )}
+                            </>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* 2. Customer Display - Selected Item Photo & Specs Window */}
+                  <div className="sofast-customer-display-window">
+                    <div className="sofast-display-titlebar">
+                      <div className="sofast-display-title">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                          <circle cx="12" cy="13" r="4" />
+                        </svg>
+                        <span>Customer Display — Item Photo & Details</span>
+                      </div>
+                      {activePreviewItem?.image && (
+                        <button
+                          type="button"
+                          className="sofast-display-enlarge-btn"
+                          onClick={() => setIsImageModalOpen(true)}
+                          title="Enlarge item image for customer"
+                        >
+                          🔍 Enlarge
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="sofast-display-body">
+                      {activePreviewItem ? (
+                        <div className="sofast-display-item-content">
+                          <div
+                            className={`sofast-display-img-box ${activePreviewItem.image ? 'clickable' : ''}`}
+                            onClick={() => {
+                              if (activePreviewItem.image) setIsImageModalOpen(true);
+                            }}
+                            title={activePreviewItem.image ? 'Click to view full-size photo' : 'No photo uploaded for this item'}
+                          >
+                            {activePreviewItem.image ? (
+                              <img
+                                src={activePreviewItem.image}
+                                alt={activePreviewItem.description}
+                                className="sofast-display-img"
+                              />
+                            ) : (
+                              <div className="sofast-display-no-img">
+                                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#7f9db9" strokeWidth="1.5">
+                                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                                  <circle cx="8.5" cy="8.5" r="1.5" />
+                                  <path d="M21 15l-5-5L5 21" />
+                                </svg>
+                                <span>No Photo</span>
+                                <small>Item Master</small>
+                              </div>
+                            )}
+                            {activePreviewItem.image && (
+                              <span className="sofast-display-zoom-hint">🔍 Zoom</span>
+                            )}
+                          </div>
+
+                          <div className="sofast-display-info-col">
+                            <div className="sofast-display-code-row">
+                              <span className="sofast-display-code-badge">{activePreviewItem.code}</span>
+                              {activePreviewItem.brand && (
+                                <span className="sofast-display-brand-badge">{activePreviewItem.brand}</span>
+                              )}
+                            </div>
+                            <div className="sofast-display-desc" title={activePreviewItem.description}>
+                              {activePreviewItem.description}
+                            </div>
+                            <div className="sofast-display-price-stock-row">
+                              <div className="sofast-display-price-tag">
+                                <span className="sofast-display-price-lbl">Price:</span>
+                                <span className="sofast-display-price-val">
+                                  Rs. {Number(
+                                    activePreviewItem.sellingPrice !== undefined && Number(activePreviewItem.sellingPrice) >= 0
+                                      ? activePreviewItem.sellingPrice
+                                      : (activePreviewItem.finalSellingPrice || activePreviewItem.price || 0)
+                                  ).toFixed(2)}
+                                </span>
+                              </div>
+                              <div className="sofast-display-stock-tag">
+                                <span className="sofast-display-stock-lbl">Stock:</span>
+                                <span className={`sofast-display-stock-val ${Number(activePreviewItem.quantity || activePreviewItem.stockInHand || 0) <= 0 ? 'out' : ''}`}>
+                                  {activePreviewItem.quantity !== undefined
+                                    ? activePreviewItem.quantity
+                                    : (activePreviewItem.stockInHand !== undefined ? activePreviewItem.stockInHand : '0')}
+                                </span>
+                              </div>
+                            </div>
+                            {activePreviewItem.category && (
+                              <div className="sofast-display-cat">
+                                Category: <b>{activePreviewItem.category}</b>
+                              </div>
+                            )}
+                            {activePreviewItem.color && (
+                              <div style={{ marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px' }}>
+                                <span style={{ color: '#555', fontWeight: 'bold' }}>Color:</span>
+                                <span
+                                  style={{
+                                    width: '28px',
+                                    height: '16px',
+                                    borderRadius: '2px',
+                                    backgroundColor: resolveColorHex(activePreviewItem.color) || '#ffffff',
+                                    border: '1px solid #7f9db9',
+                                    display: 'inline-block',
+                                    boxShadow: 'inset 0 0 2px rgba(0,0,0,0.2)',
+                                    verticalAlign: 'middle',
+                                  }}
+                                  title={activePreviewItem.color}
+                                />
+                              </div>
+                            )}
+                            {alternativeProducts.length > 0 && (
+                              <div
+                                style={{
+                                  marginTop: '6px',
+                                  padding: '3px 6px',
+                                  background: '#e0f2fe',
+                                  border: '1px solid #7dd3fc',
+                                  borderRadius: '3px',
+                                  fontSize: '11px',
+                                  color: '#0369a1',
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  cursor: 'pointer',
+                                }}
+                                onClick={() => setAltModalOpen(true)}
+                                title="Click to view and choose Alternative Products"
+                              >
+                                <span>🔄 <b>{alternativeProducts.length}</b> Alternative Product(s) Available</span>
+                                <span style={{ textDecoration: 'underline', fontWeight: 'bold' }}>View / Swap</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="sofast-display-empty-state">
+                          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#7f9db9" strokeWidth="1.5">
+                            <rect x="3" y="3" width="18" height="18" rx="2" />
+                            <circle cx="8.5" cy="8.5" r="1.5" />
+                            <path d="M21 15l-5-5L5 21" />
+                          </svg>
+                          <span className="empty-title">Customer Item Photo Display</span>
+                          <span className="empty-subtitle">
+                            Select an item from the catalog or invoice to view photo and details for the customer
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* BOTTOM FULL-WIDTH MAIN INVOICE GRID OR RETURN MODE GRID */}
+              {isReturnMode ? (
+                <div className="sofast-bottom-grid-container sofast-return-mode-grid">
+                  {/* Return Mode Banner Bar */}
+                  <div className="sofast-return-mode-banner">
+                    <div className="sofast-return-banner-left">
+                      <span className="sofast-return-tag">↩ INVOICE RETURN MODE</span>
+                      <span className="sofast-return-inv-title">
+                        Invoice: <strong>#{invoiceHeader.invoiceNumber || invoiceHeader.no}</strong>
+                        {invoiceHeader.customerName && ` — ${invoiceHeader.customerName}`}
+                      </span>
+                      {lastReturnNumber && (
+                        <span className="sofast-last-return-badge">
+                          Last Return: <strong>{lastReturnNumber}</strong>
+                        </span>
+                      )}
+                    </div>
+                    <div className="sofast-return-banner-right" style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                      <button
+                        type="button"
+                        className="sofast-action-pill-btn"
+                        onClick={handleReturnAllItems}
+                        style={{ background: '#0284c7', color: '#fff', border: '1px solid #0369a1', padding: '3px 8px', borderRadius: '4px', fontSize: '11px', cursor: 'pointer', fontWeight: 'bold' }}
+                        title="Return maximum available quantities for all items"
+                      >
+                        ↩ Return All Items
+                      </button>
+                      <button
+                        type="button"
+                        className="sofast-action-pill-btn"
+                        onClick={handleClearReturnQuantities}
+                        style={{ background: '#f1f5f9', color: '#475569', border: '1px solid #cbd5e1', padding: '3px 8px', borderRadius: '4px', fontSize: '11px', cursor: 'pointer' }}
+                        title="Clear entered return quantities"
+                      >
+                        Clear
+                      </button>
+                      <button
+                        type="button"
+                        className="sofast-exit-return-btn"
+                        onClick={handleExitReturnMode}
+                        title="Exit Return Mode and switch back to normal sales invoice (Esc)"
+                      >
+                        ✕ Exit Return Mode
+                      </button>
+                    </div>
+                  </div>
+
+                  <table className="sofast-grid-table sofast-return-grid-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: '110px' }}>SKU (Item Code)</th>
+                        <th style={{ minWidth: '240px' }}>Item Name (Description)</th>
+                        <th style={{ width: '90px', textAlign: 'right' }}>Unit Price</th>
+                        <th style={{ width: '90px', textAlign: 'right' }}>Purchased Qty</th>
+                        <th style={{ width: '90px', textAlign: 'right' }}>Previously Returned</th>
+                        <th style={{ width: '95px', textAlign: 'right' }}>Remaining Returnable</th>
+                        <th style={{ width: '90px', textAlign: 'center' }}>Return Quantity</th>
+                        <th style={{ width: '70px', textAlign: 'center' }}>Discount</th>
+                        <th style={{ width: '100px', textAlign: 'right' }}>Refund Value</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {returnItems.length === 0 ? (
+                        Array.from({ length: 6 }).map((_, emptyIdx) => (
+                          <tr key={`empty-${emptyIdx}`} className="empty-grid-row">
+                            <td>&nbsp;</td>
+                            <td>&nbsp;</td>
+                            <td>&nbsp;</td>
+                            <td>&nbsp;</td>
+                            <td>&nbsp;</td>
+                            <td>&nbsp;</td>
+                            <td>&nbsp;</td>
+                            <td>&nbsp;</td>
+                            <td>&nbsp;</td>
+                          </tr>
+                        ))
+                      ) : (
+                        returnItems.map((item, index) => {
+                          const isSelected = selectedReturnItemIndex === index;
+                          const hasQty = Number(item.returnQuantity) > 0;
+                          const isFullyReturned = item.availableReturnQuantity === 0;
+
+                          return (
+                            <tr
+                              key={item.itemCode || index}
+                              className={`${isSelected ? 'selected-row' : ''} ${hasQty ? 'return-item-active-row' : ''} ${isFullyReturned ? 'return-item-fully-returned' : ''}`}
+                              onClick={() => {
+                                setSelectedReturnItemIndex(index);
+                                returnQtyInputsRef.current[index]?.focus();
+                              }}
+                            >
+                              <td className="sofast-cell-code" style={{ fontWeight: 'bold' }}>{item.itemCode}</td>
+                              <td>{item.description}</td>
+                              <td style={{ textAlign: 'right' }}>{item.originalSoldQuantity}</td>
+                              <td style={{ textAlign: 'right', color: item.previouslyReturnedQuantity > 0 ? '#b91c1c' : '#555' }}>
+                                {item.previouslyReturnedQuantity}
+                              </td>
+                              <td style={{ textAlign: 'right', fontWeight: 'bold', color: item.availableReturnQuantity > 0 ? '#15803d' : '#888' }}>
+                                {item.availableReturnQuantity}
+                              </td>
+                              <td style={{ textAlign: 'center', padding: '2px 4px' }}>
+                                <input
+                                  ref={(el) => (returnQtyInputsRef.current[index] = el)}
+                                  type="number"
+                                  min="0"
+                                  max={item.availableReturnQuantity}
+                                  step="any"
+                                  className="sofast-return-table-qty-input"
+                                  value={item.returnQuantity}
+                                  disabled={!item.canReturn || isSubmittingReturn}
+                                  placeholder={item.canReturn ? '0' : '—'}
+                                  onChange={(e) => handleReturnItemQtyChange(index, e.target.value)}
+                                  onKeyDown={(e) => handleReturnQtyKeyDown(e, index)}
+                                  onFocus={() => setSelectedReturnItemIndex(index)}
+                                />
+                              </td>
+                              <td style={{ textAlign: 'right' }}>
+                                {Number(item.sellingPrice || 0).toFixed(2)}
+                              </td>
+                              <td style={{ textAlign: 'center' }}>
+                                {item.discountPercentage ? `${item.discountPercentage}%` : (item.discountAmount > 0 ? `${item.discountAmount.toFixed(2)}` : '0%')}
+                              </td>
+                              <td style={{ textAlign: 'right', fontWeight: 'bold', color: item.returnValue > 0 ? '#000080' : '#444' }}>
+                                {Number(item.returnValue || 0).toFixed(2)}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="sofast-bottom-grid-container">
+                  <table className="sofast-grid-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: '115px' }}>Code</th>
+                        <th>Description</th>
+                        <th style={{ width: '130px' }}>Location</th>
+                        <th style={{ width: '100px', textAlign: 'right' }}>Selling Price</th>
+                        <th style={{ width: '75px', textAlign: 'center' }}>Quantity</th>
+                        <th style={{ width: '75px', textAlign: 'center' }}>Discount</th>
+                        <th style={{ width: '105px', textAlign: 'right' }}>Value</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lineItems.length === 0 ? (
+                        Array.from({ length: 7 }).map((_, emptyIdx) => (
+                          <tr key={`empty-${emptyIdx}`} className="empty-grid-row">
+                            <td>&nbsp;</td>
+                            <td>&nbsp;</td>
+                            <td>&nbsp;</td>
+                            <td>&nbsp;</td>
+                            <td>&nbsp;</td>
+                            <td>&nbsp;</td>
+                            <td>&nbsp;</td>
+                          </tr>
+                        ))
+                      ) : (
+                        lineItems.map((item, index) => {
+                          const itemRate = Number(item.rate !== undefined && item.rate !== '' ? item.rate : (item.sellingPrice || item.price || 0));
+                          const itemPrice = Number(item.sellingPrice || item.price || itemRate);
+                          const itemQty = Number(item.quantity !== undefined ? item.quantity : 0);
+                          const itemVal = Number(item.finalPrice !== undefined ? item.finalPrice : (item.value || 0));
+                          const itemLoc = item.isService || item.jobType === 'Labour'
+                            ? '-'
+                            : (item.location || 'Main Store');
+                          const isRet = item.isFullyReturned || (item.returnedQuantity > 0 && itemQty === 0);
+                          const isPartRet = item.isPartiallyReturned || (item.returnedQuantity > 0 && itemQty > 0);
+
+                          return (
+                            <tr
+                              key={index}
+                              className={`${selectedLineIndex === index ? 'selected-row' : ''} ${isRet ? 'returned-item-row' : ''}`}
+                              style={isRet ? { opacity: 0.65, backgroundColor: '#f9fafb' } : {}}
+                              onClick={() => handleRowClick(index)}
+                              title={isRet ? 'Item has been fully returned' : 'Click to edit, Double click to remove'}
+                              onDoubleClick={(e) => !isRet && handleRemoveLineItem(index, e)}
+                            >
+                              <td className="sofast-cell-code" style={{ fontWeight: 'bold' }}>{item.code}</td>
+                              <td style={{ wordBreak: 'break-word', color: isRet ? '#6b7280' : 'inherit' }}>
+                                {item.description}
+                                {isRet && (
+                                  <span style={{ marginLeft: '6px', fontSize: '10px', background: '#fee2e2', color: '#b91c1c', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold' }}>
+                                    RETURNED
+                                  </span>
+                                )}
+                                {isPartRet && (
+                                  <span style={{ marginLeft: '6px', fontSize: '10px', background: '#fef3c7', color: '#92400e', padding: '1px 5px', borderRadius: '3px', fontWeight: 'bold' }}>
+                                    PARTIAL RET ({item.returnedQuantity} ret)
+                                  </span>
+                                )}
+                              </td>
+                              <td style={{ color: itemLoc === '-' ? '#888' : '#000080', fontWeight: itemLoc !== '-' ? '600' : 'normal' }}>
+                                {itemLoc}
+                              </td>
+                              <td style={{ textAlign: 'right' }}>
+                                {itemPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </td>
+                              <td style={{ textAlign: 'center', fontWeight: 'bold', color: isRet ? '#6b7280' : 'inherit' }}>
+                                {itemQty}
+                                {item.returnedQuantity > 0 && (
+                                  <span style={{ display: 'block', fontSize: '10px', color: '#b91c1c', fontWeight: 'normal' }}>
+                                    (-{item.returnedQuantity})
+                                  </span>
+                                )}
+                              </td>
+                              <td style={{ textAlign: 'center' }}>
+                                {(() => {
+                                  const gross = itemRate * itemQty;
+                                  const disc = Math.max(0, parseFloat((gross - itemVal).toFixed(2)));
+                                  if (disc > 0 && !isRet) {
+                                    return (
+                                      <span>
+                                        {item.discountPercentage ? `${item.discountPercentage}% ` : ''}
+                                        <span style={{ fontSize: '11px', color: '#b91c1c', fontWeight: 'bold' }}>
+                                          (-{disc.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                                        </span>
+                                      </span>
+                                    );
+                                  }
+                                  return item.discountPercentage ? `${item.discountPercentage}%` : (item.discountAmount > 0 ? Number(item.discountAmount).toFixed(2) : '0%');
+                                })()}
+                              </td>
+                              <td style={{ textAlign: 'right', fontWeight: 'bold', color: selectedLineIndex === index ? '#ffffff' : (isRet ? '#9ca3af' : '#000080') }}>
+                                {itemVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                      {/* Visual grid filler rows */}
+                      {lineItems.length > 0 && Array.from({ length: Math.max(0, 6 - lineItems.length) }).map((_, emptyIdx) => (
+                        <tr key={`empty-fill-${emptyIdx}`} className="empty-grid-row">
+                          <td>&nbsp;</td>
+                          <td>&nbsp;</td>
+                          <td>&nbsp;</td>
+                          <td>&nbsp;</td>
+                          <td>&nbsp;</td>
+                          <td>&nbsp;</td>
+                          <td>&nbsp;</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* BOTTOM ACTIONS BAR & SUMMARY TOTALS */}
+              {isReturnMode ? (
+                <div className="sofast-bottom-action-bar sofast-return-action-bar">
+                  <div className="sofast-bottom-buttons-group">
+                    <button
+                      type="button"
+                      className="sofast-bottom-btn sofast-btn-new"
+                      onClick={() => handleNew(false)}
+                      title="Start a new normal invoice (F2)"
+                    >
+                      New (F2)
+                    </button>
+                    <button
+                      type="button"
+                      className="sofast-bottom-btn sofast-btn-return-confirm"
+                      onClick={handleConfirmAndProcessReturn}
+                      disabled={isSubmittingReturn || returnItems.every((it) => !Number(it.returnQuantity))}
+                      title="Confirm and process return for selected items (Enter)"
+                    >
+                      {isSubmittingReturn ? 'Processing...' : 'Confirm Return (Enter)'}
+                    </button>
+                    <button
+                      type="button"
+                      className="sofast-bottom-btn sofast-btn-exit-return"
+                      onClick={handleExitReturnMode}
+                      title="Exit Return Mode without processing"
+                    >
+                      Exit Return Mode
+                    </button>
+                    {lastProcessedReturn && (
+                      <>
+                        <button
+                          type="button"
+                          className="sofast-bottom-btn sofast-btn-reprint-return"
+                          onClick={() => handlePrintReturnBill()}
+                          title="Reprint the Return Bill for this invoice without modifying records"
+                        >
+                          🖨 Reprint Return Bill
+                        </button>
+                        <button
+                          type="button"
+                          className="sofast-bottom-btn sofast-btn-print-customer"
+                          onClick={handlePrintUpdatedCustomerBill}
+                          title="Print updated customer bill showing remaining items"
+                        >
+                          🖨️ Print Customer Bill
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Quick return summary totals on the right */}
+                  <div className="sofast-bottom-summary">
+                    <span className="sofast-bottom-summary-item">
+                      <span className="summary-label">Items Selected:</span>
+                      <span className="summary-value">
+                        {returnItems.filter((it) => Number(it.returnQuantity) > 0).length} of {returnItems.length}
+                      </span>
+                    </span>
+                    <span className="sofast-bottom-summary-item">
+                      <span className="summary-label">Return Qty:</span>
+                      <span className="summary-value">
+                        {returnItems.reduce((acc, it) => acc + (Number(it.returnQuantity) || 0), 0)}
+                      </span>
+                    </span>
+                    <span className="sofast-bottom-summary-item grand-total-item">
+                      <span className="summary-label">Return Total:</span>
+                      <span className="summary-value grand-total-value">
+                        Rs. {returnItems.reduce((acc, it) => acc + (Number(it.returnValue) || 0), 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
                     </span>
                   </div>
                 </div>
-                <div>
+              ) : (
+                <div className="sofast-bottom-action-bar">
+                  <div className="sofast-bottom-buttons-group">
+                    <button
+                      type="button"
+                      className="sofast-bottom-btn sofast-btn-new"
+                      onClick={() => handleNew(false)}
+                      title="Start a new invoice (clears unsaved items with confirmation)"
+                    >
+                      New
+                    </button>
+                    <button
+                      type="button"
+                      className="sofast-bottom-btn sofast-btn-save"
+                      onClick={handleSaveAndPrint}
+                      disabled={loading}
+                      title="Save invoice to database, update stock, and print bill (Enter / Click)"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      className="sofast-bottom-btn sofast-btn-print"
+                      onClick={() => handlePrint()}
+                      disabled={loading || lineItems.length === 0}
+                      title="Print or Reprint Bill (F3)"
+                    >
+                      🖨️ Print (F3)
+                    </button>
+                    <button
+                      type="button"
+                      className="sofast-bottom-btn sofast-btn-delete"
+                      onClick={handleDeleteInvoice}
+                      disabled={loading}
+                      title="Delete or cancel invoice and restore stock"
+                    >
+                      Delete
+                    </button>
+                  </div>
+
+                  {/* Quick summary totals on the right of the bottom bar */}
+                  <div className="sofast-bottom-summary">
+                    <span
+                      className="sofast-bottom-summary-item"
+                      title={
+                        lineItems.some((li) => li.jobType === 'Labour' || li.isService)
+                          ? `${lineItems.filter((li) => li.jobType !== 'Labour' && !li.isService).length} Stock, ${lineItems.filter((li) => li.jobType === 'Labour' || li.isService).length} Service`
+                          : `${lineItems.length} Items`
+                      }
+                    >
+                      <span className="summary-label">Items:</span>
+                      <span className="summary-value">
+                        {lineItems.length}
+                        {lineItems.some((li) => li.jobType === 'Labour' || li.isService) && (
+                          <span style={{ fontSize: '11px', fontWeight: 'normal', color: '#555', marginLeft: '4px' }}>
+                            ({lineItems.filter((li) => li.jobType !== 'Labour' && !li.isService).length} stock, {lineItems.filter((li) => li.jobType === 'Labour' || li.isService).length} service)
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                    <span className="sofast-bottom-summary-item">
+                      <span className="summary-label">Sub Total:</span>
+                      <span className="summary-value">{invoiceSubTotal.toFixed(2)}</span>
+                    </span>
+                    {specialDiscVal > 0 && (
+                      <span className="sofast-bottom-summary-item">
+                        <span className="summary-label">Discount:</span>
+                        <span className="summary-value">{specialDiscVal.toFixed(2)}</span>
+                      </span>
+                    )}
+                    <span className="sofast-bottom-summary-item grand-total-item">
+                      <span className="summary-label">Net Total:</span>
+                      <span className="summary-value grand-total-value">
+                        {totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </main>
+
+          {/* Lookup Modal (Customer / Item) */}
+          {lookupModal.isOpen && (
+            <div className="invoice-modal-overlay">
+              <div className="invoice-modal-window">
+                <div className="invoice-modal-titlebar">
+                  <span>{lookupModal.title}</span>
+                  <button
+                    type="button"
+                    className="control-btn close"
+                    style={{ width: '24px', height: '20px' }}
+                    onClick={() => setLookupModal({ isOpen: false, type: null, title: '', search: '' })}
+                  >
+                    &#x2715;
+                  </button>
+                </div>
+                <div className="invoice-modal-body">
+                  <input
+                    type="text"
+                    className="invoice-input"
+                    style={{ width: '100%', padding: '4px 8px' }}
+                    placeholder={
+                      lookupModal.type === 'item'
+                        ? "Type to search by code, description, category, barcode..."
+                        : lookupModal.type === 'invoice'
+                          ? "Type to search by invoice number, customer name, date..."
+                          : "Type to filter..."
+                    }
+                    autoFocus
+                    value={lookupModal.search}
+                    onChange={(e) => {
+                      setLookupModal({ ...lookupModal, search: e.target.value });
+                      setLookupPage(1);
+                    }}
+                  />
+
+                  <div style={{ fontSize: '11px', color: '#000080', fontWeight: 'bold', margin: '4px 2px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span>
+                      {lookupModal.type === 'item'
+                        ? `Showing ${pagedItems.length} of ${filteredItems.length} matching items (Total: ${itemsList.length} items in Item Master)`
+                        : lookupModal.type === 'invoice'
+                          ? `Showing ${filteredInvoices.length} invoices (Total: ${invoicesList.length} invoices)`
+                          : `Showing ${filteredCustomers.length} customers (Total: ${customersList.length} customers)`}
+                    </span>
+                    {lookupModal.type === 'item' && totalLookupPages > 1 && (
+                      <span style={{ fontSize: '11px', color: '#555' }}>
+                        Page {lookupPage} of {totalLookupPages}
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ maxHeight: '350px', overflowY: 'auto' }}>
+                    {lookupModal.type === 'customer' ? (
+                      <table className="invoice-lookup-table">
+                        <thead>
+                          <tr>
+                            <th style={{ width: '40px', textAlign: 'center' }}>#</th>
+                            <th style={{ width: '90px' }}>Code</th>
+                            <th>Customer Name</th>
+                            <th style={{ width: '160px' }}>Address</th>
+                            <th style={{ width: '100px' }}>Phone</th>
+                            <th style={{ width: '60px', textAlign: 'center' }}>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredCustomers.length === 0 ? (
+                            <tr>
+                              <td colSpan="6" style={{ textAlign: 'center', padding: '12px', color: '#666' }}>
+                                No customers found matching "{lookupModal.search}"
+                              </td>
+                            </tr>
+                          ) : (
+                            filteredCustomers.map((c, idx) => (
+                              <tr key={c._id || c.code} onClick={() => handleSelectCustomerFromLookup(c)}>
+                                <td style={{ textAlign: 'center', color: '#666' }}>{idx + 1}</td>
+                                <td style={{ fontWeight: 'bold', color: '#000080' }}>{c.code || c.customerCode}</td>
+                                <td style={{ fontWeight: '600' }}>{c.name}</td>
+                                <td>{c.address || '-'}</td>
+                                <td>{c.telephone || c.telephone1 || '-'}</td>
+                                <td style={{ textAlign: 'center' }}>
+                                  <button
+                                    type="button"
+                                    className="invoice-btn-classic"
+                                    style={{ height: '20px', minWidth: '45px', padding: '0 4px', fontSize: '11px' }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleSelectCustomerFromLookup(c);
+                                    }}
+                                  >
+                                    Select
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    ) : lookupModal.type === 'invoice' ? (
+                      <table className="invoice-lookup-table">
+                        <thead>
+                          <tr>
+                            <th style={{ width: '35px', textAlign: 'center' }}>#</th>
+                            <th style={{ width: '110px' }}>Invoice No</th>
+                            <th style={{ width: '90px' }}>Date</th>
+                            <th>Customer</th>
+                            <th style={{ width: '90px', textAlign: 'center' }}>Method</th>
+                            <th style={{ width: '85px', textAlign: 'right' }}>Total</th>
+                            <th style={{ width: '80px', textAlign: 'right' }}>Due</th>
+                            <th style={{ width: '55px', textAlign: 'center' }}>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredInvoices.length === 0 ? (
+                            <tr>
+                              <td colSpan="8" style={{ textAlign: 'center', padding: '16px', color: '#666' }}>
+                                No invoices found matching "{lookupModal.search}"
+                              </td>
+                            </tr>
+                          ) : (
+                            filteredInvoices.map((inv, idx) => (
+                              <tr key={inv._id || inv.invoiceNumber} onClick={() => handleSelectInvoiceFromLookup(inv)}>
+                                <td style={{ textAlign: 'center', color: '#666' }}>{idx + 1}</td>
+                                <td style={{ fontWeight: 'bold', color: '#000080' }}>{inv.invoiceNumber || inv.no}</td>
+                                <td>{inv.date ? new Date(inv.date).toISOString().split('T')[0] : '-'}</td>
+                                <td style={{ fontWeight: '600' }}>{inv.customerName || 'Walk In Customer'}</td>
+                                <td style={{ textAlign: 'center' }}>
+                                  <span style={{
+                                    padding: '1px 6px',
+                                    borderRadius: '3px',
+                                    fontSize: '10px',
+                                    fontWeight: 'bold',
+                                    background: inv.paymentMethod === 'Credit' ? '#fef3c7' : '#e0f2fe',
+                                    color: inv.paymentMethod === 'Credit' ? '#92400e' : '#0369a1'
+                                  }}>
+                                    {inv.paymentMethod || inv.paidBy || 'Cash'}
+                                  </span>
+                                </td>
+                                <td style={{ textAlign: 'right', fontWeight: 'bold' }}>
+                                  {Number(inv.totalAmount || inv.total || 0).toFixed(2)}
+                                </td>
+                                <td style={{ textAlign: 'right', color: Number(inv.dueAmount || 0) > 0 ? '#b91c1c' : '#15803d', fontWeight: 'bold' }}>
+                                  {Number(inv.dueAmount || 0).toFixed(2)}
+                                </td>
+                                <td style={{ textAlign: 'center' }}>
+                                  <button
+                                    type="button"
+                                    className="invoice-btn-classic"
+                                    style={{ height: '20px', minWidth: '45px', padding: '0 4px', fontSize: '11px' }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleSelectInvoiceFromLookup(inv);
+                                    }}
+                                  >
+                                    Select
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <table className="invoice-lookup-table">
+                        <thead>
+                          <tr>
+                            <th style={{ width: '40px', textAlign: 'center' }}>#</th>
+                            <th style={{ width: '100px' }}>Code</th>
+                            <th>Description</th>
+                            <th style={{ width: '95px' }}>Category</th>
+                            <th style={{ width: '85px', textAlign: 'right' }}>Price</th>
+                            <th style={{ width: '85px', textAlign: 'right' }}>Cost</th>
+                            <th style={{ width: '65px', textAlign: 'center' }}>Stock</th>
+                            <th style={{ width: '60px', textAlign: 'center' }}>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredItems.length === 0 ? (
+                            <tr>
+                              <td colSpan="8" style={{ textAlign: 'center', padding: '16px', color: '#666' }}>
+                                No items found matching "{lookupModal.search}"
+                              </td>
+                            </tr>
+                          ) : (
+                            pagedItems.map((i, idx) => (
+                              <tr key={i._id || i.code} onClick={() => handleSelectItemFromLookup(i)}>
+                                <td style={{ textAlign: 'center', color: '#666' }}>
+                                  {(lookupPage - 1) * ITEMS_PER_PAGE + idx + 1}
+                                </td>
+                                <td style={{ fontWeight: 'bold', color: '#000080' }}>{i.code}</td>
+                                <td>{i.description}</td>
+                                <td>{i.category || '-'}</td>
+                                <td style={{ textAlign: 'right' }}>
+                                  {Number(i.finalSellingPrice || i.sellingPrice || 0).toFixed(2)}
+                                </td>
+                                <td style={{ textAlign: 'right' }}>
+                                  {Number(i.lastGrnPrice || i.averageCost || 0).toFixed(2)}
+                                </td>
+                                <td style={{ textAlign: 'center', fontWeight: 'bold' }}>{i.quantity || 0}</td>
+                                <td style={{ textAlign: 'center' }}>
+                                  <button
+                                    type="button"
+                                    className="invoice-btn-classic"
+                                    style={{ height: '20px', minWidth: '45px', padding: '0 4px', fontSize: '11px' }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleSelectItemFromLookup(i);
+                                    }}
+                                  >
+                                    Select
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                </div>
+                <div className="invoice-modal-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                    {lookupModal.type === 'item' && totalLookupPages > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          className="invoice-btn-classic"
+                          disabled={lookupPage <= 1}
+                          onClick={() => setLookupPage((p) => Math.max(1, p - 1))}
+                          style={{ padding: '2px 8px', fontSize: '11px' }}
+                        >
+                          ◀ Previous
+                        </button>
+                        <span style={{ fontSize: '11px', color: '#333' }}>
+                          Page <strong>{lookupPage}</strong> of <strong>{totalLookupPages}</strong>
+                        </span>
+                        <button
+                          type="button"
+                          className="invoice-btn-classic"
+                          disabled={lookupPage >= totalLookupPages}
+                          onClick={() => setLookupPage((p) => Math.min(totalLookupPages, p + 1))}
+                          style={{ padding: '2px 8px', fontSize: '11px' }}
+                        >
+                          Next ▶
+                        </button>
+                      </>
+                    )}
+                  </div>
                   <button
                     type="button"
                     className="invoice-btn-classic"
-                    style={{ fontSize: '11px', padding: '3px 8px' }}
-                    onClick={() => {
-                      setAltModalOpen(false);
-                      navigate('/alternative-product');
-                    }}
-                    title="Manage alternative product relationships in Master Files"
+                    onClick={() => setLookupModal({ isOpen: false, type: null, title: '', search: '' })}
                   >
-                    Manage Alternatives
+                    Close
                   </button>
                 </div>
               </div>
+            </div>
+          )}
 
-              {/* Search Filter input */}
-              <div style={{ display: 'flex', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
-                <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#000080' }}>Search:</span>
-                <input
-                  type="text"
-                  className="sofast-input"
-                  style={{ flex: 1, padding: '3px 6px' }}
-                  placeholder="Filter alternatives by code, description, or location..."
-                  value={altSearchQuery}
-                  onChange={(e) => setAltSearchQuery(e.target.value)}
-                  autoFocus
-                />
-                {altSearchQuery && (
+          {/* Invoice Note Modal */}
+          {noteModalOpen && (
+            <div className="invoice-modal-overlay" onClick={handleCloseNoteModal}>
+              <div
+                className="invoice-modal-window"
+                style={{ width: '640px', maxWidth: '96vw' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="invoice-modal-titlebar">
+                  <span>Invoice Note</span>
                   <button
                     type="button"
-                    className="sofast-btn"
-                    style={{ padding: '2px 8px', fontSize: '11px' }}
-                    onClick={() => setAltSearchQuery('')}
+                    className="control-btn close"
+                    style={{ width: '24px', height: '20px' }}
+                    onClick={handleCloseNoteModal}
+                    title="Close dialog"
+                  >
+                    &#x2715;
+                  </button>
+                </div>
+
+                <div className="invoice-modal-body" style={{ padding: '16px', gap: '12px' }}>
+                  <div
+                    style={{
+                      background: '#ffffff',
+                      border: '1px solid #7f9db9',
+                      padding: '14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '12px',
+                      fontSize: '13px',
+                    }}
+                  >
+                    {/* Customer Name */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontWeight: 600, color: '#000080' }}>Customer Name:</span>
+                      <span style={{ fontWeight: 'bold', fontSize: '13px', color: '#000000' }}>
+                        {invoiceHeader.customerName || 'Walk In Customer'}
+                        {invoiceHeader.customerCode ? ` (${invoiceHeader.customerCode})` : ''}
+                      </span>
+                    </div>
+
+                    {/* Invoice Number */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontWeight: 600, color: '#000080' }}>Invoice Number:</span>
+                      <span style={{ fontWeight: 'bold', fontSize: '13px', color: '#005bb7' }}>
+                        {invoiceHeader.invoiceNumber || 'Draft (New Invoice)'}
+                      </span>
+                    </div>
+
+                    {/* Note / Customer Details */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '4px' }}>
+                      <label htmlFor="invoice-note-textarea" style={{ fontWeight: 600, color: '#000080', fontSize: '13px' }}>
+                        Note / Customer Details:
+                      </label>
+                      <textarea
+                        id="invoice-note-textarea"
+                        ref={noteTextareaRef}
+                        rows={10}
+                        className="invoice-input"
+                        style={{
+                          width: '100%',
+                          minHeight: '220px',
+                          padding: '8px 10px',
+                          fontSize: '13px',
+                          lineHeight: 1.5,
+                          fontFamily: 'inherit',
+                          resize: 'vertical',
+                          boxSizing: 'border-box',
+                        }}
+                        placeholder="Enter delivery instructions, special requests, or customer details..."
+                        value={noteInputText}
+                        onChange={(e) => setNoteInputText(e.target.value)}
+                        autoFocus
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ fontSize: '11px', color: '#555555', fontStyle: 'italic', lineHeight: 1.3 }}>
+                    * This note is associated with this specific invoice and does not affect inventory stock, prices, or Customer Master records.
+                  </div>
+                </div>
+
+                <div className="invoice-modal-footer">
+                  <button
+                    type="button"
+                    className="invoice-btn-classic"
+                    onClick={handleClearNoteModal}
+                    style={{ minWidth: '70px', height: '26px' }}
+                    title="Clear note text"
                   >
                     Clear
                   </button>
-                )}
+                  <button
+                    type="button"
+                    className="invoice-btn-classic"
+                    onClick={handleCloseNoteModal}
+                    style={{ minWidth: '70px', height: '26px' }}
+                    title="Cancel without saving"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="invoice-btn-classic"
+                    onClick={handleSaveNoteModal}
+                    disabled={savingNote}
+                    style={{ fontWeight: 'bold', minWidth: '95px', height: '26px' }}
+                    title="Save note to invoice"
+                  >
+                    {savingNote ? 'Saving...' : 'Save Note'}
+                  </button>
+                </div>
               </div>
+            </div>
+          )}
 
-              {/* Table of Alternatives */}
+          {/* Calculate Discount Modal (Common Discount for All Eligible Items) */}
+          {discountModalOpen && (
+            <div className="invoice-modal-overlay" onClick={handleCloseDiscountModal}>
               <div
+                className="invoice-modal-window"
+                style={{ width: '420px', maxWidth: '95vw' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="invoice-modal-titlebar">
+                  <span>Calculate Discount</span>
+                  <button
+                    type="button"
+                    className="control-btn close"
+                    style={{ width: '24px', height: '20px' }}
+                    onClick={handleCloseDiscountModal}
+                    title="Close dialog"
+                  >
+                    &#x2715;
+                  </button>
+                </div>
+                <div className="invoice-modal-body" style={{ padding: '14px', gap: '10px' }}>
+                  <div
+                    style={{
+                      background: '#ffffff',
+                      border: '1px solid #7f9db9',
+                      padding: '12px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                      fontSize: '12px',
+                    }}
+                  >
+                    {/* Current Invoice Subtotal */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontWeight: 600, color: '#000080' }}>Current Invoice Subtotal:</span>
+                      <span style={{ fontWeight: 'bold', fontSize: '13px', color: '#000000' }}>
+                        Rs. {discountCalculationSummary.eligibleGrossSubTotal.toLocaleString('en-US', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </span>
+                    </div>
+
+                    {/* Discount Percentage Input */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <label htmlFor="discount-pct-input" style={{ fontWeight: 600, color: '#000080' }}>
+                        Discount Percentage (%):
+                      </label>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <input
+                          id="discount-pct-input"
+                          ref={discountInputRef}
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="any"
+                          value={discountInputPercentage}
+                          onChange={(e) => handleDiscountPercentageInputChange(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleApplyDiscountModal();
+                            if (e.key === 'Escape') handleCloseDiscountModal();
+                          }}
+                          className="invoice-input"
+                          style={{
+                            width: '90px',
+                            textAlign: 'right',
+                            padding: '3px 6px',
+                            fontWeight: 'bold',
+                            borderColor: discountInputError ? '#d32f2f' : '#7f9db9',
+                          }}
+                          placeholder="0.00"
+                          autoFocus
+                        />
+                        <span style={{ fontWeight: 'bold' }}>%</span>
+                      </div>
+                    </div>
+
+                    {/* Validation Error Message */}
+                    {discountInputError && (
+                      <div style={{ color: '#d32f2f', fontSize: '11px', textAlign: 'right', marginTop: '-4px' }}>
+                        {discountInputError}
+                      </div>
+                    )}
+
+                    {/* Calculated Discount Amount */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        borderTop: '1px dashed #cccccc',
+                        paddingTop: '8px',
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, color: '#8b0000' }}>Calculated Discount Amount:</span>
+                      <span style={{ fontWeight: 'bold', fontSize: '13px', color: '#8b0000' }}>
+                        - Rs. {discountCalculationSummary.calculatedDiscountAmount.toLocaleString('en-US', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </span>
+                    </div>
+
+                    {/* New Net Total */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        borderTop: '2px solid #005bb7',
+                        paddingTop: '8px',
+                      }}
+                    >
+                      <span style={{ fontWeight: 700, fontSize: '13px', color: '#000080' }}>New Net Total:</span>
+                      <span style={{ fontWeight: 800, fontSize: '14px', color: '#005bb7' }}>
+                        Rs. {discountCalculationSummary.newNetTotal.toLocaleString('en-US', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Informative notice */}
+                  <div style={{ fontSize: '11px', color: '#555555', fontStyle: 'italic', lineHeight: 1.3 }}>
+                    * Applies to {discountCalculationSummary.eligibleCount} eligible item{discountCalculationSummary.eligibleCount === 1 ? '' : 's'}, replacing previous individual discounts.
+                    {discountCalculationSummary.nonEligibleCount > 0 && ` (${discountCalculationSummary.nonEligibleCount} Labour/delivery charge line excluded)`}
+                  </div>
+                </div>
+
+                <div className="invoice-modal-footer">
+                  <button
+                    type="button"
+                    className="invoice-btn-classic"
+                    onClick={handleClearDiscountModal}
+                    title="Clear discount percentage"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    className="invoice-btn-classic"
+                    onClick={handleCloseDiscountModal}
+                    title="Cancel and close dialog"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="invoice-btn-classic"
+                    onClick={handleApplyDiscountModal}
+                    style={{ fontWeight: 'bold' }}
+                    title="Apply discount percentage to all eligible invoice items"
+                  >
+                    Apply Discount
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Invoice Receipt / Cash Invoice / Return Bill Preview Modal */}
+          {previewModalOpen && (
+            <div className="invoice-modal-overlay">
+              <div
+                className="invoice-modal-window"
                 style={{
-                  maxHeight: '280px',
-                  overflowY: 'auto',
-                  border: '1px solid #7f9db9',
-                  background: '#ffffff',
+                  width: isReturnPrintMode || printFormat === '80mm' ? '410px' : '860px',
+                  maxWidth: '98vw',
+                  transition: 'width 0.2s ease',
                 }}
               >
-                <table className="sofast-classic-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
-                  <thead>
-                    <tr style={{ background: '#005bb7', color: '#ffffff', position: 'sticky', top: 0, zIndex: 1 }}>
-                      <th style={{ padding: '5px 8px', textAlign: 'left', border: '1px solid #004488' }}>Item Code</th>
-                      <th style={{ padding: '5px 8px', textAlign: 'left', border: '1px solid #004488' }}>Item Description</th>
-                      <th style={{ padding: '5px 8px', textAlign: 'right', border: '1px solid #004488', width: '125px' }}>Available Quantity</th>
-                      <th style={{ padding: '5px 8px', textAlign: 'right', border: '1px solid #004488', width: '110px' }}>Selling Price</th>
-                      <th style={{ padding: '5px 8px', textAlign: 'left', border: '1px solid #004488', width: '110px' }}>Location</th>
-                      <th style={{ padding: '5px 8px', textAlign: 'center', border: '1px solid #004488', width: '100px' }}>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredAltProducts.length === 0 ? (
-                      <tr>
-                        <td colSpan="6" style={{ textAlign: 'center', padding: '24px', color: '#666', fontStyle: 'italic', fontSize: '13px' }}>
-                          No alternative items available.
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredAltProducts.map((alt, idx) => {
-                        const stockNum = Number(alt.stock !== undefined ? alt.stock : (alt.quantity || 0));
-                        const hasStock = stockNum > 0;
-                        const isHighlighted = altHighlightedIndex === idx;
-                        return (
-                          <tr
-                            key={alt.code}
-                            style={{
-                              borderBottom: '1px solid #dcdcdc',
-                              background: isHighlighted ? '#e0efff' : (hasStock ? '#f9fff9' : '#fff9f9'),
-                              cursor: 'pointer',
-                            }}
-                            onClick={() => setAltHighlightedIndex(idx)}
-                            onDoubleClick={() => handleSelectAlternativeProduct(alt)}
-                          >
-                            <td style={{ padding: '5px 8px', fontWeight: 'bold', color: '#000080' }}>{alt.code}</td>
-                            <td style={{ padding: '5px 8px' }}>{alt.description}</td>
-                            <td
-                              style={{
-                                padding: '5px 8px',
-                                textAlign: 'right',
-                                fontWeight: 'bold',
-                                color: hasStock ? '#008000' : '#cc0000',
-                              }}
-                            >
-                              {stockNum}
-                            </td>
-                            <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 'bold' }}>
-                              {Number(alt.price || alt.sellingPrice || 0).toLocaleString('en-US', {
-                                minimumFractionDigits: 2,
-                                maximumFractionDigits: 2,
-                              })}
-                            </td>
-                            <td style={{ padding: '5px 8px', color: '#555' }}>{alt.location || 'Main Store'}</td>
-                            <td style={{ padding: '3px 8px', textAlign: 'center' }}>
-                              <button
-                                type="button"
-                                className="invoice-btn-classic"
-                                style={{
-                                  padding: '2px 8px',
-                                  fontSize: '11px',
-                                  fontWeight: 'bold',
-                                  backgroundColor: hasStock ? '#0055ea' : '#777777',
-                                  color: '#ffffff',
-                                }}
-                                onClick={() => handleSelectAlternativeProduct(alt)}
-                                title={hasStock ? 'Select this alternative item' : 'Select this item (0 stock)'}
-                              >
-                                {altModalTargetIndex >= 0 ? 'Replace Line' : 'Select'}
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
+                <div className="invoice-modal-titlebar">
+                  <span>
+                    {isReturnPrintMode
+                      ? `Return Bill Preview — Original Invoice #${lastProcessedReturn?.originalInvoiceNumber || '-'}`
+                      : `${printFormat === 'a4' ? 'A4 Cash Invoice Preview' : '80mm Thermal Receipt Preview'} - Invoice #${invoiceHeader.invoiceNumber || '-'}`}
+                  </span>
+                  <button
+                    type="button"
+                    className="control-btn close"
+                    style={{ width: '24px', height: '20px' }}
+                    onClick={() => {
+                      setPreviewModalOpen(false);
+                      setIsReturnPrintMode(false);
+                    }}
+                  >
+                    &#x2715;
+                  </button>
+                </div>
+
+                {/* Print Format Selector (80mm vs A4) */}
+                {!isReturnPrintMode && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '8px 12px',
+                      background: '#ece9d8',
+                      borderBottom: '1px solid #7f9db9',
+                    }}
+                  >
+                    <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#002D62' }}>Print Format:</span>
+                    <button
+                      type="button"
+                      className="invoice-btn-classic"
+                      style={{
+                        padding: '3px 12px',
+                        fontWeight: printFormat === '80mm' ? 'bold' : 'normal',
+                        backgroundColor: printFormat === '80mm' ? '#002D62' : '#ece9d8',
+                        color: printFormat === '80mm' ? '#ffffff' : '#000000',
+                      }}
+                      onClick={() => {
+                        setPrintFormat('80mm');
+                        localStorage.setItem('sofast_print_format', '80mm');
+                      }}
+                      title="Switch to 80mm compact thermal receipt format"
+                    >
+                      🖨️ 80mm Thermal Receipt
+                    </button>
+                    <button
+                      type="button"
+                      className="invoice-btn-classic"
+                      style={{
+                        padding: '3px 12px',
+                        fontWeight: printFormat === 'a4' ? 'bold' : 'normal',
+                        backgroundColor: printFormat === 'a4' ? '#002D62' : '#ece9d8',
+                        color: printFormat === 'a4' ? '#ffffff' : '#000000',
+                      }}
+                      onClick={() => {
+                        setPrintFormat('a4');
+                        localStorage.setItem('sofast_print_format', 'a4');
+                      }}
+                      title="Switch to full A4 Cash Invoice layout"
+                    >
+                      📄 A4 Cash Invoice
+                    </button>
+                  </div>
+                )}
+
+                <div
+                  className="invoice-modal-body"
+                  style={{
+                    background: '#808080',
+                    display: 'flex',
+                    justifyContent: 'center',
+                    padding: '12px',
+                    maxHeight: '75vh',
+                    overflowY: 'auto',
+                  }}
+                >
+                  {isReturnPrintMode && lastProcessedReturn
+                    ? renderReturnThermalReceiptContent()
+                    : printFormat === 'a4'
+                      ? renderA4CashInvoiceContent()
+                      : renderThermalReceiptContent()}
+                </div>
+
+                <div className="invoice-modal-footer">
+                  <button
+                    type="button"
+                    className="invoice-btn-classic"
+                    style={{ fontWeight: 'bold' }}
+                    onClick={isReturnPrintMode ? () => handlePrintReturnBill() : () => handlePrint(printFormat)}
+                  >
+                    {isReturnPrintMode
+                      ? 'Print Return Bill'
+                      : `Print ${printFormat === 'a4' ? 'A4 Cash Invoice' : '80mm Receipt'}`}
+                  </button>
+                  <button
+                    type="button"
+                    className="invoice-btn-classic"
+                    onClick={() => {
+                      setPreviewModalOpen(false);
+                      setIsReturnPrintMode(false);
+                    }}
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
             </div>
-            <div className="invoice-modal-footer">
-              <button
-                type="button"
-                className="invoice-btn-classic"
-                onClick={() => setAltModalOpen(false)}
+          )}
+
+          {/* Full-size Product Image Modal for Customer Preview */}
+          {isImageModalOpen && activePreviewItem?.image && (
+            <div className="invoice-modal-overlay" onClick={() => setIsImageModalOpen(false)}>
+              <div
+                className="invoice-modal-window sofast-img-preview-modal"
+                onClick={(e) => e.stopPropagation()}
+                style={{ width: '560px', maxWidth: '95vw' }}
               >
-                Close
-              </button>
+                <div className="invoice-modal-titlebar">
+                  <span>📷 Product Photo - {activePreviewItem.code} ({activePreviewItem.description})</span>
+                  <button
+                    type="button"
+                    className="control-btn close"
+                    style={{ width: '26px', height: '22px' }}
+                    onClick={() => setIsImageModalOpen(false)}
+                  >
+                    &#x2715;
+                  </button>
+                </div>
+                <div className="sofast-modal-img-body">
+                  <img
+                    src={activePreviewItem.image}
+                    alt={activePreviewItem.description}
+                    className="sofast-modal-full-img"
+                  />
+                  <div className="sofast-modal-img-footer-details">
+                    <div className="sofast-modal-code-desc">
+                      <span className="sofast-modal-code">{activePreviewItem.code}</span>
+                      <span className="sofast-modal-desc">{activePreviewItem.description}</span>
+                    </div>
+                    <div className="sofast-modal-price-stock">
+                      <span className="sofast-modal-price">
+                        Price: Rs. {Number(activePreviewItem.sellingPrice || activePreviewItem.finalSellingPrice || activePreviewItem.price || 0).toFixed(2)}
+                      </span>
+                      <span className="sofast-modal-stock">
+                        Available Stock: {activePreviewItem.quantity !== undefined ? activePreviewItem.quantity : (activePreviewItem.stockInHand || '0')}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div className="invoice-modal-footer">
+                  <button
+                    type="button"
+                    className="invoice-btn-classic"
+                    onClick={() => setIsImageModalOpen(false)}
+                  >
+                    Close Preview
+                  </button>
+                </div>
+              </div>
             </div>
+          )}
+
+          {/* Alternative Products Modal */}
+          {altModalOpen && (
+            <div className="invoice-modal-overlay" onClick={() => setAltModalOpen(false)}>
+              <div
+                className="invoice-modal-window"
+                onClick={(e) => e.stopPropagation()}
+                style={{ width: '740px', maxWidth: '96vw' }}
+              >
+                <div className="invoice-modal-titlebar">
+                  <span>🔄 Alternative Products for Item #{itemEntry.code || '-'}</span>
+                  <button
+                    type="button"
+                    className="control-btn close"
+                    style={{ width: '24px', height: '20px' }}
+                    onClick={() => setAltModalOpen(false)}
+                  >
+                    &#x2715;
+                  </button>
+                </div>
+                <div className="invoice-modal-body" style={{ padding: '12px', background: '#ece9d8' }}>
+                  {/* Header Box: Current Item details */}
+                  <div
+                    style={{
+                      background: '#ffffff',
+                      border: '1px solid #7f9db9',
+                      padding: '8px 12px',
+                      marginBottom: '10px',
+                      fontSize: '12px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <div>
+                      <strong>Current Item:</strong>{' '}
+                      <span style={{ color: '#000080', fontWeight: 'bold' }}>{itemEntry.code}</span>
+                      {itemEntry.description && ` — ${itemEntry.description}`}
+                      <div style={{ fontSize: '11px', color: '#555', marginTop: '2px' }}>
+                        Location: <strong>{itemEntry.location || 'Main Store'}</strong> | Available Stock:{' '}
+                        <span style={{ color: Number(itemEntry.availableQty || 0) > 0 ? '#008000' : '#cc0000', fontWeight: 'bold' }}>
+                          {itemEntry.availableQty !== undefined && itemEntry.availableQty !== '' ? itemEntry.availableQty : 0}
+                        </span>
+                      </div>
+                    </div>
+                    <div>
+                      <button
+                        type="button"
+                        className="invoice-btn-classic"
+                        style={{ fontSize: '11px', padding: '3px 8px' }}
+                        onClick={() => {
+                          setAltModalOpen(false);
+                          navigate('/alternative-product');
+                        }}
+                        title="Manage alternative product relationships in Master Files"
+                      >
+                        Manage Alternatives
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Search Filter input */}
+                  <div style={{ display: 'flex', alignItems: 'center', marginBottom: '8px', gap: '8px' }}>
+                    <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#000080' }}>Search:</span>
+                    <input
+                      type="text"
+                      className="sofast-input"
+                      style={{ flex: 1, padding: '3px 6px' }}
+                      placeholder="Filter alternatives by code, description, or location..."
+                      value={altSearchQuery}
+                      onChange={(e) => setAltSearchQuery(e.target.value)}
+                      autoFocus
+                    />
+                    {altSearchQuery && (
+                      <button
+                        type="button"
+                        className="sofast-btn"
+                        style={{ padding: '2px 8px', fontSize: '11px' }}
+                        onClick={() => setAltSearchQuery('')}
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Table of Alternatives */}
+                  <div
+                    style={{
+                      maxHeight: '280px',
+                      overflowY: 'auto',
+                      border: '1px solid #7f9db9',
+                      background: '#ffffff',
+                    }}
+                  >
+                    <table className="sofast-classic-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                      <thead>
+                        <tr style={{ background: '#005bb7', color: '#ffffff', position: 'sticky', top: 0, zIndex: 1 }}>
+                          <th style={{ padding: '5px 8px', textAlign: 'left', border: '1px solid #004488' }}>Item Code</th>
+                          <th style={{ padding: '5px 8px', textAlign: 'left', border: '1px solid #004488' }}>Item Description</th>
+                          <th style={{ padding: '5px 8px', textAlign: 'right', border: '1px solid #004488', width: '125px' }}>Available Quantity</th>
+                          <th style={{ padding: '5px 8px', textAlign: 'right', border: '1px solid #004488', width: '110px' }}>Selling Price</th>
+                          <th style={{ padding: '5px 8px', textAlign: 'left', border: '1px solid #004488', width: '110px' }}>Location</th>
+                          <th style={{ padding: '5px 8px', textAlign: 'center', border: '1px solid #004488', width: '100px' }}>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredAltProducts.length === 0 ? (
+                          <tr>
+                            <td colSpan="6" style={{ textAlign: 'center', padding: '24px', color: '#666', fontStyle: 'italic', fontSize: '13px' }}>
+                              No alternative items available.
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredAltProducts.map((alt, idx) => {
+                            const stockNum = Number(alt.stock !== undefined ? alt.stock : (alt.quantity || 0));
+                            const hasStock = stockNum > 0;
+                            const isHighlighted = altHighlightedIndex === idx;
+                            return (
+                              <tr
+                                key={alt.code}
+                                style={{
+                                  borderBottom: '1px solid #dcdcdc',
+                                  background: isHighlighted ? '#e0efff' : (hasStock ? '#f9fff9' : '#fff9f9'),
+                                  cursor: 'pointer',
+                                }}
+                                onClick={() => setAltHighlightedIndex(idx)}
+                                onDoubleClick={() => handleSelectAlternativeProduct(alt)}
+                              >
+                                <td style={{ padding: '5px 8px', fontWeight: 'bold', color: '#000080' }}>{alt.code}</td>
+                                <td style={{ padding: '5px 8px' }}>{alt.description}</td>
+                                <td
+                                  style={{
+                                    padding: '5px 8px',
+                                    textAlign: 'right',
+                                    fontWeight: 'bold',
+                                    color: hasStock ? '#008000' : '#cc0000',
+                                  }}
+                                >
+                                  {stockNum}
+                                </td>
+                                <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 'bold' }}>
+                                  {Number(alt.price || alt.sellingPrice || 0).toLocaleString('en-US', {
+                                    minimumFractionDigits: 2,
+                                    maximumFractionDigits: 2,
+                                  })}
+                                </td>
+                                <td style={{ padding: '5px 8px', color: '#555' }}>{alt.location || 'Main Store'}</td>
+                                <td style={{ padding: '3px 8px', textAlign: 'center' }}>
+                                  <button
+                                    type="button"
+                                    className="invoice-btn-classic"
+                                    style={{
+                                      padding: '2px 8px',
+                                      fontSize: '11px',
+                                      fontWeight: 'bold',
+                                      backgroundColor: hasStock ? '#0055ea' : '#777777',
+                                      color: '#ffffff',
+                                    }}
+                                    onClick={() => handleSelectAlternativeProduct(alt)}
+                                    title={hasStock ? 'Select this alternative item' : 'Select this item (0 stock)'}
+                                  >
+                                    {altModalTargetIndex >= 0 ? 'Replace Line' : 'Select'}
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                <div className="invoice-modal-footer">
+                  <button
+                    type="button"
+                    className="invoice-btn-classic"
+                    onClick={() => setAltModalOpen(false)}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* DEDICATED MANUAL INVOICE MODAL DIALOG */}
+          {manualInvoiceModalOpen && (
+            <ErrorBoundary
+              title="Manual Invoice Form Error"
+              onReset={() => setManualInvoiceModalOpen(false)}
+            >
+              <ManualInvoice
+                isModal={true}
+                onClose={() => setManualInvoiceModalOpen(false)}
+                onInvoiceSaved={(savedDoc) => {
+                  showNotification(
+                    `Manual Invoice '${savedDoc?.invoiceNumber || ''}' saved successfully!`,
+                    'success'
+                  );
+                }}
+              />
+            </ErrorBoundary>
+          )}
+
+          {/* DEDICATED PRINT AREA FOR 80MM THERMAL RECEIPT */}
+          <div id="thermal-receipt-print-area">
+            {isReturnPrintMode && lastProcessedReturn
+              ? renderReturnThermalReceiptContent()
+              : renderThermalReceiptContent()}
+          </div>
+
+          {/* DEDICATED PRINT AREA FOR A4 CASH INVOICE */}
+          <div id="a4-invoice-print-area">
+            {renderA4CashInvoiceContent()}
           </div>
         </div>
-      )}
-
-      {/* DEDICATED MANUAL INVOICE MODAL DIALOG */}
-      {manualInvoiceModalOpen && (
-        <ErrorBoundary
-          title="Manual Invoice Form Error"
-          onReset={() => setManualInvoiceModalOpen(false)}
-        >
-          <ManualInvoice
-            isModal={true}
-            onClose={() => setManualInvoiceModalOpen(false)}
-            onInvoiceSaved={(savedDoc) => {
-              showNotification(
-                `Manual Invoice '${savedDoc?.invoiceNumber || ''}' saved successfully!`,
-                'success'
-              );
-            }}
-          />
-        </ErrorBoundary>
-      )}
-
-      {/* DEDICATED PRINT AREA FOR 80MM THERMAL RECEIPT */}
-      <div id="thermal-receipt-print-area">
-        {isReturnPrintMode && lastProcessedReturn
-          ? renderReturnThermalReceiptContent()
-          : renderThermalReceiptContent()}
-      </div>
-
-      {/* DEDICATED PRINT AREA FOR A4 CASH INVOICE */}
-      <div id="a4-invoice-print-area">
-        {renderA4CashInvoiceContent()}
-      </div>
-    </div>
-  );
+        );
 }
 
-export default Invoice;
+        export default Invoice;

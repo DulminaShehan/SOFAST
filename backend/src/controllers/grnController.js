@@ -390,6 +390,7 @@ export const createGrn = async (req, res, next) => {
       useBarcode = false,
       lineItems = [],
       date,
+      payDate,
       remark = '',
       isPosted = false,
     } = req.body;
@@ -527,6 +528,17 @@ export const createGrn = async (req, res, next) => {
     }
 
     const grnDate = date ? new Date(date) : new Date();
+    let parsedPayDate = null;
+    if (payDate !== undefined && payDate !== null && String(payDate).trim() !== '') {
+      const d = new Date(payDate);
+      if (isNaN(d.getTime())) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid Pay Date format',
+        });
+      }
+      parsedPayDate = d;
+    }
     const formattedDateStr = grnDate.toISOString().split('T')[0];
     const willPost = Boolean(isPosted);
 
@@ -549,8 +561,10 @@ export const createGrn = async (req, res, next) => {
       returnValue: 0,
       isPosted: willPost,
       paymentStatus: 'pending',
+      amountPaid: 0,
       status: willPost ? 'active' : 'draft',
       date: grnDate,
+      payDate: parsedPayDate,
       remark,
     });
 
@@ -637,6 +651,7 @@ export const updateGrn = async (req, res, next) => {
       useBarcode,
       lineItems = [],
       date,
+      payDate,
       remark,
       isPosted,
     } = req.body;
@@ -812,6 +827,20 @@ export const updateGrn = async (req, res, next) => {
     if (useBarcode !== undefined) grn.useBarcode = Boolean(useBarcode);
     if (remark !== undefined) grn.remark = remark;
     if (date !== undefined) grn.date = grnDate;
+    if (payDate !== undefined) {
+      if (payDate === null || String(payDate).trim() === '') {
+        grn.payDate = null;
+      } else {
+        const d = new Date(payDate);
+        if (isNaN(d.getTime())) {
+          return res.status(400).json({
+            success: false,
+            message: 'Invalid Pay Date format',
+          });
+        }
+        grn.payDate = d;
+      }
+    }
 
     grn.lineItems = processedLineItems;
     grn.grnValue = totalGrnValue;
