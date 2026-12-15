@@ -1743,3 +1743,256 @@ b.wc-bal-paid {
   .wc-orig .wc-balance-row { padding: 1px 0; }
   .wc-info > strong { font-size: 12.5px; min-height: 16px; }
 }
+
+/* =====================================================================
+   Warranty Remaining Balance — by customer, details dialog, cheque details
+   ===================================================================== */
+.wc-bal-view {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.wc-bal-view-label {
+  margin-right: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--wc-blue-dark);
+}
+
+.wc-bal-view-btn {
+  height: 26px;
+  padding: 0 14px;
+  border: 1px solid #a9bcd6;
+  border-radius: 3px;
+  background: #fff;
+  color: var(--wc-blue-dark);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wc-bal-view-btn:hover { background: var(--wc-hover); }
+
+.wc-bal-view-btn.active {
+  background: var(--wc-blue);
+  border-color: var(--wc-blue-dark);
+  color: #fff;
+}
+
+.wc-bal-view-note {
+  margin-left: auto;
+  font-size: 11px;
+  color: #5b6b80;
+}
+
+.wc-cbal-filters {
+  grid-template-columns: minmax(170px, 1fr) minmax(170px, 1.2fr) minmax(160px, 1.2fr) 140px 140px auto;
+}
+
+.wc-cbal-kpis {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.wc-cbal-kpi-count strong {
+  color: var(--wc-blue-dark);
+}
+
+.wc-bal-sub {
+  display: block;
+  font-size: 10.5px;
+  line-height: 1.1;
+  color: #5b6b80;
+  font-weight: 400;
+}
+
+.wc-cbal-table td.wc-ellipsis {
+  max-width: 220px;
+}
+
+span.wc-bal-due, strong.wc-bal-due { color: #c62828; }
+span.wc-bal-paid, strong.wc-bal-paid { color: #1d7a3a; }
+
+/* Customer details dialog */
+.wc-cdetail {
+  width: min(1120px, 95vw);
+}
+
+.wc-cdetail .wc-modal-table {
+  max-height: 52vh;
+}
+
+.wc-cdetail-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.wc-cdetail-head > span {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 10px;
+  border: 1px solid var(--wc-border);
+  border-radius: 3px;
+  background: #f5f8fc;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-cdetail-head em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #5b6b80;
+}
+
+.wc-cdetail-note {
+  margin-top: 8px;
+  font-size: 11px;
+  color: #5b6b80;
+}
+
+@media (max-width: 1400px) {
+  .wc-cbal-filters { grid-template-columns: minmax(150px, 1fr) minmax(150px, 1.1fr) minmax(140px, 1fr) 132px 132px auto; }
+  .wc-cbal-filters .wc-filter-buttons { grid-column: auto; }
+  .wc-cbal-kpis .wc-bal-kpi span { font-size: 10.5px; }
+  .wc-cbal-table td.wc-ellipsis { max-width: 160px; }
+}
+
+/* Open Claim lookup (claim tab title) */
+.wc-title-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wc-open-claim {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.wc-open-claim .wc-input {
+  width: 130px;
+  height: 22px;
+}
+
+.wc-open-claim .wc-btn {
+  height: 22px;
+  padding: 0 10px;
+}
+
+/* Customer balance: Status column */
+.wc-bal-status {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid;
+  white-space: nowrap;
+}
+
+.wc-bal-status-due { color: #b71c1c; background: #fdecec; border-color: #ef9a9a; }
+.wc-bal-status-paid { color: #1d7a3a; background: #e6f4ea; border-color: #8fcca1; }
+.wc-bal-status-na { color: #5b6b80; background: #f1f4f8; border-color: #c5d0de; }
+
+.wc-cbal-kpi-due strong { color: #c62828; }
+
+.wc-cdetail-invoices {
+  max-width: 340px;
+}
+
+.wc-cdetail-head > span.wc-cdetail-invoices {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-block;
+}
+
+.wc-cdetail-head > span.wc-cdetail-invoices em {
+  display: block;
+}
+
+/* ===== Receive Warranty Payment tab ===== */
+.wc-pay-box {
+  width: 460px;
+}
+
+.wc-pay-dropdown {
+  width: 760px;
+}
+
+.wc-pay-info {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px 8px;
+  padding: 2px 12px 9px;
+}
+
+.wc-pay-info .wc-info small {
+  font-size: 10.5px;
+  color: #8a5a00;
+}
+
+.wc-pay-remaining.is-due { background: #fdecec; border-color: #ef9a9a; }
+.wc-pay-remaining.is-due > strong { color: #c62828; }
+.wc-pay-remaining.is-paid { background: #e6f4ea; border-color: #8fcca1; }
+.wc-pay-remaining.is-paid > strong { color: #1d7a3a; }
+
+.wc-pay-fields {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) 150px minmax(190px, 1.3fr) minmax(140px, 1fr) minmax(170px, 1.2fr);
+  gap: 8px 12px;
+  align-items: end;
+  padding: 6px 12px 4px;
+}
+
+.wc-pay-fields-2 {
+  grid-template-columns: 150px minmax(240px, 2fr) minmax(220px, 1.5fr);
+  padding-top: 2px;
+  padding-bottom: 8px;
+}
+
+.wc-pay-after {
+  align-self: center;
+  font-size: 12px;
+  color: #33475f;
+  white-space: nowrap;
+}
+
+.wc-pay-after strong {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-pay-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--wc-grid);
+  background: #f5f8fc;
+}
+
+.wc-pay-actions .wc-btn-primary {
+  min-width: 130px;
+}
+
+.wc-pay-note {
+  margin-left: auto;
+  font-size: 11px;
+  color: #5b6b80;
+}
+
+@media (max-width: 1400px) {
+  .wc-pay-info { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .wc-pay-dropdown { width: 680px; }
+  .wc-open-claim > label { display: none; }
+}

@@ -25,10 +25,8 @@ const TABS = [
   { id: 'claim', label: 'Warranty Claim' },
   { id: 'balance', label: 'Warranty Remaining Balance' },
   { id: 'payment', label: 'Receive Warranty Payment' },
-  { id: 'history', label: 'Claim History' },
 ];
 
-const STATUSES = ['Draft', 'Submitted', 'Pending', 'Approved', 'Partially Paid', 'Fully Paid', 'Rejected'];
 const EDITABLE = ['Draft', 'Submitted', 'Pending'];
 const PAYABLE = ['Approved', 'Partially Paid'];
 
@@ -363,6 +361,37 @@ function WarrantyClaim() {
     setTimeout(() => customerInputRef.current?.focus(), 50);
   };
 
+  // "Open Claim" lookup on the claim tab (replaces the old Claim History tab)
+  const [claimLookup, setClaimLookup] = useState([]);
+  const [openClaimNo, setOpenClaimNo] = useState('');
+  const loadClaimLookup = useCallback(async () => {
+    try {
+      const res = await api.get('/warranty-claims');
+      setClaimLookup(res.data?.data || []);
+    } catch {
+      setClaimLookup([]);
+    }
+  }, []);
+  useEffect(() => {
+    loadClaimLookup();
+  }, [loadClaimLookup]);
+  const openClaimFromLookup = async () => {
+    const typed = openClaimNo.trim();
+    if (!typed) return;
+    const ref = typed.split(/\s/)[0];
+    const dirty = !isSaved && rows.some((r) => r.selected);
+    if (dirty) {
+      const ok = await confirm({
+        title: 'SOFAST POS - Open Warranty Claim',
+        message: `Discard the unsaved warranty claim and open ${ref}?`,
+        icon: 'warning',
+      });
+      if (!ok) return;
+    }
+    const c = await openClaim(ref);
+    if (c) setOpenClaimNo('');
+  };
+
   const openClaim = async (ref, { tab = 'claim' } = {}) => {
     try {
       const res = await api.get(`/warranty-claims/${encodeURIComponent(ref)}`);
@@ -403,6 +432,7 @@ function WarrantyClaim() {
         );
       }
       setActiveTab(tab);
+      loadClaimLookup();
       return c;
     } catch (err) {
       notify('error', errMsg(err, `Could not open claim ${ref}`));
@@ -585,20 +615,17 @@ function WarrantyClaim() {
   const [claimsList, setClaimsList] = useState([]);
   const [summary, setSummary] = useState(null);
   const [loadingList, setLoadingList] = useState(false);
-  const [filters, setFilters] = useState({
-    customer: '',
-    invoice: '',
-    company: '',
-    claimNumber: '',
-    from: '',
-    to: '',
-    status: 'All',
-  });
   // Warranty Remaining Balance tab: filters + which claims the table shows
   const emptyBalanceFilters = { company: '', customer: '', claimNumber: '', from: '', to: '' };
   const [balanceFilters, setBalanceFilters] = useState(emptyBalanceFilters);
   // approved = Approved / Partially Paid / Fully Paid; outstanding = still owed; settled = Fully Paid; all = every status
   const [balanceScope, setBalanceScope] = useState('approved');
+  const [balanceView, setBalanceView] = useState('customers'); // customers | claims
+  const [custScope, setCustScope] = useState('outstanding'); // outstanding | paid | all
+  const [custBalances, setCustBalances] = useState([]);
+  const [custSummary, setCustSummary] = useState(null);
+  const [loadingCustBalances, setLoadingCustBalances] = useState(false);
+  const [custDetail, setCustDetail] = useState(null); // {customer, claims, loading}
   const balanceParams = (f) => {
     const p = {};
     if (f.company) {
@@ -614,7 +641,46 @@ function WarrantyClaim() {
   // money totals from the server count approved claims only.
   // The company panel always lists every company (same filters, company not applied)
   const [balanceCompanies, setBalanceCompanies] = useState([]);
-  const loadBalance = async (f = balanceFilters) => {
+  const loadCustomerBalances = async (f = balanceFilters, scope = custScope) => {
+    setLoadingCustBalances(true);
+    try {
+      const res = await api.get('/warranty-claims/customer-balances', {
+        params: {
+          scope,
+          company: f.company || undefined,
+          companyExact: f.company ? 'true' : undefined,
+          customer: f.customer?.trim() || undefined,
+          from: f.from || undefined,
+          to: f.to || undefined,
+        },
+      });
+      setCustBalances(res.data?.data || []);
+      setCustSummary(res.data?.summary || null);
+    } catch (err) {
+      notify('error', errMsg(err, 'Could not load warranty customer balances'));
+    } finally {
+      setLoadingCustBalances(false);
+    }
+  };
+  // View Details: every claim of the customer (not limited by the list filter)
+  const openCustomerDetail = async (r) => {
+    setCustDetail({ customer: r, claims: [], loading: true });
+    try {
+      const res = await api.get('/warranty-claims', {
+        params: r.customerCode ? { customerCode: r.customerCode } : { customer: r.customerName },
+      });
+      setCustDetail((d) => (d && d.customer === r ? { ...d, claims: res.data?.data || [], loading: false } : d));
+    } catch (err) {
+      setCustDetail((d) => (d ? { ...d, loading: false } : d));
+      notify('error', errMsg(err, 'Could not load the customer\'s claims'));
+    }
+  };
+  const loadBalance = async (f = balanceFilters, view = balanceView) => {
+    if (view === 'customers') {
+      await loadCustomerBalances(f);
+      if (custDetail) await openCustomerDetail(custDetail.customer);
+      return;
+    }
     const params = balanceParams(f);
     const overview = f.company
       ? api
@@ -629,7 +695,6 @@ function WarrantyClaim() {
   // Reload whichever list is on screen after a payment / cheque change
   const refreshClaimList = async () => {
     if (activeTab === 'balance') await loadBalance();
-    else if (activeTab === 'history') await loadClaims(historyParams);
     else await loadClaims({ status: 'Approved,Partially Paid,Fully Paid' });
   };
 
@@ -648,16 +713,7 @@ function WarrantyClaim() {
     }
   }, [notify]);
 
-  const historyParams = useMemo(() => {
-    const p = {};
-    Object.entries(filters).forEach(([k, v]) => {
-      if (v && v !== 'All') p[k] = v;
-    });
-    return p;
-  }, [filters]);
-
   useEffect(() => {
-    if (activeTab === 'history') loadClaims(historyParams);
     if (activeTab === 'balance') loadBalance();
     if (activeTab === 'payment') loadClaims({ status: 'Approved,Partially Paid,Fully Paid' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -692,25 +748,42 @@ function WarrantyClaim() {
     chequeDate: today(),
     amount: '',
     bankName: '',
+    chequeReference: '',
     remarks: '',
   });
   const [payForm, setPayForm] = useState(emptyPayment);
   const [payClaim, setPayClaim] = useState(null);
   const [payments, setPayments] = useState([]);
 
-  const payCompanies = useMemo(
-    () => [...new Set(claimsList.map((c) => c.warrantyCompany).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+  // Claim picker: only approved claims that still have a balance to receive
+  const [payQuery, setPayQuery] = useState('');
+  const [payListOpen, setPayListOpen] = useState(false);
+  const [payHighlight, setPayHighlight] = useState(0);
+  const [payFiltering, setPayFiltering] = useState(false);
+  const payBoxRef = useRef(null);
+  const payInputRef = useRef(null);
+  const payClaimLabel = (c) => `${c.claimNumber} — ${displayCustomerName(c.customerName)}`;
+  const payClaimOptions = useMemo(
+    () => claimsList.filter((c) => PAYABLE.includes(c.status) && c.outstandingBalance > 0.005),
     [claimsList]
   );
-  const payClaimOptions = useMemo(
-    () =>
-      claimsList.filter(
-        (c) =>
-          (!payForm.company || c.warrantyCompany === payForm.company) &&
-          (PAYABLE.includes(c.status) || c._id === payForm.claimId)
-      ),
-    [claimsList, payForm.company, payForm.claimId]
-  );
+  const payMatches = useMemo(() => {
+    const q = payQuery.trim().toLowerCase();
+    if (!payFiltering || !q) return payClaimOptions;
+    return payClaimOptions.filter((c) =>
+      [c.claimNumber, c.invoiceNumber, c.customerCode, displayCustomerName(c.customerName), c.warrantyCompany].some((v) =>
+        String(v || '').toLowerCase().includes(q)
+      )
+    );
+  }, [payQuery, payFiltering, payClaimOptions]);
+  useEffect(() => {
+    if (!payListOpen) return undefined;
+    const onDown = (e) => {
+      if (payBoxRef.current && !payBoxRef.current.contains(e.target)) setPayListOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [payListOpen]);
 
   const loadPayments = useCallback(async (claimId) => {
     if (!claimId) {
@@ -727,8 +800,33 @@ function WarrantyClaim() {
     }
   }, [notify]);
 
+  const selectPayClaim = (c) => {
+    setPayListOpen(false);
+    setPayFiltering(false);
+    if (!c) return;
+    setPayForm((f) => ({ ...f, claimId: c._id, company: c.warrantyCompany }));
+    setPayQuery(payClaimLabel(c));
+    loadPayments(c._id);
+    setTimeout(() => document.getElementById('wc-cheque-no')?.focus(), 50);
+  };
+  // New: start over (no claim). Clear: empty the cheque fields, keep the claim.
+  const newPayment = () => {
+    setPayForm(emptyPayment());
+    setPayQuery('');
+    setPayFiltering(false);
+    loadPayments('');
+    loadClaims({ status: 'Approved,Partially Paid,Fully Paid' });
+    setTimeout(() => payInputRef.current?.focus(), 50);
+  };
+  const clearPaymentFields = () => {
+    setPayForm((f) => ({ ...emptyPayment(), company: f.company, claimId: f.claimId }));
+    setTimeout(() => document.getElementById('wc-cheque-no')?.focus(), 50);
+  };
+
   const openPaymentFor = async (c) => {
     setPayForm({ ...emptyPayment(), company: c.warrantyCompany, claimId: c._id });
+    setPayQuery(payClaimLabel(c));
+    setPayFiltering(false);
     setActiveTab('payment');
     await loadClaims({ status: 'Approved,Partially Paid,Fully Paid' });
     await loadPayments(c._id);
@@ -756,6 +854,7 @@ function WarrantyClaim() {
     if (!payClaim) return msgBox('Warranty Payment', 'Select the warranty claim being paid.', 'warning');
     if (!payForm.chequeNo.trim()) return msgBox('Warranty Payment', 'Cheque number is required.', 'warning');
     if (!payForm.chequeDate) return msgBox('Warranty Payment', 'Cheque date is required.', 'warning');
+    if (!payForm.chequeReference.trim()) return msgBox('Warranty Payment', 'Cheque invoice / reference number is required.', 'warning');
     if (!payForm.bankName.trim()) return msgBox('Warranty Payment', 'Bank name is required.', 'warning');
     if (!(payAmount > 0)) return msgBox('Warranty Payment', 'Cheque amount must be greater than zero.', 'warning');
     if (payErrors.length) return msgBox('Warranty Payment', payErrors.join('\n'), 'warning');
@@ -764,11 +863,13 @@ function WarrantyClaim() {
     try {
       const after = round2(payOutstanding - payAmount);
       const ok = await confirm({
-        title: 'SOFAST POS - Save Cheque Payment',
+        title: 'SOFAST POS - Save Payment',
         message:
           `Save cheque ${payForm.chequeNo.trim()} (${payForm.bankName.trim()}) for Rs. ${fmtMoney(payAmount)}?\n\n` +
           `Claim ${payClaim.claimNumber} — ${payClaim.warrantyCompany}\n` +
-          `Outstanding: Rs. ${fmtMoney(payOutstanding)} → Rs. ${fmtMoney(after)}`,
+          `Reference ${payForm.chequeReference.trim()}\n` +
+          `Remaining warranty balance: Rs. ${fmtMoney(payOutstanding)} → Rs. ${fmtMoney(after)}\n\n` +
+          'The cheque stays Pending until it is realized. The customer balance is not changed.',
         icon: 'question',
       });
       if (!ok) return;
@@ -779,12 +880,16 @@ function WarrantyClaim() {
         chequeDate: payForm.chequeDate,
         amount: payAmount,
         bankName: payForm.bankName.trim(),
+        chequeReference: payForm.chequeReference.trim(),
         remarks: payForm.remarks.trim(),
       });
       const c = res.data?.claim;
       setPayForm((f) => ({ ...emptyPayment(), company: f.company, claimId: f.claimId }));
       await loadPayments(payClaim._id);
       await loadClaims({ status: 'Approved,Partially Paid,Fully Paid' });
+      loadClaimLookup();
+      loadCustomerBalances();
+      if (claim._id && String(claim._id) === String(payClaim._id)) refreshOpenClaimMoney();
       await msgBox(
         'Warranty Payment',
         `${res.data?.message}\n\nReceived: Rs. ${fmtMoney(c?.amountReceived)}\nOutstanding: Rs. ${fmtMoney(c?.outstandingBalance)}\nStatus: ${c?.status}`,
@@ -824,10 +929,37 @@ function WarrantyClaim() {
       await loadPayments(p.claimId);
       await refreshClaimList();
       if (historyModal) await openHistoryModal(historyModal.claim);
+      if (claim._id && String(p.claimId) === String(claim._id)) await refreshOpenClaimMoney();
     } catch (err) {
       await msgBox('Cheque Status', errMsg(err, 'Could not change the cheque status'), 'error');
     } finally {
       savingRef.current = false;
+    }
+  };
+
+  // Payment totals of the claim open in the form, without reloading the invoice or changing tab
+  const refreshOpenClaimMoney = async () => {
+    if (!claim._id) return;
+    try {
+      const res = await api.get(`/warranty-claims/${claim._id}`);
+      const c = res.data?.data;
+      if (c) {
+        setClaim((cur) =>
+          cur._id === c._id
+            ? {
+                ...cur,
+                status: c.status,
+                approvedAmount: c.approvedAmount,
+                amountReceived: c.amountReceived,
+                amountRealized: c.amountRealized,
+                outstandingBalance: c.outstandingBalance,
+                auditLog: c.auditLog || cur.auditLog,
+              }
+            : cur
+        );
+      }
+    } catch {
+      /* the list refresh shows any error */
     }
   };
 
@@ -910,7 +1042,37 @@ function WarrantyClaim() {
         <section className="wc-card wc-sec">
           <div className="wc-card-title">
             <span><span className="wc-sec-no">1</span>Warranty Customer Selection</span>
-            <span className={statusClass(claim.status)}>{isSaved ? `${claim.claimNumber} · ${claim.status}` : 'New claim — not saved'}</span>
+            <span className="wc-title-right">
+              <span className="wc-open-claim">
+                <label htmlFor="wc-open-claim">Open Claim</label>
+                <input
+                  id="wc-open-claim"
+                  className="wc-input"
+                  list="wc-open-claim-list"
+                  placeholder="Claim No."
+                  autoComplete="off"
+                  value={openClaimNo}
+                  onChange={(e) => setOpenClaimNo(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      openClaimFromLookup();
+                    }
+                  }}
+                />
+                <datalist id="wc-open-claim-list">
+                  {claimLookup.map((c) => (
+                    <option key={c._id} value={c.claimNumber}>
+                      {`${displayCustomerName(c.customerName)} · Inv ${c.invoiceNumber} · ${c.status}`}
+                    </option>
+                  ))}
+                </datalist>
+                <button type="button" className="wc-btn" disabled={!openClaimNo.trim()} onClick={openClaimFromLookup}>
+                  Open
+                </button>
+              </span>
+              <span className={statusClass(claim.status)}>{isSaved ? `${claim.claimNumber} · ${claim.status}` : 'New claim — not saved'}</span>
+            </span>
           </div>
           <div className="wc-sel-row">
             <label className="wc-label" htmlFor="wc-customer">Warranty Customer</label>
@@ -1576,7 +1738,423 @@ function WarrantyClaim() {
     );
   };
 
+  // ---- Warranty Remaining Balance: by customer ----
+  const renderBalanceViewSwitch = () => (
+    <div className="wc-bal-view" role="tablist" aria-label="Balance view">
+      <span className="wc-bal-view-label">View</span>
+      {[
+        ['customers', 'By Warranty Customer'],
+        ['claims', 'By Claim'],
+      ].map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={balanceView === id}
+          className={`wc-bal-view-btn ${balanceView === id ? 'active' : ''}`}
+          onClick={() => {
+            if (balanceView === id) return;
+            setBalanceView(id);
+            loadBalance(balanceFilters, id);
+          }}
+        >
+          {label}
+        </button>
+      ))}
+      <span className="wc-bal-view-note">Warranty company receivables only · separate from customer credit</span>
+    </div>
+  );
+
+  const renderCustomerBalanceView = () => {
+    const s = custSummary || {};
+    const companyNames = [...new Set([...companies, ...(summary?.byCompany || []).map((g) => g.company)])]
+      .filter((n) => n && n !== '(none)')
+      .sort((a, b) => a.localeCompare(b));
+    const setScope = (v) => {
+      setCustScope(v);
+      loadCustomerBalances(balanceFilters, v);
+    };
+    const shown = {
+      claims: custBalances.reduce((t, r) => t + r.totalClaims, 0),
+      approved: round2(custBalances.reduce((t, r) => t + r.totalApprovedAmount, 0)),
+      received: round2(custBalances.reduce((t, r) => t + r.totalReceived, 0)),
+      remaining: round2(custBalances.reduce((t, r) => t + r.remainingBalance, 0)),
+    };
+    const scopeText = { all: 'all warranty customers', outstanding: 'customers with an outstanding balance', paid: 'fully paid customers' }[custScope];
+    return (
+      <div className="wc-tab-body">
+        {renderBalanceViewSwitch()}
+        <section className="wc-card">
+          <div
+            className="wc-filter-row wc-cbal-filters"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+                e.preventDefault();
+                loadCustomerBalances();
+              }
+            }}
+          >
+            <div className="wc-field">
+              <label className="wc-label" htmlFor="wc-cbal-scope">Show</label>
+              <select id="wc-cbal-scope" className="wc-input" value={custScope} onChange={(e) => setScope(e.target.value)}>
+                <option value="outstanding">Outstanding Customers</option>
+                <option value="paid">Fully Paid Customers</option>
+                <option value="all">All Warranty Customers</option>
+              </select>
+            </div>
+            <div className="wc-field">
+              <label className="wc-label" htmlFor="wc-cbal-company">Warranty Company</label>
+              <select
+                id="wc-cbal-company"
+                className="wc-input"
+                value={balanceFilters.company}
+                onChange={(e) => {
+                  const next = { ...balanceFilters, company: e.target.value };
+                  setBalanceFilters(next);
+                  loadCustomerBalances(next);
+                }}
+              >
+                <option value="">All companies</option>
+                {companyNames.map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+              </select>
+            </div>
+            <div className="wc-field">
+              <label className="wc-label" htmlFor="wc-cbal-customer">Customer Name / Code</label>
+              <input
+                id="wc-cbal-customer"
+                className="wc-input"
+                placeholder="Name or code"
+                value={balanceFilters.customer}
+                onChange={(e) => setBalanceFilters((f) => ({ ...f, customer: e.target.value }))}
+              />
+            </div>
+            <div className="wc-field">
+              <label className="wc-label" htmlFor="wc-cbal-from">Claim Date From</label>
+              <input
+                id="wc-cbal-from"
+                type="date"
+                className="wc-input"
+                value={balanceFilters.from}
+                onChange={(e) => setBalanceFilters((f) => ({ ...f, from: e.target.value }))}
+              />
+            </div>
+            <div className="wc-field">
+              <label className="wc-label" htmlFor="wc-cbal-to">To</label>
+              <input
+                id="wc-cbal-to"
+                type="date"
+                className="wc-input"
+                value={balanceFilters.to}
+                onChange={(e) => setBalanceFilters((f) => ({ ...f, to: e.target.value }))}
+              />
+            </div>
+            <div className="wc-field wc-field-btn wc-filter-buttons">
+              <button type="button" className="wc-btn wc-btn-primary" onClick={() => loadCustomerBalances()}>Search</button>
+              <button
+                type="button"
+                className="wc-btn"
+                onClick={() => {
+                  setBalanceFilters(emptyBalanceFilters);
+                  setCustScope('outstanding');
+                  loadCustomerBalances(emptyBalanceFilters, 'outstanding');
+                }}
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section className="wc-bal-summary" aria-label="Warranty Remaining Balance by customer">
+          <div className="wc-bal-summary-head">
+            <span className="wc-bal-summary-title">Warranty Remaining Balance</span>
+            <span className="wc-bal-summary-scope">
+              {balanceFilters.company || 'All warranty companies'}
+              {custSummary && (
+                <>
+                  {' '}· {s.totalCustomers} warranty customer{s.totalCustomers === 1 ? '' : 's'} with claims ({s.approvedClaims} approved
+                  {s.pendingClaims ? `, ${s.pendingClaims} pending` : ''}
+                  {s.rejectedClaims ? `, ${s.rejectedClaims} rejected` : ''} claims)
+                </>
+              )}
+            </span>
+            <span className="wc-bal-summary-note">Approved claims only · pending and rejected claims not counted</span>
+          </div>
+          <div className="wc-bal-kpis wc-cbal-kpis">
+            <div className="wc-bal-kpi wc-cbal-kpi-count">
+              <span>Total Warranty Customers</span>
+              <strong>{custSummary ? s.totalCustomers : '—'}</strong>
+              <small>{custSummary ? `unique customers with claims · ${s.fullyPaidCustomers} fully paid` : ''}</small>
+            </div>
+            <div className={`wc-bal-kpi wc-cbal-kpi-count ${s.customersWithOutstanding ? 'wc-cbal-kpi-due' : ''}`}>
+              <span>Customers with Outstanding Claims</span>
+              <strong>{custSummary ? s.customersWithOutstanding : '—'}</strong>
+              <small>
+                {custSummary ? `${s.outstandingClaims} approved claim${s.outstandingClaims === 1 ? '' : 's'} with a balance` : ''}
+              </small>
+            </div>
+            <div className="wc-bal-kpi">
+              <span>Total Approved Warranty Claims</span>
+              <strong>Rs. {fmtMoney(s.totalApprovedAmount)}</strong>
+              <small>{custSummary ? `${s.approvedClaims} approved claim${s.approvedClaims === 1 ? '' : 's'}` : ''}</small>
+            </div>
+            <div className="wc-bal-kpi wc-bal-kpi-realized">
+              <span>Total Payments Received</span>
+              <strong>Rs. {fmtMoney(s.totalReceived)}</strong>
+              <small className={s.pendingRealization > 0.005 ? 'wc-bal-warn' : ''}>
+                {s.pendingRealization > 0.005
+                  ? `Realized Rs. ${fmtMoney(s.totalRealized)} · Rs. ${fmtMoney(s.pendingRealization)} not yet cleared`
+                  : `Realized Rs. ${fmtMoney(s.totalRealized)}`}
+              </small>
+            </div>
+            <div className={`wc-bal-kpi ${s.totalRemaining > 0.005 ? 'wc-bal-kpi-due' : 'wc-bal-kpi-clear'}`}>
+              <span>Total Remaining Warranty Balance</span>
+              <strong>Rs. {fmtMoney(s.totalRemaining)}</strong>
+              <small>{s.totalRemaining > 0.005 ? 'Approved − received' : 'Nothing owed by the warranty companies'}</small>
+            </div>
+          </div>
+        </section>
+
+        <section className="wc-card wc-card-grow">
+          <div className="wc-card-title">
+            <span>Warranty Customer Balance</span>
+            <span className="wc-card-title-sub">
+              {loadingCustBalances ? 'Loading…' : `${custBalances.length} ${scopeText}`}
+            </span>
+          </div>
+          <div className="wc-table-scroll">
+            <table className="wc-table wc-bal-table wc-cbal-table">
+              <thead>
+                <tr>
+                  <th>Customer Code</th>
+                  <th>Customer Name</th>
+                  <th>Telephone</th>
+                  <th>Warranty Company</th>
+                  <th className="r">Claims</th>
+                  <th className="r">Approved Claim Amount</th>
+                  <th className="r">Amount Received</th>
+                  <th className="r">Remaining Balance</th>
+                  <th>Status</th>
+                  <th className="c">View Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                {custBalances.map((r) => {
+                  const due = r.remainingBalance > 0.005;
+                  return (
+                    <tr key={r.customerCode || r.customerName} className={r.approvedClaims === 0 ? 'wc-bal-row-muted' : ''}>
+                      <td className="wc-code">{r.customerCode || '—'}</td>
+                      <td className="wc-ellipsis" title={r.customerName}>{r.customerName}</td>
+                      <td>{r.telephone || '—'}</td>
+                      <td className="wc-ellipsis" title={r.warrantyCompany}>{r.warrantyCompany || '—'}</td>
+                      <td
+                        className="r"
+                        title={`${r.approvedClaims} approved, ${r.outstandingClaims} outstanding, ${r.pendingClaims} pending, ${r.rejectedClaims} rejected`}
+                      >
+                        {r.totalClaims}
+                        {r.approvedClaims !== r.totalClaims && <span className="wc-bal-sub">{r.approvedClaims} approved</span>}
+                      </td>
+                      <td className="r">{r.approvedClaims ? fmtMoney(r.totalApprovedAmount) : '—'}</td>
+                      <td className="r">
+                        {r.approvedClaims ? fmtMoney(r.totalReceived) : '—'}
+                        {r.pendingRealization > 0.005 && (
+                          <span className="wc-bal-sub wc-bal-uncleared">{fmtMoney(r.pendingRealization)} not cleared</span>
+                        )}
+                      </td>
+                      <td className={`r wc-strong ${r.approvedClaims === 0 ? '' : due ? 'wc-bal-due' : 'wc-bal-paid'}`}>
+                        {r.approvedClaims ? fmtMoney(r.remainingBalance) : 'Not counted'}
+                      </td>
+                      <td>
+                        <span
+                          className={`wc-bal-status ${r.approvedClaims === 0 ? 'wc-bal-status-na' : due ? 'wc-bal-status-due' : 'wc-bal-status-paid'}`}
+                          title={r.lastClaimDate ? `Last claim ${fmtDate(r.lastClaimDate)}` : ''}
+                        >
+                          {r.approvedClaims === 0 ? 'Not approved' : due ? 'Outstanding' : 'Fully Paid'}
+                        </span>
+                      </td>
+                      <td className="c">
+                        <button type="button" className="wc-link-btn" onClick={() => openCustomerDetail(r)}>
+                          View
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!loadingCustBalances && custBalances.length === 0 && (
+                  <tr className="wc-empty-row">
+                    <td colSpan={10}>
+                      {custScope === 'outstanding'
+                        ? 'No warranty customer has an outstanding approved claim for this filter.'
+                        : custScope === 'paid'
+                          ? 'No fully paid warranty customer for this filter.'
+                          : 'No warranty claims for this filter.'}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+              {custBalances.length > 0 && (
+                <tfoot>
+                  <tr>
+                    <td colSpan={4}>
+                      TOTAL ({custBalances.length} customer{custBalances.length === 1 ? '' : 's'})
+                    </td>
+                    <td className="r">{shown.claims}</td>
+                    <td className="r">{fmtMoney(shown.approved)}</td>
+                    <td className="r">{fmtMoney(shown.received)}</td>
+                    <td className={`r ${shown.remaining > 0.005 ? 'wc-bal-due' : 'wc-bal-paid'}`}>{fmtMoney(shown.remaining)}</td>
+                    <td colSpan={2} />
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        </section>
+      </div>
+    );
+  };
+
+  const renderCustomerDetailModal = () => {
+    if (!custDetail) return null;
+    const r = custDetail.customer;
+    const list = custDetail.claims || [];
+    const approved = list.filter((c) => ['Approved', 'Partially Paid', 'Fully Paid'].includes(c.status));
+    const invoiceNos = [...new Set(list.map((c) => c.invoiceNumber).filter(Boolean))];
+    const tot = {
+      approved: round2(approved.reduce((t, c) => t + (c.approvedAmount || 0), 0)),
+      received: round2(approved.reduce((t, c) => t + (c.amountReceived || 0), 0)),
+      remaining: round2(approved.reduce((t, c) => t + (c.outstandingBalance || 0), 0)),
+    };
+    return (
+      <div className="wc-modal-backdrop" onClick={() => setCustDetail(null)}>
+        <div
+          className="wc-dialog wc-dialog-wide wc-cdetail"
+          role="dialog"
+          aria-label={`Warranty claims of ${r.customerName}`}
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setCustDetail(null);
+          }}
+        >
+          <div className="wc-dialog-title">
+            <span>Warranty Claims — {r.customerCode ? `${r.customerCode} - ` : ''}{r.customerName}</span>
+            <button type="button" aria-label="Close" onClick={() => setCustDetail(null)}>&#x2715;</button>
+          </div>
+          <div className="wc-dialog-body">
+            <div className="wc-cdetail-head">
+              <span><em>Customer Code</em>{r.customerCode || '—'}</span>
+              <span><em>Telephone</em>{r.telephone || '—'}</span>
+              <span><em>Warranty Company</em>{r.warrantyCompany || '—'}</span>
+              <span className="wc-cdetail-invoices" title={invoiceNos.join(', ')}>
+                <em>Related Invoices</em>{invoiceNos.length ? invoiceNos.join(', ') : '—'}
+              </span>
+              <span><em>Approved</em>Rs. {fmtMoney(tot.approved)}</span>
+              <span><em>Payments Received</em>Rs. {fmtMoney(tot.received)}</span>
+              <span className={tot.remaining > 0.005 ? 'wc-bal-due' : 'wc-bal-paid'}>
+                <em>Remaining Warranty Balance</em>Rs. {fmtMoney(tot.remaining)}
+              </span>
+            </div>
+            <div className="wc-modal-table">
+              <table className="wc-table wc-bal-table">
+                <thead>
+                  <tr>
+                    <th>Claim No.</th>
+                    <th>Original Invoice No.</th>
+                    <th>Claim Date</th>
+                    <th>Warranty Company</th>
+                    <th className="r">Approved Claim Amount</th>
+                    <th className="r">Amount Received</th>
+                    <th className="r">Remaining Balance</th>
+                    <th>Claim Status</th>
+                    <th className="c">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.map((c) => {
+                    const counted = ['Approved', 'Partially Paid', 'Fully Paid'].includes(c.status);
+                    const uncleared = round2((c.amountReceived || 0) - (c.amountRealized || 0));
+                    return (
+                      <tr key={c._id} className={counted ? '' : 'wc-bal-row-muted'}>
+                        <td className="wc-code">{c.claimNumber}</td>
+                        <td className="wc-code">{c.invoiceNumber}</td>
+                        <td>{fmtDate(c.date)}</td>
+                        <td className="wc-ellipsis" title={c.warrantyCompany}>{c.warrantyCompany}</td>
+                        <td className="r">{counted ? fmtMoney(c.approvedAmount) : '—'}</td>
+                        <td className="r">
+                          {counted ? fmtMoney(c.amountReceived) : '—'}
+                          {counted && uncleared > 0.005 && (
+                            <span className="wc-bal-sub wc-bal-uncleared">{fmtMoney(uncleared)} not cleared</span>
+                          )}
+                        </td>
+                        <td className={`r wc-strong ${!counted ? '' : c.outstandingBalance > 0.005 ? 'wc-bal-due' : 'wc-bal-paid'}`}>
+                          {counted ? fmtMoney(c.outstandingBalance) : 'Not counted'}
+                        </td>
+                        <td><span className={statusClass(c.status)}>{c.status}</span></td>
+                        <td className="c wc-bal-actions">
+                          <button
+                            type="button"
+                            className="wc-link-btn"
+                            onClick={() => {
+                              setCustDetail(null);
+                              openClaim(c.claimNumber);
+                            }}
+                          >
+                            Open
+                          </button>
+                          {PAYABLE.includes(c.status) && (
+                            <button
+                              type="button"
+                              className="wc-link-btn"
+                              onClick={() => {
+                                setCustDetail(null);
+                                openPaymentFor(c);
+                              }}
+                            >
+                              Receive
+                            </button>
+                          )}
+                          {counted && (
+                            <button type="button" className="wc-link-btn" onClick={() => openHistoryModal(c)}>
+                              Payments
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {custDetail.loading && (
+                    <tr className="wc-empty-row"><td colSpan={9}>Loading…</td></tr>
+                  )}
+                  {!custDetail.loading && list.length === 0 && (
+                    <tr className="wc-empty-row"><td colSpan={9}>No warranty claims for this customer in the current filter.</td></tr>
+                  )}
+                </tbody>
+                {approved.length > 0 && (
+                  <tfoot>
+                    <tr>
+                      <td colSpan={4}>TOTAL ({approved.length} approved of {list.length})</td>
+                      <td className="r">{fmtMoney(tot.approved)}</td>
+                      <td className="r">{fmtMoney(tot.received)}</td>
+                      <td className={`r ${tot.remaining > 0.005 ? 'wc-bal-due' : 'wc-bal-paid'}`}>{fmtMoney(tot.remaining)}</td>
+                      <td colSpan={2} />
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+            <div className="wc-cdetail-note">
+              Remaining Warranty Balance = approved claims − cheques received (returned cheques not counted). Pending and rejected
+              claims are listed but not counted. This is money owed by the warranty company, not the customer.
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const renderBalanceTab = () => {
+    if (balanceView === 'customers') return renderCustomerBalanceView();
     const s = summary || {};
     const companyRows = (balanceFilters.company && balanceCompanies) || s.byCompany || [];
     const companyNames = [...new Set([...companies, ...companyRows.map((g) => g.company)])]
@@ -1590,6 +2168,7 @@ function WarrantyClaim() {
     const scopeLabel = { approved: 'approved', outstanding: 'outstanding', settled: 'fully paid', all: '' }[balanceScope];
     return (
       <div className="wc-tab-body">
+        {renderBalanceViewSwitch()}
         {/* Filters */}
         <section className="wc-card">
           <div
@@ -1887,6 +2466,7 @@ function WarrantyClaim() {
           <th>Payment Date</th>
           <th>Cheque No.</th>
           <th>Cheque Date</th>
+          <th>Cheque Ref.</th>
           <th>Bank</th>
           <th className="r">Amount</th>
           <th>Cheque Status</th>
@@ -1901,6 +2481,7 @@ function WarrantyClaim() {
             <td>{fmtDate(p.paymentDate)}</td>
             <td>{p.chequeNo}</td>
             <td>{fmtDate(p.chequeDate)}</td>
+            <td>{p.chequeReference || '—'}</td>
             <td>{p.bankName}</td>
             <td className="r wc-strong">{fmtMoney(p.amount)}</td>
             <td>
@@ -1929,275 +2510,310 @@ function WarrantyClaim() {
         ))}
         {list.length === 0 && (
           <tr className="wc-empty-row">
-            <td colSpan={compact ? 8 : 9}>No cheque payments recorded yet.</td>
+            <td colSpan={compact ? 9 : 10}>No cheque payments recorded yet.</td>
           </tr>
         )}
       </tbody>
     </table>
   );
 
-  const renderPaymentTab = () => (
-    <div className="wc-tab-body">
-      <section className="wc-card">
-        <div className="wc-card-title">
-          <span>Receive Warranty Payment — Bank Cheque</span>
-        </div>
-        <div className="wc-form-grid wc-form-grid-pay">
-          <div className="wc-field wc-span-2">
-            <label className="wc-label" htmlFor="wc-pay-company">Warranty Company</label>
-            <select
-              id="wc-pay-company"
-              className="wc-input"
-              value={payForm.company}
-              onChange={(e) => {
-                setPayForm((f) => ({ ...f, company: e.target.value, claimId: '' }));
-                loadPayments('');
-              }}
-            >
-              <option value="">-- All companies --</option>
-              {payCompanies.map((n) => (
-                <option key={n} value={n}>{n}</option>
-              ))}
-            </select>
+  const renderPaymentTab = () => {
+    const c = payClaim;
+    const canPay = Boolean(c) && PAYABLE.includes(c.status) && c.outstandingBalance > 0.005;
+    const after = c && payAmount > 0 ? round2(c.outstandingBalance - payAmount) : null;
+    const due = c ? c.outstandingBalance > 0.005 : false;
+    return (
+      <div className="wc-tab-body wc-pay-body">
+        {/* 1. Select Warranty Claim */}
+        <section className="wc-card wc-sec">
+          <div className="wc-card-title">
+            <span><span className="wc-sec-no">1</span>Select Warranty Claim</span>
+            {c && <span className={statusClass(c.status)}>{c.status}</span>}
           </div>
-          <div className="wc-field wc-span-2">
-            <label className="wc-label" htmlFor="wc-pay-claim">Warranty Claim No. / Reference</label>
-            <select
-              id="wc-pay-claim"
-              className="wc-input wc-input-strong"
-              value={payForm.claimId}
-              onChange={(e) => {
-                const id = e.target.value;
-                const c = claimsList.find((x) => x._id === id);
-                setPayForm((f) => ({ ...f, claimId: id, company: c ? c.warrantyCompany : f.company }));
-                loadPayments(id);
-              }}
-            >
-              <option value="">-- Select approved claim --</option>
-              {payClaimOptions.map((c) => (
-                <option key={c._id} value={c._id}>
-                  {c.claimNumber} — Inv {c.invoiceNumber} — {displayCustomerName(c.customerName)} — Due Rs. {fmtMoney(c.outstandingBalance)}
-                </option>
-              ))}
-            </select>
+          <div className="wc-sel-row">
+            <label className="wc-label" htmlFor="wc-pay-claim">Warranty Claim No.</label>
+            <div className="wc-cust-box wc-pay-box" ref={payBoxRef}>
+              <div className="wc-input-group">
+                <input
+                  id="wc-pay-claim"
+                  ref={payInputRef}
+                  className="wc-input wc-input-strong"
+                  placeholder={
+                    loadingList
+                      ? 'Loading claims…'
+                      : payClaimOptions.length
+                        ? 'Search claim no., customer, invoice or company'
+                        : 'No approved claim with a balance to receive'
+                  }
+                  value={payQuery}
+                  autoComplete="off"
+                  role="combobox"
+                  aria-expanded={payListOpen}
+                  aria-controls="wc-pay-claim-list"
+                  onFocus={(e) => {
+                    setPayFiltering(false);
+                    setPayListOpen(true);
+                    setPayHighlight(0);
+                    e.target.select();
+                  }}
+                  onClick={() => {
+                    if (!payListOpen) {
+                      setPayFiltering(false);
+                      setPayListOpen(true);
+                    }
+                  }}
+                  onChange={(e) => {
+                    setPayQuery(e.target.value);
+                    setPayFiltering(true);
+                    setPayListOpen(true);
+                    setPayHighlight(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setPayListOpen(true);
+                      setPayHighlight((h) => Math.min(h + 1, Math.max(0, payMatches.length - 1)));
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setPayHighlight((h) => Math.max(0, h - 1));
+                    } else if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (payListOpen && payMatches[payHighlight]) selectPayClaim(payMatches[payHighlight]);
+                    } else if (e.key === 'Escape') {
+                      if (payListOpen) {
+                        e.stopPropagation();
+                        setPayListOpen(false);
+                        if (c) setPayQuery(payClaimLabel(c));
+                      }
+                    } else if (e.key === 'Tab') {
+                      setPayListOpen(false);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="wc-icon-btn"
+                  title="Approved claims with a balance"
+                  onClick={() => {
+                    setPayFiltering(false);
+                    setPayListOpen((o) => !o);
+                    payInputRef.current?.focus();
+                  }}
+                >
+                  &#9660;
+                </button>
+              </div>
+              {payListOpen && (
+                <div className="wc-cust-dropdown wc-pay-dropdown" id="wc-pay-claim-list" role="listbox">
+                  {payMatches.length > 0 ? (
+                    <table className="wc-table">
+                      <thead>
+                        <tr>
+                          <th>Claim No.</th>
+                          <th>Customer</th>
+                          <th>Invoice No.</th>
+                          <th>Warranty Company</th>
+                          <th className="r">Approved</th>
+                          <th className="r">Remaining</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {payMatches.map((m, idx) => (
+                          <tr
+                            key={m._id}
+                            role="option"
+                            aria-selected={idx === payHighlight}
+                            className={`wc-click-row ${idx === payHighlight ? 'wc-row-active' : ''} ${c && c._id === m._id ? 'wc-row-current' : ''}`}
+                            onMouseEnter={() => setPayHighlight(idx)}
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              selectPayClaim(m);
+                            }}
+                          >
+                            <td className="wc-code">{m.claimNumber}</td>
+                            <td>{m.customerCode ? `${m.customerCode} - ` : ''}{displayCustomerName(m.customerName)}</td>
+                            <td>{m.invoiceNumber}</td>
+                            <td>{m.warrantyCompany}</td>
+                            <td className="r">{fmtMoney(m.approvedAmount)}</td>
+                            <td className="r wc-strong wc-bal-due">{fmtMoney(m.outstandingBalance)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <div className="wc-cust-empty">
+                      {payClaimOptions.length
+                        ? 'No approved claim matches this search.'
+                        : 'No approved warranty claim has a balance to receive. Approve a claim on the Warranty Claim tab first.'}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+            <span className="wc-sel-hint">
+              {payClaimOptions.length} approved claim{payClaimOptions.length === 1 ? '' : 's'} with a balance
+            </span>
           </div>
-          <div className="wc-field">
-            <label className="wc-label" htmlFor="wc-pay-date">Payment Date</label>
-            <input id="wc-pay-date" type="date" className="wc-input" value={payForm.paymentDate} onChange={(e) => setPayForm((f) => ({ ...f, paymentDate: e.target.value }))} />
-          </div>
-          <div className="wc-field">
-            <label className="wc-label" htmlFor="wc-cheque-no">Cheque Number *</label>
-            <input
-              id="wc-cheque-no"
-              className={`wc-input ${duplicateCheque ? 'invalid' : ''}`}
-              value={payForm.chequeNo}
-              onChange={(e) => setPayForm((f) => ({ ...f, chequeNo: e.target.value }))}
-            />
-          </div>
-          <div className="wc-field">
-            <label className="wc-label" htmlFor="wc-cheque-date">Cheque Date *</label>
-            <input id="wc-cheque-date" type="date" className="wc-input" value={payForm.chequeDate} onChange={(e) => setPayForm((f) => ({ ...f, chequeDate: e.target.value }))} />
-          </div>
-          <div className="wc-field">
-            <label className="wc-label" htmlFor="wc-cheque-amount">Cheque Amount *</label>
-            <input
-              id="wc-cheque-amount"
-              type="number"
-              min="0"
-              step="any"
-              className={`wc-input wc-num ${payForm.amount !== '' && payErrors.some((e) => /Amount|outstanding/i.test(e)) ? 'invalid' : ''}`}
-              placeholder={payClaim ? `max ${fmtMoney(payOutstanding)}` : '0.00'}
-              value={payForm.amount}
-              onChange={(e) => setPayForm((f) => ({ ...f, amount: e.target.value }))}
-            />
-          </div>
-          <div className="wc-field wc-span-2">
-            <label className="wc-label" htmlFor="wc-bank">Bank Name *</label>
-            <input
-              id="wc-bank"
-              className={`wc-input ${duplicateCheque ? 'invalid' : ''}`}
-              list="wc-bank-list"
-              placeholder="Select or type"
-              value={payForm.bankName}
-              onChange={(e) => setPayForm((f) => ({ ...f, bankName: e.target.value }))}
-            />
-            <datalist id="wc-bank-list">
-              {banks.map((b) => (
-                <option key={b} value={b} />
-              ))}
-            </datalist>
-          </div>
-          <div className="wc-field wc-span-4">
-            <label className="wc-label" htmlFor="wc-pay-remarks">Remarks</label>
-            <input id="wc-pay-remarks" className="wc-input" value={payForm.remarks} onChange={(e) => setPayForm((f) => ({ ...f, remarks: e.target.value }))} />
-          </div>
-          <div className="wc-field wc-span-2 wc-field-btn">
-            <button type="button" className="wc-btn wc-btn-primary wc-btn-wide" disabled={saving || !payClaim || !PAYABLE.includes(payClaim?.status)} onClick={savePayment}>
-              {saving ? 'Saving…' : 'Save Cheque Payment'}
-            </button>
-          </div>
-        </div>
-        {payErrors.length > 0 && <div className="wc-error-line">⚠ {payErrors.join(' · ')}</div>}
-      </section>
-
-      {payClaim && (
-        <section className="wc-summary-strip">
-          <div className="wc-summary-box">
-            <span>Claim {payClaim.claimNumber}</span>
-            <strong>{displayCustomerName(payClaim.customerName)} · Inv {payClaim.invoiceNumber}</strong>
-          </div>
-          <div className="wc-summary-box">
-            <span>Approved Amount</span>
-            <strong>Rs. {fmtMoney(payClaim.approvedAmount)}</strong>
-          </div>
-          <div className="wc-summary-box">
-            <span>Total Received</span>
-            <strong>Rs. {fmtMoney(payClaim.amountReceived)}</strong>
-          </div>
-          <div className="wc-summary-box wc-summary-outstanding">
-            <span>Outstanding Balance</span>
-            <strong>Rs. {fmtMoney(payClaim.outstandingBalance)}</strong>
-          </div>
-          <div className="wc-summary-box">
-            <span>Status</span>
-            <strong><span className={statusClass(payClaim.status)}>{payClaim.status}</span></strong>
+          <div className="wc-pay-info">
+            <div className="wc-info"><span>Warranty Company</span><strong>{c ? c.warrantyCompany || '—' : '—'}</strong></div>
+            <div className="wc-info"><span>Customer Name</span><strong>{c ? displayCustomerName(c.customerName) : '—'}</strong></div>
+            <div className="wc-info"><span>Customer Code</span><strong>{c ? c.customerCode || '—' : '—'}</strong></div>
+            <div className="wc-info"><span>Original Invoice No.</span><strong>{c ? c.invoiceNumber : '—'}</strong></div>
+            <div className="wc-info wc-info-money"><span>Approved Claim Amount</span><strong>{c ? `Rs. ${fmtMoney(c.approvedAmount)}` : '—'}</strong></div>
+            <div className="wc-info wc-info-money">
+              <span>Previously Received</span>
+              <strong>{c ? `Rs. ${fmtMoney(c.amountReceived)}` : '—'}</strong>
+              {c && c.pendingRealization > 0.005 && <small>Rs. {fmtMoney(c.pendingRealization)} not yet cleared</small>}
+            </div>
+            <div className={`wc-info wc-info-money wc-pay-remaining ${!c ? '' : due ? 'is-due' : 'is-paid'}`}>
+              <span>Remaining Warranty Balance</span>
+              <strong>{c ? `Rs. ${fmtMoney(c.outstandingBalance)}` : '—'}</strong>
+            </div>
           </div>
         </section>
-      )}
 
-      <section className="wc-card wc-card-grow">
-        <div className="wc-card-title">
-          <span>Cheques Received {payClaim ? `— ${payClaim.claimNumber}` : ''}</span>
-          {payClaim && payClaim.pendingRealization > 0 && (
-            <span className="wc-card-title-sub">Pending realization: Rs. {fmtMoney(payClaim.pendingRealization)}</span>
-          )}
-        </div>
-        <div className="wc-table-scroll">
-          {payClaim ? renderPaymentsTable(payments) : <div className="wc-empty-block">Select a warranty claim to see its cheques.</div>}
-        </div>
-      </section>
-    </div>
-  );
-
-  const renderHistoryTab = () => (
-    <div className="wc-tab-body">
-      <section className="wc-card">
-        <div className="wc-filter-row">
-          <div className="wc-field">
-            <label className="wc-label">Customer Name</label>
-            <input className="wc-input" value={filters.customer} onChange={(e) => setFilters((f) => ({ ...f, customer: e.target.value }))} />
-          </div>
-          <div className="wc-field">
-            <label className="wc-label">Invoice No.</label>
-            <input className="wc-input" value={filters.invoice} onChange={(e) => setFilters((f) => ({ ...f, invoice: e.target.value }))} />
-          </div>
-          <div className="wc-field">
-            <label className="wc-label">Warranty Company</label>
-            <input className="wc-input" list="wc-company-list" value={filters.company} onChange={(e) => setFilters((f) => ({ ...f, company: e.target.value }))} />
-          </div>
-          <div className="wc-field">
-            <label className="wc-label">Claim No.</label>
-            <input className="wc-input" value={filters.claimNumber} onChange={(e) => setFilters((f) => ({ ...f, claimNumber: e.target.value }))} />
-          </div>
-          <div className="wc-field">
-            <label className="wc-label">From</label>
-            <input type="date" className="wc-input" value={filters.from} onChange={(e) => setFilters((f) => ({ ...f, from: e.target.value }))} />
-          </div>
-          <div className="wc-field">
-            <label className="wc-label">To</label>
-            <input type="date" className="wc-input" value={filters.to} onChange={(e) => setFilters((f) => ({ ...f, to: e.target.value }))} />
-          </div>
-          <div className="wc-field">
-            <label className="wc-label">Status</label>
-            <select className="wc-input" value={filters.status} onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}>
-              <option value="All">All</option>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-          </div>
-          <div className="wc-field wc-field-btn wc-filter-buttons">
-            <button type="button" className="wc-btn wc-btn-primary" onClick={() => loadClaims(historyParams)}>Search</button>
-            <button
-              type="button"
-              className="wc-btn"
-              onClick={() => {
-                const cleared = { customer: '', invoice: '', company: '', claimNumber: '', from: '', to: '', status: 'All' };
-                setFilters(cleared);
-                loadClaims({});
-              }}
-            >
-              Clear
-            </button>
-            <button type="button" className="wc-btn" onClick={() => navigate('/reports?tab=warranty_claims')}>Report</button>
-          </div>
-        </div>
-      </section>
-
-      <section className="wc-card wc-card-grow">
-        <div className="wc-card-title">
-          <span>Warranty Claim History</span>
-          {summary && (
+        {/* 2. Cheque Details */}
+        <section className="wc-card wc-sec">
+          <div className="wc-card-title">
+            <span><span className="wc-sec-no">2</span>Cheque Details</span>
             <span className="wc-card-title-sub">
-              {summary.totalClaims} claims · Claimed Rs. {fmtMoney(summary.totalClaimAmount)} · Received Rs. {fmtMoney(summary.totalReceived)} · Outstanding Rs. {fmtMoney(summary.totalOutstanding)}
+              {!c
+                ? 'Select the warranty claim first'
+                : canPay
+                  ? 'Enter the cheque exactly as given by the warranty company'
+                  : `No payment can be received — claim is ${c.status}`}
             </span>
-          )}
-        </div>
-        <div className="wc-table-scroll">
-          <table className="wc-table">
-            <thead>
-              <tr>
-                <th>Claim No.</th>
-                <th>Date</th>
-                <th>Invoice No.</th>
-                <th>Customer Name</th>
-                <th>Vehicle</th>
-                <th>Warranty Company</th>
-                <th className="r">Claim Amount</th>
-                <th className="r">Received</th>
-                <th className="r">Outstanding</th>
-                <th>Status</th>
-                <th className="c">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {claimsList.map((c) => (
-                <tr key={c._id}>
-                  <td className="wc-code">{c.claimNumber}</td>
-                  <td>{fmtDate(c.date)}</td>
-                  <td>{c.invoiceNumber}</td>
-                  <td>{displayCustomerName(c.customerName)}</td>
-                  <td>{c.vehicleNumber}</td>
-                  <td>{c.warrantyCompany}</td>
-                  <td className="r">{fmtMoney(c.totalClaimAmount)}</td>
-                  <td className="r">{fmtMoney(c.amountReceived)}</td>
-                  <td className="r wc-strong">{fmtMoney(c.outstandingBalance)}</td>
-                  <td><span className={statusClass(c.status)}>{c.status}</span></td>
-                  <td className="c wc-actions-cell">
-                    <button type="button" className="wc-link-btn" onClick={() => openClaim(c.claimNumber)}>View</button>
-                    {EDITABLE.includes(c.status) && (
-                      <button type="button" className="wc-link-btn" onClick={() => openClaim(c.claimNumber)}>Edit</button>
-                    )}
-                    <button type="button" className="wc-link-btn" onClick={() => openHistoryModal(c)}>Payments</button>
-                  </td>
-                </tr>
-              ))}
-              {!loadingList && claimsList.length === 0 && (
-                <tr className="wc-empty-row">
-                  <td colSpan={11}>No warranty claims found.</td>
-                </tr>
+          </div>
+          <div className="wc-pay-fields">
+            <div className="wc-field">
+              <label className="wc-label" htmlFor="wc-cheque-no">Cheque Number *</label>
+              <input
+                id="wc-cheque-no"
+                className={`wc-input ${duplicateCheque ? 'invalid' : ''}`}
+                value={payForm.chequeNo}
+                disabled={!canPay}
+                autoComplete="off"
+                onChange={(e) => setPayForm((f) => ({ ...f, chequeNo: e.target.value }))}
+              />
+            </div>
+            <div className="wc-field">
+              <label className="wc-label" htmlFor="wc-cheque-date">Cheque Date *</label>
+              <input
+                id="wc-cheque-date"
+                type="date"
+                className="wc-input"
+                value={payForm.chequeDate}
+                disabled={!canPay}
+                onChange={(e) => setPayForm((f) => ({ ...f, chequeDate: e.target.value }))}
+              />
+            </div>
+            <div className="wc-field">
+              <label className="wc-label" htmlFor="wc-pay-ref">Cheque Invoice / Reference No. *</label>
+              <input
+                id="wc-pay-ref"
+                className="wc-input"
+                placeholder="Warranty company's reference"
+                value={payForm.chequeReference}
+                disabled={!canPay}
+                autoComplete="off"
+                onChange={(e) => setPayForm((f) => ({ ...f, chequeReference: e.target.value }))}
+              />
+            </div>
+            <div className="wc-field">
+              <label className="wc-label" htmlFor="wc-cheque-amount">Cheque Amount *</label>
+              <input
+                id="wc-cheque-amount"
+                type="number"
+                min="0"
+                step="any"
+                className={`wc-input wc-num ${payForm.amount !== '' && payErrors.some((e) => /Amount|outstanding/i.test(e)) ? 'invalid' : ''}`}
+                placeholder={canPay ? `max ${fmtMoney(payOutstanding)}` : '0.00'}
+                value={payForm.amount}
+                disabled={!canPay}
+                onChange={(e) => setPayForm((f) => ({ ...f, amount: e.target.value }))}
+              />
+            </div>
+            <div className="wc-field">
+              <label className="wc-label" htmlFor="wc-bank">Bank Name *</label>
+              <input
+                id="wc-bank"
+                className={`wc-input ${duplicateCheque ? 'invalid' : ''}`}
+                list="wc-bank-list"
+                placeholder="Select or type"
+                value={payForm.bankName}
+                disabled={!canPay}
+                onChange={(e) => setPayForm((f) => ({ ...f, bankName: e.target.value }))}
+              />
+              <datalist id="wc-bank-list">
+                {banks.map((b) => (
+                  <option key={b} value={b} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+          <div className="wc-pay-fields wc-pay-fields-2">
+            <div className="wc-field">
+              <label className="wc-label" htmlFor="wc-pay-date">Received Date</label>
+              <input
+                id="wc-pay-date"
+                type="date"
+                className="wc-input"
+                value={payForm.paymentDate}
+                disabled={!canPay}
+                onChange={(e) => setPayForm((f) => ({ ...f, paymentDate: e.target.value }))}
+              />
+            </div>
+            <div className="wc-field">
+              <label className="wc-label" htmlFor="wc-pay-remarks">Remarks</label>
+              <input
+                id="wc-pay-remarks"
+                className="wc-input"
+                placeholder="Optional"
+                value={payForm.remarks}
+                disabled={!canPay}
+                onChange={(e) => setPayForm((f) => ({ ...f, remarks: e.target.value }))}
+              />
+            </div>
+            <div className="wc-pay-after">
+              {after !== null && payErrors.length === 0 && (
+                <>
+                  Remaining after this cheque{' '}
+                  <strong className={after > 0.005 ? 'wc-bal-due' : 'wc-bal-paid'}>Rs. {fmtMoney(after)}</strong>
+                </>
               )}
-              {loadingList && (
-                <tr className="wc-empty-row">
-                  <td colSpan={11}>Loading…</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </div>
-  );
+            </div>
+          </div>
+          {payErrors.length > 0 && <div className="wc-error-line">&#9888; {payErrors.join(' · ')}</div>}
+          <div className="wc-pay-actions">
+            <button type="button" className="wc-btn wc-btn-primary" disabled={saving || !canPay} onClick={savePayment}>
+              {saving ? 'Saving…' : 'Save Payment'}
+            </button>
+            <button type="button" className="wc-btn" disabled={saving} onClick={newPayment}>New</button>
+            <button type="button" className="wc-btn" disabled={saving || !canPay} onClick={clearPaymentFields}>Clear</button>
+            <span className="wc-pay-note">
+              A new cheque stays Pending until it is marked Realized (cleared). The customer&apos;s own invoice balance is not changed.
+            </span>
+          </div>
+        </section>
+
+        {/* Cheques received for the claim */}
+        <section className="wc-card wc-card-grow">
+          <div className="wc-card-title">
+            <span>Cheques Received {c ? `— ${c.claimNumber}` : ''}</span>
+            {c && (
+              <span className="wc-card-title-sub">
+                {payments.length} cheque{payments.length === 1 ? '' : 's'}
+                {c.pendingRealization > 0 ? ` · Pending realization Rs. ${fmtMoney(c.pendingRealization)}` : ''}
+              </span>
+            )}
+          </div>
+          <div className="wc-table-scroll">
+            {c ? renderPaymentsTable(payments) : <div className="wc-empty-block">Select a warranty claim to see its cheques.</div>}
+          </div>
+        </section>
+      </div>
+    );
+  };
 
   return (
     <div className="wc-window">
@@ -2234,7 +2850,6 @@ function WarrantyClaim() {
         {activeTab === 'claim' && renderClaimTab()}
         {activeTab === 'balance' && renderBalanceTab()}
         {activeTab === 'payment' && renderPaymentTab()}
-        {activeTab === 'history' && renderHistoryTab()}
       </main>
 
       {/* Approve / Reject / status dialog */}
@@ -2356,6 +2971,8 @@ function WarrantyClaim() {
       )}
 
       {/* Original bill: payments & returns (read-only) */}
+      {renderCustomerDetailModal()}
+
       {showBillModal && bill && (
         <div className="wc-modal-backdrop" onClick={() => setShowBillModal(false)}>
           <div className="wc-dialog wc-dialog-wide" onClick={(e) => e.stopPropagation()}>

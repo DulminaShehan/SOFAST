@@ -668,46 +668,57 @@ export const getWarrantyCustomer = async (req, res, next) => {
 };
 
 /** List with filters + summary (used by Credit Balance, History and the Report). */
+/** Claim filter shared by the claim list and the customer balance list. */
+const buildClaimQuery = (query) => {
+  const { customer, customerCode, invoice, company, companyExact, claimNumber, status, from, to, search } = query;
+  const q = {};
+  if (customer && customer.trim()) {
+    const rx = new RegExp(escapeRegex(customer.trim()), 'i');
+    q.$or = [{ customerName: rx }, { customerCode: rx }];
+  }
+  if (invoice && invoice.trim()) q.invoiceNumber = new RegExp(escapeRegex(invoice.trim()), 'i');
+  if (company && company.trim()) {
+    // companyExact=true: one company picked from the list (not a partial text search)
+    const body = escapeRegex(company.trim());
+    q.warrantyCompany = new RegExp(String(companyExact) === 'true' ? `^${body}$` : body, 'i');
+  }
+  if (claimNumber && claimNumber.trim()) q.claimNumber = new RegExp(escapeRegex(claimNumber.trim()), 'i');
+  if (status && status !== 'All') {
+    const list = String(status).split(',').map((s) => s.trim()).filter((s) => WARRANTY_CLAIM_STATUSES.includes(s));
+    if (list.length) q.status = { $in: list };
+  }
+  const fromD = parseDate(from);
+  const toD = parseDate(to);
+  if (fromD || toD) {
+    q.date = {};
+    if (fromD) q.date.$gte = new Date(fromD.setHours(0, 0, 0, 0));
+    if (toD) q.date.$lte = new Date(toD.setHours(23, 59, 59, 999));
+  }
+  if (search && search.trim()) {
+    const rx = new RegExp(escapeRegex(search.trim()), 'i');
+    const or = [
+      { claimNumber: rx },
+      { invoiceNumber: rx },
+      { customerName: rx },
+      { customerCode: rx },
+      { warrantyCompany: rx },
+      { vehicleNumber: rx },
+    ];
+    if (q.$or) q.$and = [{ $or: q.$or }, { $or: or }];
+    else q.$or = or;
+    if (q.$and) delete q.$or;
+  }
+  if (customerCode && String(customerCode).trim()) {
+    // one customer picked from a list (exact code, not a partial search)
+    q.customerCode = new RegExp(`^${escapeRegex(String(customerCode).trim())}$`, 'i');
+  }
+  return q;
+};
+
 export const getWarrantyClaims = async (req, res, next) => {
   try {
-    const { customer, invoice, company, companyExact, claimNumber, status, from, to, search, outstandingOnly } = req.query;
-    const q = {};
-    if (customer && customer.trim()) {
-      const rx = new RegExp(escapeRegex(customer.trim()), 'i');
-      q.$or = [{ customerName: rx }, { customerCode: rx }];
-    }
-    if (invoice && invoice.trim()) q.invoiceNumber = new RegExp(escapeRegex(invoice.trim()), 'i');
-    if (company && company.trim()) {
-      // companyExact=true: one company picked from the list (not a partial text search)
-      const body = escapeRegex(company.trim());
-      q.warrantyCompany = new RegExp(String(companyExact) === 'true' ? `^${body}$` : body, 'i');
-    }
-    if (claimNumber && claimNumber.trim()) q.claimNumber = new RegExp(escapeRegex(claimNumber.trim()), 'i');
-    if (status && status !== 'All') {
-      const list = String(status).split(',').map((s) => s.trim()).filter((s) => WARRANTY_CLAIM_STATUSES.includes(s));
-      if (list.length) q.status = { $in: list };
-    }
-    const fromD = parseDate(from);
-    const toD = parseDate(to);
-    if (fromD || toD) {
-      q.date = {};
-      if (fromD) q.date.$gte = new Date(fromD.setHours(0, 0, 0, 0));
-      if (toD) q.date.$lte = new Date(toD.setHours(23, 59, 59, 999));
-    }
-    if (search && search.trim()) {
-      const rx = new RegExp(escapeRegex(search.trim()), 'i');
-      const or = [
-        { claimNumber: rx },
-        { invoiceNumber: rx },
-        { customerName: rx },
-        { customerCode: rx },
-        { warrantyCompany: rx },
-        { vehicleNumber: rx },
-      ];
-      if (q.$or) q.$and = [{ $or: q.$or }, { $or: or }];
-      else q.$or = or;
-      if (q.$and) delete q.$or;
-    }
+    const { outstandingOnly } = req.query;
+    const q = buildClaimQuery(req.query);
 
     let claims = (await WarrantyClaim.find(q, { auditLog: 0 }).sort({ date: -1, no: -1 }).lean()).map(withComputed);
     if (String(outstandingOnly) === 'true') claims = claims.filter((c) => c.outstandingBalance > EPS);
@@ -763,6 +774,113 @@ export const getWarrantyClaims = async (req, res, next) => {
       .sort((x, y) => y.totalOutstanding - x.totalOutstanding || x.company.localeCompare(y.company));
 
     return res.json({ success: true, data: claims, summary });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * Warranty remaining balance per customer (read only).
+ * Filters as the claim list (company, customer, date range) plus
+ * scope = all | outstanding | paid  (default outstanding).
+ * Money columns come from approved claims only (Approved / Partially Paid / Fully Paid):
+ *   remaining = approved − received (received = cheques not returned, cleared or not),
+ * the same rule as each claim's outstanding balance. Pending and rejected claims are only counted.
+ * Customers are unique by customer code (or name when a claim has no code).
+ */
+export const getWarrantyCustomerBalances = async (req, res, next) => {
+  try {
+    const scope = ['all', 'outstanding', 'paid'].includes(req.query.scope) ? req.query.scope : 'outstanding';
+    const q = buildClaimQuery({ ...req.query, status: undefined, search: undefined });
+    const claims = (
+      await WarrantyClaim.find(q, {
+        auditLog: 0, lineItems: 0,
+      }).sort({ date: -1, no: -1 }).lean()
+    ).map(withComputed);
+
+    const groups = new Map();
+    for (const c of claims) {
+      const key = (c.customerCode || `name:${c.customerName || ''}`).trim().toLowerCase();
+      if (!groups.has(key)) {
+        groups.set(key, {
+          customerCode: c.customerCode || '',
+          customerName: displayCustomerName(c.customerName || ''),
+          telephone: c.customerTelephone || '',
+          companies: [],
+          totalClaims: 0, approvedClaims: 0, pendingClaims: 0, rejectedClaims: 0, outstandingClaims: 0,
+          totalApprovedAmount: 0, totalReceived: 0, totalRealized: 0, remainingBalance: 0,
+          lastClaimDate: c.date || null,
+        });
+      }
+      const g = groups.get(key);
+      g.totalClaims += 1;
+      if (!g.telephone && c.customerTelephone) g.telephone = c.customerTelephone;
+      if (c.warrantyCompany && !g.companies.some((n) => n.toLowerCase() === c.warrantyCompany.toLowerCase())) {
+        g.companies.push(c.warrantyCompany);
+      }
+      if (c.date && (!g.lastClaimDate || new Date(c.date) > new Date(g.lastClaimDate))) g.lastClaimDate = c.date;
+      if (OPEN_STATUSES.includes(c.status)) g.pendingClaims += 1;
+      if (c.status === 'Rejected') g.rejectedClaims += 1;
+      if (APPROVED_STATUSES.includes(c.status)) {
+        g.approvedClaims += 1;
+        g.totalApprovedAmount += c.approvedAmount || 0;
+        g.totalReceived += c.amountReceived || 0;
+        g.totalRealized += c.amountRealized || 0;
+        g.remainingBalance += c.outstandingBalance;
+        if (c.outstandingBalance > EPS) g.outstandingClaims += 1;
+      }
+    }
+
+    // Telephone from Customer Master when the claims did not keep one
+    const missing = [...groups.values()].filter((g) => !g.telephone && g.customerCode).map((g) => g.customerCode);
+    if (missing.length) {
+      const custs = await Customer.find(
+        { $or: [{ code: { $in: missing.map(codeRx) } }, { customerCode: { $in: missing.map(codeRx) } }] },
+        { code: 1, customerCode: 1, telephone: 1, telephone1: 1, telephone2: 1 }
+      ).lean();
+      for (const g of groups.values()) {
+        if (g.telephone || !g.customerCode) continue;
+        const m = custs.find((x) => sameCode(customerCodeOf(x), g.customerCode));
+        if (m) g.telephone = telephoneOf(m) || '';
+      }
+    }
+
+    const all = [...groups.values()].map(({ companies, ...g }) => ({
+      ...g,
+      warrantyCompany: companies.join(', '),
+      totalApprovedAmount: round2(g.totalApprovedAmount),
+      totalReceived: round2(g.totalReceived),
+      totalRealized: round2(g.totalRealized),
+      remainingBalance: round2(g.remainingBalance),
+      pendingRealization: Math.max(0, round2(g.totalReceived - g.totalRealized)),
+      paymentStatus:
+        g.approvedClaims === 0 ? 'Not approved' : g.remainingBalance > EPS ? (g.totalReceived > EPS ? 'Partially Paid' : 'Unpaid') : 'Fully Paid',
+    }));
+
+    const isOutstanding = (r) => r.remainingBalance > EPS;
+    const isPaid = (r) => r.approvedClaims > 0 && !isOutstanding(r);
+    const rows = all
+      .filter((r) => (scope === 'outstanding' ? isOutstanding(r) : scope === 'paid' ? isPaid(r) : true))
+      .sort((a, b) => b.remainingBalance - a.remainingBalance || String(a.customerName).localeCompare(String(b.customerName)));
+
+    // Cards: over every customer in the filter (not only the rows of the chosen scope)
+    const sum = (list, f) => round2(list.reduce((t, r) => t + r[f], 0));
+    const summary = {
+      totalCustomers: all.length,
+      customersWithOutstanding: all.filter(isOutstanding).length,
+      fullyPaidCustomers: all.filter(isPaid).length,
+      outstandingClaims: all.reduce((t, r) => t + r.outstandingClaims, 0),
+      approvedClaims: all.reduce((t, r) => t + r.approvedClaims, 0),
+      pendingClaims: all.reduce((t, r) => t + r.pendingClaims, 0),
+      rejectedClaims: all.reduce((t, r) => t + r.rejectedClaims, 0),
+      totalApprovedAmount: sum(all, 'totalApprovedAmount'),
+      totalReceived: sum(all, 'totalReceived'),
+      totalRealized: sum(all, 'totalRealized'),
+      totalRemaining: sum(all, 'remainingBalance'),
+    };
+    summary.pendingRealization = Math.max(0, round2(summary.totalReceived - summary.totalRealized));
+
+    return res.json({ success: true, data: rows, summary, scope });
   } catch (err) {
     next(err);
   }
@@ -1015,10 +1133,13 @@ export const createClaimPayment = async (req, res, next) => {
     const paymentDate = parseDate(req.body.paymentDate) || new Date();
     const amount = round2(req.body.amount);
     const remarks = String(req.body.remarks || '').trim();
+    // the warranty company's own payment / invoice reference printed with the cheque
+    const chequeReference = String(req.body.chequeReference || '').trim();
 
     if (!chequeNo) return res.status(400).json({ success: false, message: 'Cheque number is required' });
     if (!chequeDate) return res.status(400).json({ success: false, message: 'Cheque date is required' });
     if (!bankName) return res.status(400).json({ success: false, message: 'Bank name is required' });
+    if (!chequeReference) return res.status(400).json({ success: false, message: 'Cheque invoice / reference number is required' });
     if (!(amount > 0)) return res.status(400).json({ success: false, message: 'Cheque amount must be greater than zero' });
 
     if (!['Approved', 'Partially Paid'].includes(claim.status)) {
@@ -1076,11 +1197,18 @@ export const createClaimPayment = async (req, res, next) => {
             chequeDate,
             amount,
             bankName,
+            chequeReference,
             remarks,
             realizationStatus: 'Pending',
             chequeKey,
             createdBy: by,
-            history: [{ action: 'Received', details: `Cheque ${chequeNo} ${bankName} Rs. ${amount.toFixed(2)}`, by }],
+            history: [
+              {
+                action: 'Received',
+                details: `Cheque ${chequeNo} ${bankName} Rs. ${amount.toFixed(2)}${chequeReference ? ` ref ${chequeReference}` : ''}`,
+                by,
+              },
+            ],
           });
         } catch (e) {
           if (e && e.code === 11000 && /paymentNumber/.test(JSON.stringify(e.keyPattern || e.message))) continue;
@@ -1101,7 +1229,7 @@ export const createClaimPayment = async (req, res, next) => {
       claim._id,
       by,
       'Cheque received',
-      `${payment.paymentNumber}: cheque ${chequeNo} ${bankName} Rs. ${amount.toFixed(2)}`
+      `${payment.paymentNumber}: cheque ${chequeNo} ${bankName} Rs. ${amount.toFixed(2)}${chequeReference ? ` (ref ${chequeReference})` : ''}`
     );
     return res.status(201).json({
       success: true,

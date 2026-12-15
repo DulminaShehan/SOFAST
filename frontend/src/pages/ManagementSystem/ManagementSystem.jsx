@@ -249,6 +249,20 @@ function ManagementSystem({ defaultModule }) {
         </svg>
       ),
     },
+    {
+      id: 'update-new-price',
+      label: 'Update New Price',
+      path: '/update-new-price',
+      iconColor: '#d97706',
+      badgeBg: '#fef3c7',
+      description: 'Update item selling prices with a recorded price-change history.',
+      renderIcon: (size = 20) => (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <line x1="12" y1="1" x2="12" y2="23" />
+          <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+        </svg>
+      ),
+    },
   ];
 
   const stockControlItems = [

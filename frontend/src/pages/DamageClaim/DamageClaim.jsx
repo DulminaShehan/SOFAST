@@ -562,6 +562,9 @@ function DamageClaim() {
                 <button type="button" className="dc-dropdown-action" onClick={() => navigate('/alternative-product')}>
                   Alternative Product
                 </button>
+                <button type="button" className="dc-dropdown-action" onClick={() => navigate('/update-new-price')}>
+                  Update New Price
+                </button>
               </div>
             )}
           </div>

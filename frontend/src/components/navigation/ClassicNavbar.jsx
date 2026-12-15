@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import './ClassicNavbar.css';
 
@@ -12,6 +12,8 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
   const [activeDropdown, setActiveDropdown] = useState(null);
   const menuRef = useRef(null);
   const navigate = useNavigate();
+  const location = useLocation();
+  const currentPath = (location.pathname || '').toLowerCase().replace(/\/+$/, '');
   const { currentUser, isAdmin, hasPermission, logout } = useAuth();
 
   const topMenuItems = [
@@ -84,14 +86,33 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
       ]
     : [];
 
+  // Master Files: exactly the five master forms. `paths` = every route that opens the form (for highlighting).
   const masterFilesDropdownItems = [
-    ...(isAdmin ? [{ id: 'master-files-hub', label: '📁 Master Files (Main Hub)', path: '/management', badge: 'Hub' }] : []),
-    { id: 'item-master', label: '📦 Item Master', path: '/item-master', permKey: 'item-master' },
-    { id: 'supplier-master', label: '🚚 Supplier Master', path: '/supplier-master', permKey: 'supplier-master' },
-    { id: 'customer-details', label: '👥 Customer Details', path: '/customer-details', permKey: 'customer-details' },
-    { id: 'alternative-product', label: '🔄 Alternative Product', path: '/alternative-product', permKey: 'alternative-product' },
-    { id: 'update-new-price', label: '💲 Update New Price', path: '/update-new-price', permKey: 'update-new-price' },
+    { id: 'item-master', label: '📦 Item Master', path: '/item-master', permKey: 'item-master', paths: ['/item-master'] },
+    { id: 'supplier-master', label: '🚚 Supplier Master', path: '/supplier-master', permKey: 'supplier-master', paths: ['/supplier-master'] },
+    {
+      id: 'customer-details',
+      label: '👥 Customer Details',
+      path: '/customer-details',
+      permKey: 'customer-details',
+      paths: ['/customer-details', '/customer-master', '/master-files/customer-details', '/master-files/customer-master'],
+    },
+    {
+      id: 'alternative-product',
+      label: '🔄 Alternative Product',
+      path: '/alternative-product',
+      permKey: 'alternative-product',
+      paths: ['/alternative-product', '/master-files/alternative-product', '/master-file/alternative-product'],
+    },
+    {
+      id: 'update-new-price',
+      label: '💲 Update New Price',
+      path: '/update-new-price',
+      permKey: 'update-new-price',
+      paths: ['/update-new-price', '/master-files/update-new-price'],
+    },
   ].filter((item) => isAdmin || !item.permKey || hasPermission(item.permKey));
+  const onMasterForm = masterFilesDropdownItems.some((item) => item.paths.includes(currentPath));
 
   const stockControlDropdownItems = [
     ...(isAdmin ? [{ id: 'stock-control-hub', label: '📦 Stock Control (Overview)', path: '/grn', badge: 'Hub' }] : []),
@@ -188,7 +209,8 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
       <div className="cust-menubar-left">
         <ul className="cust-menubar" role="menubar">
           {topMenuItems.map((item) => {
-            const isItemActive = activeMenu === item.id || activeDropdown === item.id;
+            const isItemActive =
+              activeMenu === item.id || activeDropdown === item.id || (item.id === 'master-files' && onMasterForm);
             return (
               <li key={item.id} className="cust-menubar-item" role="none">
                 <button
@@ -212,8 +234,9 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
                       <li key={dropItem.id} className="cust-dropdown-entry" role="none">
                         <button
                           type="button"
-                          className="cust-dropdown-item-btn"
+                          className={`cust-dropdown-item-btn ${dropItem.paths.includes(currentPath) ? 'selected' : ''}`}
                           role="menuitem"
+                          aria-current={dropItem.paths.includes(currentPath) ? 'page' : undefined}
                           onClick={() => handleDropdownItemClick(dropItem.path)}
                         >
                           <span className="cust-dropdown-item-left">{dropItem.label}</span>

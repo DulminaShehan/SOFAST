@@ -6,6 +6,7 @@ import {
   getWarrantyCustomers,
   getWarrantyCustomer,
   getWarrantyClaims,
+  getWarrantyCustomerBalances,
   getWarrantyClaim,
   createWarrantyClaim,
   updateWarrantyClaim,
@@ -24,6 +25,7 @@ router.get('/invoice/:invoiceNumber', getInvoiceForClaim);
 router.get('/customers', getWarrantyCustomers);
 router.get('/customers/:code', getWarrantyCustomer);
 router.get('/payments', getAllPayments);
+router.get('/customer-balances', getWarrantyCustomerBalances);
 router.patch('/payments/:paymentId/realization', updatePaymentRealization);
 
 router.get('/', getWarrantyClaims);

@@ -9,7 +9,6 @@
  */
 function MasterFilesDropdown({ onItemClick }) {
   const masterItems = [
-    { id: 'master-files-hub', label: '📁 Master Files (Main Hub)', path: '/management' },
     { id: 'item-master', label: 'Item Master', path: '/item-master' },
     { id: 'supplier-master', label: 'Supplier Master', path: '/supplier-master' },
     { id: 'customer-details', label: 'Customer Details', path: '/customer-details' },

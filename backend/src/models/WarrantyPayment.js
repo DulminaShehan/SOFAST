@@ -36,6 +36,8 @@ const warrantyPaymentSchema = new mongoose.Schema(
     chequeDate: { type: Date, required: [true, 'Cheque date is required'] },
     amount: { type: Number, required: true, min: [0.01, 'Cheque amount must be greater than zero'] },
     bankName: { type: String, trim: true, default: '' },
+    // Cheque invoice / reference number: the warranty company's payment reference
+    chequeReference: { type: String, trim: true, default: '' },
     remarks: { type: String, trim: true, default: '' },
 
     realizationStatus: { type: String, enum: CHEQUE_REALIZATION_STATUSES, default: 'Pending', index: true },
