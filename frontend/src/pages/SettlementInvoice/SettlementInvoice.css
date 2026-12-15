@@ -1,20 +1,11 @@
 /* ========================================================= */
-/* SOFAST POS - PROFESSIONAL DESKTOP ERP CUSTOMER SETTLEMENT */
-/* Standard 98% Screen Width Layout with Exact Alignments    */
+/* SOFAST POS - CUSTOMER SETTLEMENT                          */
+/* Recreates the client's original settlement form. Column   */
+/* widths (fr) are the pixel widths measured on the reference */
+/* screenshot, so the controls keep the same proportions.    */
 /* ========================================================= */
 
 :root {
-  --erp-primary-blue: #094fa4;
-  --erp-primary-hover: #073f84;
-  --erp-navy-text: #003366;
-  --erp-border-color: #c8d8ea;
-  --erp-grid-border: #b0c8e4;
-  --erp-header-bg: #dbe7f5;
-  --erp-pill-bg: #e6f0fa;
-  --erp-bg-light: #edf2f7;
-  --erp-balance-bg: #ffe6e6;
-  --erp-balance-border: #ffb3b3;
-  --erp-balance-text: #b30000;
   --thermal-paper-size: 80mm;
   --thermal-receipt-width: 76mm;
 }
@@ -28,862 +19,502 @@
 .settlement-page-wrapper {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  height: 100vh;
+  min-height: 600px;
   width: 100%;
-  max-width: none;
-  background-color: var(--erp-bg-light);
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  user-select: none;
   margin: 0;
   padding: 0;
   overflow-x: hidden;
-}
-
-/* 1. Classic Windows Title Bar */
-.settlement-win-titlebar {
-  height: 28px;
-  min-height: 28px;
-  background: linear-gradient(90deg, #094fa4 0%, #1565c0 50%, #094fa4 100%);
-  display: flex;
-  flex-direction: row;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0 6px 0 10px;
-  color: #ffffff;
-  flex-shrink: 0;
-  width: 100%;
-  z-index: 10;
-}
-
-.settlement-win-brand {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.settlement-win-icon {
-  width: 15px;
-  height: 15px;
-  fill: #ffffff;
-}
-
-.settlement-win-heading {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.25px;
-  text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.4);
-}
-
-.settlement-win-controls {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.settlement-ctrl-btn {
-  width: 21px;
-  height: 21px;
-  background-color: #ece9d8;
-  border: 1px solid #ffffff;
-  box-shadow: inset -1px -1px 0 #716f64, inset 1px 1px 0 #ffffff;
-  font-size: 11px;
-  font-weight: 700;
+  background-color: #e0e0e0;
   color: #000000;
+  font-family: Arial, Tahoma, sans-serif;
+  font-size: 14px;
+}
+
+/* ---------- Form area ---------- */
+.csx-form {
+  flex: 1 1 auto;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
+  flex-direction: column;
+  min-height: 0;
+  padding: 17px 10px 10px;
+}
+
+/* ---------- Top information panel ---------- */
+.csx-top {
+  display: grid;
+  grid-template-columns: 101fr 129fr 11fr 59fr 132fr 9fr 89fr 232fr;
+  grid-template-rows: 34px 26px;
+  align-items: start;
+  padding: 19px 8px 9px 10px;
+  border: 1px solid #d2d2d2;
+  box-shadow: inset 1px 1px 0 #ebebeb;
+}
+
+.csx-lbl {
+  align-self: center;
+  color: #0b0b50;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.csx-lbl-gr { grid-column: 1; grid-row: 1; }
+.csx-gr { grid-column: 2; grid-row: 1; }
+.csx-lbl-value { grid-column: 4; grid-row: 1; align-self: start; line-height: 28px; }
+.csx-value { grid-column: 5; grid-row: 1; }
+.csx-lbl-customer { grid-column: 7; grid-row: 1; align-self: start; line-height: 28px; }
+.csx-customer { grid-column: 8; grid-row: 1; }
+.csx-lbl-return { grid-column: 4; grid-row: 2; }
+.csx-return { grid-column: 5; grid-row: 2; }
+.csx-lbl-balance { grid-column: 7; grid-row: 2; }
+.csx-balance-cell { grid-column: 8; grid-row: 2; }
+
+.csx-field {
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 5px;
+  background-color: #ffffff;
+  border: 0;
+  border-radius: 0;
+  color: #000000;
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+  cursor: default;
+}
+
+.csx-balance {
+  width: 56.5%;
+  font-weight: 700;
+}
+
+/* Combo box (G.R. No) */
+.csx-combo {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  height: 34px;
+  background-color: #ffffff;
+  border: 1px solid #7a7a7a;
   border-radius: 2px;
-  padding: 0;
-  outline: none;
 }
 
-.settlement-ctrl-btn:active {
-  box-shadow: inset 1px 1px 0 #716f64, inset -1px -1px 0 #ffffff;
+.csx-combo:focus-within {
+  border-color: #3c3c3c;
 }
 
-.settlement-ctrl-btn.close {
-  background-color: #c75050;
-  color: #ffffff;
-  border-color: #ffffff;
-}
-
-.settlement-ctrl-btn.close:hover {
-  background-color: #e04343;
-}
-
-/* 2. Main Page Content (98% Desktop Width Layout) */
-.settlement-erp-main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  padding: 10px 14px 20px 14px;
-  background-color: var(--erp-bg-light);
-  width: 100%;
-}
-
-.settlement-erp-window-card {
-  width: 98%;
-  max-width: 1480px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 0 auto;
-}
-
-/* Notification Alert */
-.settlement-erp-alert {
-  width: 98%;
-  max-width: 1480px;
-  padding: 6px 14px;
-  border: 1px solid #716f64;
-  font-size: 12px;
-  font-weight: 600;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-radius: 3px;
-}
-
-.settlement-erp-alert.success {
-  background-color: #d4edda;
-  border-color: #28a745;
-  color: #155724;
-}
-
-.settlement-erp-alert.error {
-  background-color: #f8d7da;
-  border-color: #dc3545;
-  color: #721c24;
-}
-
-.settlement-erp-alert.info {
-  background-color: #d1ecf1;
-  border-color: #17a2b8;
-  color: #0c5460;
-}
-
-.settlement-erp-alert.warning {
-  background-color: #fff3cd;
-  border-color: #ffc107;
-  color: #856404;
-}
-
-.settlement-erp-alert-close {
+.csx-combo-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 6px;
   background: transparent;
-  border: none;
-  font-size: 13px;
-  cursor: pointer;
-  font-weight: bold;
-}
-
-/* ========================================================= */
-/* SECTION BOXES & BLUE SECTION HEADERS                      */
-/* ========================================================= */
-.erp-section-box {
-  background-color: #ffffff;
-  border-radius: 4px;
-  border: 1px solid var(--erp-border-color);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  width: 100%;
-}
-
-.erp-section-header {
-  height: 28px;
-  min-height: 28px;
-  background-color: var(--erp-primary-blue);
-  color: #ffffff;
-  padding: 0 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.2px;
-}
-
-.erp-section-header-icon {
-  width: 15px;
-  height: 15px;
-  fill: #ffffff;
-  flex-shrink: 0;
-}
-
-.erp-section-body {
-  padding: 12px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-}
-
-/* ========================================================= */
-/* SECTION 1: CUSTOMER INVOICE INFORMATION (TWO CLEAN ROWS)  */
-/* ========================================================= */
-.erp-form-row {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 16px;
-  width: 100%;
-}
-
-.erp-field-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.erp-label {
-  color: var(--erp-navy-text);
-  font-weight: 700;
-  font-size: 12px;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-/* Row 1 Field Dimensions */
-.field-inv {
-  width: 390px;
-  flex-shrink: 0;
-}
-
-.field-inv .erp-label {
-  width: 90px;
-  min-width: 90px;
-}
-
-.field-customer {
-  flex: 1;
-  min-width: 250px;
-}
-
-.field-customer .erp-label {
-  width: 75px;
-  min-width: 75px;
-}
-
-/* Row 2 Field Dimensions (Aligned with Row 1) */
-.field-inv-val {
-  width: 390px;
-  flex-shrink: 0;
-}
-
-.field-inv-val .erp-label {
-  width: 90px;
-  min-width: 90px;
-}
-
-.field-return {
-  width: 290px;
-  flex-shrink: 0;
-}
-
-.field-return .erp-label {
-  width: 65px;
-  min-width: 65px;
-}
-
-.field-balance {
-  width: 340px;
-  flex-shrink: 0;
-}
-
-.field-balance .erp-label {
-  width: 65px;
-  min-width: 65px;
-}
-
-/* Input Fields (Consistent 28px Height) */
-.erp-input {
-  height: 28px;
-  border: 1px solid var(--erp-border-color);
-  border-radius: 3px;
-  background-color: #ffffff;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  font-size: 12px;
-  padding: 2px 8px;
-  outline: none;
-  flex: 1;
-  min-width: 0;
-}
-
-.erp-input:focus {
-  border-color: #1565c0;
-}
-
-.erp-input.readonly {
-  background-color: #f2f5f9;
-  cursor: default;
-}
-
-.erp-input.text-bold {
-  font-weight: 700;
-}
-
-.erp-input.text-right {
-  text-align: right;
-}
-
-/* Prominently Highlighted Balance Input */
-.erp-balance-highlight {
-  background-color: var(--erp-balance-bg) !important;
-  border: 1px solid var(--erp-balance-border) !important;
-  color: var(--erp-balance-text) !important;
-  font-size: 13px !important;
-  font-weight: 800 !important;
-}
-
-/* Combo search input + button */
-.erp-input-with-btn {
-  display: flex;
-  align-items: center;
-  flex: 1;
-  min-width: 0;
-}
-
-.erp-input-with-btn .erp-input {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-  border-right: none;
-}
-
-.erp-search-btn {
-  height: 28px;
-  width: 30px;
-  min-width: 30px;
-  background-color: #4a8bc2;
-  border: 1px solid #3b74a4;
-  border-radius: 0 3px 3px 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-  outline: none;
-  flex-shrink: 0;
-}
-
-.erp-search-btn:hover {
-  background-color: #3b74a4;
-}
-
-.erp-search-icon {
-  width: 14px;
-  height: 14px;
-  fill: #ffffff;
-}
-
-/* ========================================================= */
-/* SECTION 2: ADD SETTLEMENT PAYMENT (5-COLUMN GRID)         */
-/* ========================================================= */
-.erp-payment-table-grid {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-}
-
-.erp-grid-header-row {
-  display: flex;
-  background-color: var(--erp-header-bg);
-  border: 1px solid var(--erp-grid-border);
-  border-bottom: none;
-  height: 26px;
-  align-items: center;
-  width: 100%;
-}
-
-.erp-grid-th {
-  font-weight: 700;
-  font-size: 12px;
-  color: var(--erp-navy-text);
-  text-align: center;
-  border-right: 1px solid var(--erp-grid-border);
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  white-space: nowrap;
-}
-
-.erp-grid-th:last-child {
-  border-right: none;
-}
-
-.erp-grid-inputs-row {
-  display: flex;
-  border: 1px solid var(--erp-grid-border);
-  background-color: #ffffff;
-  height: 30px;
-  align-items: center;
-  width: 100%;
-}
-
-.erp-grid-td {
-  height: 100%;
-  border-right: 1px solid var(--erp-grid-border);
-  display: flex;
-  align-items: center;
-}
-
-.erp-grid-td:last-child {
-  border-right: none;
-}
-
-/* Exact Proportional Columns (No clipping on any screen) */
-.th-date,
-.td-date {
-  flex: 1.1;
-  min-width: 150px;
-}
-
-.th-amount,
-.td-amount {
-  flex: 1.3;
-  min-width: 170px;
-}
-
-.th-method,
-.td-method {
-  flex: 1.3;
-  min-width: 170px;
-}
-
-.th-cheque,
-.td-cheque {
-  flex: 1.5;
-  min-width: 190px;
-}
-
-.th-realized,
-.td-realized {
-  flex: 1.1;
-  min-width: 150px;
-}
-
-.erp-grid-input,
-.erp-grid-select {
-  width: 100%;
-  height: 100%;
-  border: none;
-  outline: none;
-  background-color: #ffffff;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  font-size: 12px;
-  padding: 1px 8px;
-}
-
-.erp-grid-input.text-right {
-  text-align: right;
-}
-
-.erp-grid-input.text-bold {
-  font-weight: 700;
-}
-
-/* Sub-Row: Left Buttons, Right Bank & Receipt No. */
-.erp-payment-subrow {
-  display: flex;
-  flex-direction: row;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-  margin-top: 10px;
-  gap: 16px;
-}
-
-/* Left: Action Buttons */
-.erp-action-buttons-group {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.erp-btn {
-  height: 28px;
-  padding: 0 14px;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  font-size: 12px;
-  border-radius: 3px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  outline: none;
-  white-space: nowrap;
-  transition: all 0.15s ease;
-}
-
-.erp-btn-icon {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-}
-
-/* Green Save Payment Button */
-.erp-btn-save {
-  background-color: #2e7d32;
-  color: #ffffff;
-  border: 1px solid #1b5e20;
-  font-weight: 700;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
-}
-
-.erp-btn-save .erp-btn-icon {
-  fill: #ffffff;
-}
-
-.erp-btn-save:hover {
-  background-color: #256628;
-}
-
-/* Delete Button */
-.erp-btn-delete {
-  background-color: #f0f0f0;
-  color: #777777;
-  border: 1px solid #cccccc;
-  font-weight: 600;
-  cursor: not-allowed;
-}
-
-.erp-btn-delete .erp-btn-icon {
-  fill: #888888;
-}
-
-.erp-btn-delete.active-delete {
-  background-color: #ffebee;
-  color: #c62828;
-  border-color: #ef9a9a;
-  cursor: pointer;
-}
-
-.erp-btn-delete.active-delete .erp-btn-icon {
-  fill: #c62828;
-}
-
-.erp-btn-delete.active-delete:hover {
-  background-color: #ffcdd2;
-}
-
-/* New Button */
-.erp-btn-new {
-  background-color: #ffffff;
-  color: var(--erp-primary-blue);
-  border: 1px solid #90caf9;
-  font-weight: 700;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-}
-
-.erp-btn-new .erp-btn-icon {
-  fill: var(--erp-primary-blue);
-}
-
-.erp-btn-new:hover {
-  background-color: #f0f7ff;
-}
-
-/* Clear Button */
-.erp-btn-clear {
-  background-color: #ffffff;
-  color: var(--erp-primary-blue);
-  border: 1px solid #90caf9;
-  font-weight: 700;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-}
-
-.erp-btn-clear .erp-btn-icon {
-  fill: var(--erp-primary-blue);
-}
-
-.erp-btn-clear:hover {
-  background-color: #f0f7ff;
-}
-
-/* Right: Bank & Receipt No. (Fixed 110px Label Width, No Wrapping) */
-.erp-bank-receipt-group {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  width: 380px;
-  min-width: 340px;
-  flex-shrink: 0;
-}
-
-.erp-meta-line {
-  display: flex;
-  align-items: center;
-  width: 100%;
-}
-
-.erp-meta-pill {
-  background-color: var(--erp-pill-bg);
-  border: 1px solid var(--erp-grid-border);
-  border-right: none;
-  border-radius: 3px 0 0 3px;
-  height: 28px;
-  width: 110px;
-  min-width: 110px;
-  padding: 0 8px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 700;
-  font-size: 11.5px;
-  color: var(--erp-navy-text);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.erp-meta-icon {
-  width: 13px;
-  height: 13px;
-  fill: var(--erp-navy-text);
-  flex-shrink: 0;
-}
-
-.erp-meta-select,
-.erp-meta-input {
-  flex: 1;
-  height: 28px;
-  border: 1px solid var(--erp-grid-border);
-  border-radius: 0 3px 3px 0;
-  background-color: #ffffff;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  font-size: 12px;
-  padding: 2px 8px;
-  outline: none;
-  min-width: 0;
-}
-
-.erp-meta-input.text-bold {
-  font-weight: 700;
-}
-
-/* ========================================================= */
-/* SECTION 3: SETTLEMENT HISTORY TABLE                       */
-/* ========================================================= */
-.erp-history-body {
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-}
-
-.erp-history-table-container {
-  width: 100%;
-  min-height: 220px;
-  max-height: 360px;
-  overflow-y: auto;
-  overflow-x: auto;
-}
-
-.erp-history-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-family: Tahoma, 'Segoe UI', Arial, sans-serif;
-  font-size: 12px;
-}
-
-.erp-history-table th {
-  background-color: var(--erp-header-bg);
-  border-bottom: 1px solid var(--erp-grid-border);
-  border-right: 1px solid var(--erp-grid-border);
-  color: var(--erp-navy-text);
-  font-weight: 700;
-  padding: 6px 8px;
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  user-select: none;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.erp-history-table th:last-child {
-  border-right: none;
-}
-
-.erp-history-table td {
-  border-bottom: 1px solid #e1ecf6;
-  border-right: 1px solid #e1ecf6;
-  padding: 4px 8px;
-  height: 26px;
-  white-space: nowrap;
-}
-
-.erp-history-table td:last-child {
-  border-right: none;
-}
-
-.erp-history-table tbody tr {
-  cursor: pointer;
-  background-color: #ffffff;
-}
-
-.erp-history-table tbody tr:nth-child(even) {
-  background-color: #fbfdff;
-}
-
-.erp-history-table tbody tr:hover {
-  background-color: #eaf3fd;
-}
-
-/* Active Row Highlight: Soft Sky Blue with bold font */
-.erp-history-table tbody tr.erp-row-selected {
-  background-color: #d0e4fc !important;
-}
-
-.erp-history-table tbody tr.erp-row-selected td {
-  color: #003366 !important;
-  font-weight: 700;
-  border-bottom-color: #90caf9 !important;
-}
-
-/* Empty State Message */
-.erp-empty-state-cell {
-  padding: 36px 16px !important;
-  text-align: center;
-  background-color: #ffffff;
-  cursor: default;
-}
-
-.erp-empty-message {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: #6b7280;
-  font-size: 12.5px;
-}
-
-.erp-empty-icon {
-  width: 28px;
-  height: 28px;
-  fill: #9ca3af;
-}
-
-/* ========================================================= */
-/* SECTION 4: SUMMARY SECTION (BOTTOM BAR)                   */
-/* ========================================================= */
-.erp-summary-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 14px;
-  background-color: #f7faff;
-  border-top: 1px solid var(--erp-border-color);
-  width: 100%;
-}
-
-.erp-summary-left,
-.erp-summary-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* Total Settled: Subtle Blue */
-.erp-summary-label {
-  background-color: #d9ebfa;
-  color: var(--erp-navy-text);
-  font-weight: 700;
-  font-size: 12px;
-  padding: 4px 12px;
-  border-radius: 3px;
-  border: 1px solid var(--erp-grid-border);
-  white-space: nowrap;
-}
-
-.erp-summary-val-box {
-  background-color: #eef4fa;
-  border: 1px solid var(--erp-border-color);
-  border-radius: 3px;
-  padding: 4px 16px;
-  font-weight: 700;
-  font-size: 13px;
+  border: 0;
   color: #000000;
-  white-space: nowrap;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  outline: none;
 }
 
-/* Current Balance: Light Red */
-.erp-summary-label.erp-bal-label {
-  background-color: var(--erp-balance-bg);
-  border: 1px solid var(--erp-balance-border);
-  color: var(--erp-balance-text);
-}
-
-.erp-summary-bal-box {
-  background-color: var(--erp-balance-bg);
-  border: 1px solid var(--erp-balance-border);
-  border-radius: 3px;
-  padding: 4px 18px;
-  font-weight: 800;
-  font-size: 13.5px;
-  color: var(--erp-balance-text);
-  white-space: nowrap;
-}
-
-/* ========================================================= */
-/* MODALS (INVOICE LOOKUP)                                   */
-/* ========================================================= */
-.erp-modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  background-color: rgba(0, 0, 0, 0.45);
+.csx-combo-btn {
+  flex: 0 0 24px;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 9999;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
 }
 
-.erp-modal-card {
-  background-color: #ffffff;
-  border-radius: 4px;
-  border: 2px solid var(--erp-primary-blue);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
-  width: 760px;
-  max-width: 95vw;
+.csx-combo-btn svg {
+  width: 10px;
+  height: 6px;
+  fill: none;
+  stroke: #555555;
+  stroke-width: 1.2;
+}
+
+.csx-combo-btn:hover {
+  background-color: #f0f0f0;
+}
+
+/* ---------- Payment entry table ---------- */
+.csx-entry {
+  display: grid;
+  grid-template-columns: 141fr 160fr 159fr 171fr 140fr;
+  grid-template-rows: 24px 32px auto;
+  row-gap: 0;
+  margin: 20px 1.2% 0 0;
+}
+
+.csx-th {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+  background-color: #c8c8c8;
+  color: #000000;
+  font-weight: 700;
+  white-space: nowrap;
   overflow: hidden;
 }
 
-.erp-modal-header {
-  height: 28px;
-  background-color: var(--erp-primary-blue);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0 6px 0 10px;
-  color: #ffffff;
-  font-weight: 700;
-  font-size: 12px;
-}
-
-.erp-modal-body {
-  padding: 10px 12px;
+.csx-cell {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 6px;
   background-color: #ffffff;
-  max-height: 400px;
-  overflow-y: auto;
+  border: 1px solid #c8c8c8;
+  border-radius: 0;
+  color: #000000;
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
 }
 
-.erp-modal-footer {
-  padding: 6px 12px;
+.csx-cell-input {
+  border-color: #646464;
+  border-bottom-color: #a0a0a0;
+}
+
+.csx-cell-date {
+  text-align: center;
+}
+
+.csx-cell-select {
+  border-color: #e0e0e0;
+  border-bottom-color: #c8c8c8;
+  padding-right: 2px;
+}
+
+.csx-cell:focus {
+  border-color: #000000;
+}
+
+.csx-cell:disabled {
+  background-color: #f0f0f0;
+  border-color: #c8c8c8;
+  color: #6d6d6d;
+}
+
+.csx-num {
+  text-align: right;
+}
+
+/* Lower part of the entry block */
+.csx-buttons {
+  grid-column: 1 / 4;
+  grid-row: 3;
   display: flex;
   justify-content: flex-end;
-  background-color: #f7faff;
-  border-top: 1px solid var(--erp-border-color);
+  align-items: flex-start;
+  /* Reference: buttons 73 wide, 16 apart, ending 14 before Cheque No (of a 460-wide area) */
+  gap: 3.5%;
+  padding: 44px 3% 0 0;
+}
+
+.csx-buttons .csx-btn {
+  width: 15.9%;
+  min-width: 70px;
+  padding: 0 4px;
+}
+
+.csx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 80px;
+  height: 30px;
+  padding: 0 12px;
+  background-color: #fdfdfd;
+  border: 1px solid #c8c8c8;
+  border-radius: 3px;
+  color: #000000;
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.csx-btn:hover:not(:disabled) {
+  background-color: #f0f0f0;
+  border-color: #a0a0a0;
+}
+
+.csx-btn:active:not(:disabled) {
+  background-color: #e0e0e0;
+}
+
+.csx-btn:focus-visible {
+  outline: 1px dotted #000000;
+  outline-offset: -4px;
+}
+
+.csx-btn:disabled {
+  color: #a0a0a0;
+  cursor: default;
+}
+
+.csx-bank-receipt {
+  grid-column: 4 / 6;
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: 29.3% 12.5% 1fr;
+  grid-template-rows: 28px 31px;
+  row-gap: 1px;
+}
+
+.csx-sublbl {
+  padding: 2px 8px 0;
+  background-color: #c8c8c8;
+  color: #000000;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.csx-sublbl-bank { grid-column: 1; grid-row: 1; }
+.csx-bank { grid-column: 2 / 4; grid-row: 1; height: 28px; }
+.csx-sublbl-receipt { grid-column: 1 / 3; grid-row: 2; }
+.csx-receipt { grid-column: 3; grid-row: 2; height: 31px; font-weight: 700; }
+
+.csx-bank:not(:disabled) {
+  border-color: #c8c8c8;
+}
+
+/* ---------- Payment history ---------- */
+.csx-history {
+  flex: 1 1 auto;
+  min-height: 160px;
+  margin-top: 13px;
+  overflow: auto;
+  background-color: #f0f0f0;
+  border: 1px solid #bdbdbd;
+}
+
+.csx-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  color: #000000;
+  font-family: Arial, Tahoma, sans-serif;
+  font-size: 14px;
+}
+
+.csx-table th,
+.csx-table td {
+  font-family: inherit;
+}
+
+.csx-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 22px;
+  padding: 0 6px;
+  background-color: #c8c8c8;
+  border-right: 1px solid #b4b4b4;
+  border-bottom: 1px solid #a8a8a8;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.csx-table td {
+  height: 22px;
+  padding: 0 6px;
+  border-right: 1px solid #dcdcdc;
+  border-bottom: 1px solid #dcdcdc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.csx-table td.csx-num,
+.csx-table th.csx-num {
+  text-align: right;
+}
+
+.csx-table tbody tr {
+  background-color: #ffffff;
+  cursor: pointer;
+}
+
+.csx-table tbody tr:nth-child(even) {
+  background-color: #f7f7f7;
+}
+
+.csx-table tbody tr:hover {
+  background-color: #e8e8e8;
+}
+
+.csx-table tbody tr.is-selected {
+  background-color: #c8c8c8;
+  font-weight: 700;
+}
+
+.csx-table tbody tr.csx-empty,
+.csx-table tbody tr.csx-empty:hover {
+  background-color: #ffffff;
+  cursor: default;
+}
+
+.csx-table tbody tr.csx-empty td {
+  height: 48px;
+  color: #444444;
+  text-align: center;
+}
+
+.csx-table td.csx-cell-btn {
+  padding: 0 4px;
+  text-align: center;
+}
+
+.csx-strong {
+  font-weight: 700;
+}
+
+/* ---------- Bottom status strip ---------- */
+.csx-statusbar {
+  flex: 0 0 30px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 12px;
+  background-color: #f0f0f0;
+  border-top: 1px solid #bbbbbb;
+  color: #000000;
+  font-size: 12px;
+}
+
+.csx-status-msg {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.csx-status-msg.is-error {
+  color: #a00000;
+  font-weight: 700;
+}
+
+.csx-status-msg.is-warning {
+  color: #7a5200;
+  font-weight: 700;
+}
+
+.csx-status-totals {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* ---------- Invoice lookup dialog ---------- */
+.csx-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(0, 0, 0, 0.2);
+}
+
+.csx-modal {
+  display: flex;
+  flex-direction: column;
+  width: 800px;
+  max-width: 95vw;
+  background-color: #e0e0e0;
+  border: 1px solid #7a7a7a;
+  color: #000000;
+  font-family: Arial, Tahoma, sans-serif;
+  font-size: 14px;
+}
+
+.csx-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  padding: 0 4px 0 8px;
+  background-color: #c8c8c8;
+  border-bottom: 1px solid #a8a8a8;
+  font-weight: 700;
+}
+
+.csx-title-close {
+  width: 24px;
+  height: 19px;
+  padding: 0;
+  background-color: #fdfdfd;
+  border: 1px solid #c8c8c8;
+  border-radius: 2px;
+  color: #000000;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.csx-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+}
+
+.csx-modal-search {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.csx-label {
+  color: #0b0b50;
+  font-weight: 700;
+}
+
+.csx-input {
+  width: 100%;
+  height: 24px;
+  padding: 0 5px;
+  background-color: #ffffff;
+  border: 1px solid #7a7a7a;
+  border-radius: 0;
+  color: #000000;
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.csx-table-wrap {
+  overflow: auto;
+  background-color: #f0f0f0;
+  border: 1px solid #bdbdbd;
+}
+
+.csx-modal-table {
+  height: 340px;
+}
+
+.csx-btn-small {
+  min-width: 60px;
+  height: 20px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.csx-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 8px;
+  border-top: 1px solid #c8c8c8;
 }
 
 /* ========================================================= */

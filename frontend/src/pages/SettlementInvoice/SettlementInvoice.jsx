@@ -13,14 +13,11 @@ import { displayCustomerName } from '../../utils/dailySales';
 /**
  * SOFAST POS — Professional Desktop ERP Customer Settlement Module
  * Exclusively for Customer Invoice Settlements (no supplier/GRN fields).
- * Features:
- * - 98% Screen Width desktop layout
- * - Row 1: Invoice No. (with search) + Customer
- * - Row 2: Invoice Value + Return + Balance (highlighted)
- * - 5-Column Add Settlement Payment area with Bank & Receipt No.
- * - Action Buttons: Save Payment, Delete, New, Clear
- * - Large Settlement History table with row selection for editing/deletion
- * - Real-time Bottom Summary: Total Settled & Current Balance
+ * Layout recreates the client's original Customer Settlement form:
+ * - Top panel: G.R. No (invoice, with lookup), Value, Customer, Return, Balance
+ * - Entry row: Date, Amount, Method, Cheque No, Date Realized; Bank and Receipts No below the cheque columns
+ *   (cheque fields enabled according to the payment method); Save, Delete, New
+ * - Payment history grid (click a row to edit/delete) and a bottom status strip
  * - Dedicated Thermal Bill & Receipt Printing
  */
 function SettlementInvoice() {
@@ -282,6 +279,34 @@ function SettlementInvoice() {
 
   const handlePrintReceipt = handlePrintBill;
 
+  // Opened from Invoice > Create Invoice: Save Payment prints the bill and goes back to a new invoice
+  const returnToInvoice = location.state?.returnTo === '/invoice';
+  const printBillAndReturnToInvoice = () => {
+    let done = false;
+    const goBack = () => {
+      if (done) return;
+      done = true;
+      window.removeEventListener('afterprint', goBack);
+      navigate('/invoice', { replace: true });
+    };
+    setCurrentTime(
+      new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
+    );
+    window.addEventListener('afterprint', goBack, { once: true });
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        try {
+          window.print();
+        } catch (e) {
+          console.error('window.print error:', e);
+          showNotification('Printing failed. The payment is saved.', 'error');
+        }
+        // Fallback when afterprint does not fire (print() returns synchronously in most browsers)
+        setTimeout(goBack, 300);
+      }, 120);
+    });
+  };
+
   // Row selection in History table: load record into form for editing or deletion
   const handleSelectHistoryRow = (st) => {
     if (selectedSettlementId === st._id) {
@@ -426,6 +451,13 @@ function SettlementInvoice() {
 
       if (res.data?.success) {
         showNotification(res.data.message || 'Settlement saved successfully!', 'success');
+
+        // From Create Invoice: print the bill now (still showing this payment, received and change),
+        // then go back to a new invoice. Nothing on this screen needs refreshing because we leave it.
+        if (returnToInvoice && !isEditing) {
+          printBillAndReturnToInvoice();
+          return;
+        }
 
         // Update local invoice state
         if (res.data.invoice) {
@@ -667,8 +699,10 @@ function SettlementInvoice() {
             </>
           )}
           <div className="thermal-receipt-total-row">
-            <span>Current Balance:</span>
-            <span style={{ fontWeight: 'bold', color: '#b30000' }}>Rs. {formatCurrency(currentBalance)}</span>
+            <span>{hasTypedPayment && typedAmount > 0 ? 'Balance After Payment:' : 'Current Balance:'}</span>
+            <span style={{ fontWeight: 'bold', color: '#b30000' }}>
+              Rs. {formatCurrency(hasTypedPayment && typedAmount > 0 ? balanceAfterVal : currentBalance)}
+            </span>
           </div>
         </div>
 
@@ -681,490 +715,364 @@ function SettlementInvoice() {
     );
   };
 
+  // Cheque-related fields follow the selected payment method
+  const chequeNoEnabled = paymentMethod === 'Cheque' || paymentMethod === 'Credit Note';
+  const dateRealizedEnabled = paymentMethod === 'Cheque';
+  const bankEnabled = paymentMethod === 'Cheque' || paymentMethod === 'Bank Transfer';
+  const chequeNoLabel = paymentMethod === 'Credit Note' ? 'Credit Note No' : 'Cheque No';
+
+  // Changing the method clears the fields that no longer apply, so a cash payment never carries old cheque data
+  const handleMethodChange = (value) => {
+    setPaymentMethod(value);
+    if (value !== 'Cheque' && value !== 'Credit Note') setChequeNo('');
+    if (value !== 'Cheque') setDateRealized('');
+    if (value !== 'Cheque' && value !== 'Bank Transfer') setBank('');
+  };
+
+  const formatHistoryDate = (value) => {
+    if (!value) return '-';
+    // A plain YYYY-MM-DD (Date Realized) is a calendar date: read it as local, not UTC
+    const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value).trim());
+    const d = ymd ? new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])) : new Date(value);
+    return isNaN(d.getTime()) ? String(value) : d.toLocaleDateString();
+  };
+
   return (
-    <div className="settlement-page-wrapper">
-      {/* 1. Top Classic Navigation Menu Bar */}
+    <div className="settlement-page-wrapper csx-classic">
       <ClassicNavbar activeMenu="sales-service" />
 
-      {/* 2. Windows Classic Title Bar */}
-      <header className="settlement-win-titlebar">
-        <div className="settlement-win-brand">
-          <svg className="settlement-win-icon" viewBox="0 0 24 24">
-            <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" />
-          </svg>
-          <span className="settlement-win-heading">SOFAST POS | Customer Settlement</span>
-        </div>
-        <div className="settlement-win-controls">
-          <button type="button" className="settlement-ctrl-btn" aria-label="Minimize">&#8212;</button>
-          <button type="button" className="settlement-ctrl-btn" aria-label="Maximize">&#9633;</button>
-          <button
-            type="button"
-            className="settlement-ctrl-btn close"
-            aria-label="Close"
-            onClick={() => navigate('/invoice')}
-          >
-            &#x2715;
-          </button>
-        </div>
-      </header>
-
-      {/* 3. Main Desktop ERP Form Container (~98% Screen Width) */}
       <main
-        className="settlement-erp-main"
-        onKeyDown={(e) => handleEnterNavigation(e, { saveButtonSelector: '.erp-btn-save' })}
+        className="csx-form"
+        aria-label="Customer Settlement"
+        onKeyDown={(e) => handleEnterNavigation(e, { saveButtonSelector: '.csx-btn-save' })}
       >
-        {/* Notification Alert */}
-        {notification && (
-          <div className={`settlement-erp-alert ${notification.type}`}>
-            <span>{notification.message}</span>
+        {/* ---------- Top information panel ---------- */}
+        <div className="csx-top">
+          <label className="csx-lbl csx-lbl-gr" htmlFor="csx-invoice-no" title="Invoice number">
+            G.R. No: . . . . .
+          </label>
+          <div className="csx-combo csx-gr">
+            <input
+              id="csx-invoice-no"
+              type="text"
+              className="csx-combo-input"
+              value={selectedInvoiceNumber}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSelectedInvoiceNumber(val);
+                const match = invoicesList.find((i) => i.invoiceNumber === val || String(i.no) === val);
+                if (match) handleSelectInvoice(match);
+              }}
+            />
             <button
               type="button"
-              className="settlement-erp-alert-close"
-              onClick={() => setNotification(null)}
+              className="csx-combo-btn"
+              title="Select invoice"
+              aria-label="Select invoice"
+              tabIndex={-1}
+              onClick={() => setInvoiceLookupOpen(true)}
             >
-              &#x2715;
+              <svg viewBox="0 0 10 6" aria-hidden="true"><path d="M0.5 0.5 L5 5 L9.5 0.5" /></svg>
             </button>
           </div>
-        )}
 
-        <div className="settlement-erp-window-card">
-          {/* ========================================================= */}
-          {/* SECTION 1: CUSTOMER INVOICE INFORMATION                   */}
-          {/* ========================================================= */}
-          <div className="erp-section-box">
-            <div className="erp-section-header">
-              <svg className="erp-section-header-icon" viewBox="0 0 24 24">
-                <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
-              </svg>
-              <span>Customer Invoice Information</span>
-            </div>
+          <label className="csx-lbl csx-lbl-value" htmlFor="csx-invoice-value">Value:</label>
+          <input
+            id="csx-invoice-value"
+            type="text"
+            className="csx-field csx-value csx-num"
+            readOnly
+            tabIndex={-1}
+            value={selectedInvoice ? formatCurrency(invoiceTotalGross) : ''}
+          />
 
-            <div className="erp-section-body">
-              {/* Row 1: Invoice No. (with Search) & Customer */}
-              <div className="erp-form-row">
-                {/* Invoice No. */}
-                <div className="erp-field-group field-inv">
-                  <label className="erp-label">Invoice No.</label>
-                  <div className="erp-input-with-btn">
-                    <input
-                      type="text"
-                      className="erp-input text-bold"
-                      placeholder="Enter or select invoice..."
-                      value={selectedInvoiceNumber}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setSelectedInvoiceNumber(val);
-                        const match = invoicesList.find((i) => i.invoiceNumber === val || String(i.no) === val);
-                        if (match) handleSelectInvoice(match);
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="erp-search-btn"
-                      title="Search Invoices in Database"
-                      onClick={() => setInvoiceLookupOpen(true)}
-                    >
-                      <svg viewBox="0 0 24 24" className="erp-search-icon">
-                        <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
-                      </svg>
-                    </button>
-                  </div>
-                </div>
+          <label className="csx-lbl csx-lbl-customer" htmlFor="csx-customer">Customer:</label>
+          <input
+            id="csx-customer"
+            type="text"
+            className="csx-field csx-customer"
+            readOnly
+            tabIndex={-1}
+            value={customerName}
+          />
 
-                {/* Customer */}
-                <div className="erp-field-group field-customer">
-                  <label className="erp-label">Customer</label>
-                  <input
-                    type="text"
-                    className="erp-input readonly text-bold"
-                    readOnly
-                    placeholder="Customer details will appear here"
-                    value={customerName}
-                  />
-                </div>
-              </div>
+          <label className="csx-lbl csx-lbl-return" htmlFor="csx-return-amount">Return:</label>
+          <input
+            id="csx-return-amount"
+            type="text"
+            className="csx-field csx-return csx-num"
+            readOnly
+            tabIndex={-1}
+            value={selectedInvoice ? formatCurrency(invoiceReturnAmount) : ''}
+          />
 
-              {/* Row 2: Invoice Value, Return, Balance */}
-              <div className="erp-form-row row-2">
-                {/* Invoice Value */}
-                <div className="erp-field-group field-inv-val">
-                  <label className="erp-label">Invoice Value</label>
-                  <input
-                    type="text"
-                    className="erp-input readonly text-right text-bold"
-                    readOnly
-                    value={selectedInvoice ? `Rs. ${formatCurrency(invoiceTotalGross)}` : ''}
-                  />
-                </div>
-
-                {/* Return */}
-                <div className="erp-field-group field-return">
-                  <label className="erp-label">Return</label>
-                  <input
-                    type="text"
-                    className="erp-input readonly text-right text-bold"
-                    readOnly
-                    value={selectedInvoice ? `Rs. ${formatCurrency(invoiceReturnAmount)}` : ''}
-                  />
-                </div>
-
-                {/* Balance (Clearly highlighted in soft red) */}
-                <div className="erp-field-group field-balance">
-                  <label className="erp-label">Balance</label>
-                  <input
-                    type="text"
-                    className="erp-input readonly text-right text-bold erp-balance-highlight"
-                    readOnly
-                    value={selectedInvoice ? `Rs. ${formatCurrency(currentBalance)}` : ''}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* ========================================================= */}
-          {/* SECTION 2: ADD SETTLEMENT PAYMENT                         */}
-          {/* ========================================================= */}
-          <div className="erp-section-box">
-            <div className="erp-section-header">
-              <svg className="erp-section-header-icon" viewBox="0 0 24 24">
-                <path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z" />
-              </svg>
-              <span>Add Settlement Payment</span>
-            </div>
-
-            <div className="erp-section-body">
-              {/* Payment Entry 5-Column Grid */}
-              <div className="erp-payment-table-grid">
-                <div className="erp-grid-header-row">
-                  <div className="erp-grid-th th-date">Date</div>
-                  <div className="erp-grid-th th-amount">Amount (Rs.)</div>
-                  <div className="erp-grid-th th-method">Method</div>
-                  <div className="erp-grid-th th-cheque">Cheque No.</div>
-                  <div className="erp-grid-th th-realized">Date Realized</div>
-                </div>
-
-                <div className="erp-grid-inputs-row">
-                  <div className="erp-grid-td td-date">
-                    <input
-                      type="date"
-                      className="erp-grid-input"
-                      value={paymentDate}
-                      onChange={(e) => setPaymentDate(e.target.value)}
-                    />
-                  </div>
-                  <div className="erp-grid-td td-amount">
-                    <input
-                      type="number"
-                      step="0.01"
-                      className="erp-grid-input text-right text-bold"
-                      placeholder="0.00"
-                      value={paymentAmount}
-                      onChange={(e) => setPaymentAmount(e.target.value)}
-                    />
-                  </div>
-                  <div className="erp-grid-td td-method">
-                    <select
-                      className="erp-grid-select"
-                      value={paymentMethod}
-                      onChange={(e) => setPaymentMethod(e.target.value)}
-                    >
-                      <option value="Cash">Cash</option>
-                      <option value="Cheque">Cheque</option>
-                      <option value="Bank Transfer">Bank Transfer</option>
-                      <option value="Card">Card</option>
-                      <option value="Credit Note">Credit Note</option>
-                      <option value="Other">Other</option>
-                    </select>
-                  </div>
-                  <div className="erp-grid-td td-cheque">
-                    <input
-                      type="text"
-                      className="erp-grid-input"
-                      placeholder={paymentMethod === 'Cheque' ? 'Enter Cheque No.' : ''}
-                      value={chequeNo}
-                      onChange={(e) => setChequeNo(e.target.value)}
-                    />
-                  </div>
-                  <div className="erp-grid-td td-realized">
-                    <input
-                      type="date"
-                      className="erp-grid-input"
-                      value={dateRealized}
-                      onChange={(e) => setDateRealized(e.target.value)}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Lower Controls: Left Action Buttons, Right Bank & Receipt No. */}
-              <div className="erp-payment-subrow">
-                {/* Left Side: Buttons */}
-                <div className="erp-action-buttons-group">
-                  <button
-                    type="button"
-                    className="erp-btn erp-btn-save"
-                    onClick={handleSavePayment}
-                    disabled={loading || isSubmitting}
-                  >
-                    <svg viewBox="0 0 24 24" className="erp-btn-icon">
-                      <path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z" />
-                    </svg>
-                    <span>{selectedSettlementId ? 'Update Payment' : 'Save Payment'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`erp-btn erp-btn-delete ${selectedSettlementId ? 'active-delete' : ''}`}
-                    onClick={handleDeleteSettlement}
-                    disabled={loading || !selectedSettlementId}
-                    title={selectedSettlementId ? 'Delete selected settlement' : 'Select a history row below to delete'}
-                  >
-                    <svg viewBox="0 0 24 24" className="erp-btn-icon">
-                      <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
-                    </svg>
-                    <span>Delete</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="erp-btn erp-btn-new"
-                    onClick={handleNew}
-                  >
-                    <svg viewBox="0 0 24 24" className="erp-btn-icon">
-                      <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
-                    </svg>
-                    <span>New</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="erp-btn erp-btn-clear"
-                    onClick={handleClearPaymentInputs}
-                  >
-                    <svg viewBox="0 0 24 24" className="erp-btn-icon">
-                      <path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" />
-                    </svg>
-                    <span>Clear</span>
-                  </button>
-                </div>
-
-                {/* Right Side: Bank & Receipt No. (Fixed Label Width, Single Line) */}
-                <div className="erp-bank-receipt-group">
-                  <div className="erp-meta-line">
-                    <div className="erp-meta-pill">
-                      <svg viewBox="0 0 24 24" className="erp-meta-icon">
-                        <path d="M4 10v7h3v-7H4zm6 0v7h3v-7h-3zM2 22h19v-3H2v3zm14-12v7h3v-7h-3zm-4.5-9L2 6v2h19V6l-9.5-5z" />
-                      </svg>
-                      <span>Bank</span>
-                    </div>
-                    <select
-                      className="erp-meta-select"
-                      value={bank}
-                      onChange={(e) => setBank(e.target.value)}
-                    >
-                      <option value="">Select Bank...</option>
-                      {banksList.map((b, idx) => (
-                        <option key={b._id || b.code || idx} value={b.code || b.description}>
-                          {b.description || b.name || b.code}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="erp-meta-line">
-                    <div className="erp-meta-pill">
-                      <svg viewBox="0 0 24 24" className="erp-meta-icon">
-                        <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
-                      </svg>
-                      <span>Receipt No.</span>
-                    </div>
-                    <input
-                      type="text"
-                      className="erp-meta-input text-bold"
-                      value={receiptNo}
-                      onChange={(e) => setReceiptNo(e.target.value)}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* ========================================================= */}
-          {/* SECTION 3: SETTLEMENT HISTORY                             */}
-          {/* ========================================================= */}
-          <div className="erp-section-box">
-            <div className="erp-section-header">
-              <svg className="erp-section-header-icon" viewBox="0 0 24 24">
-                <path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z" />
-              </svg>
-              <span>Settlement History</span>
-            </div>
-
-            <div className="erp-section-body erp-history-body">
-              <div className="erp-history-table-container">
-                <table className="erp-history-table">
-                  <thead>
-                    <tr>
-                      <th style={{ width: '45px', textAlign: 'center' }}>#</th>
-                      <th style={{ width: '110px' }}>Date</th>
-                      <th style={{ width: '130px', textAlign: 'right' }}>Amount (Rs.)</th>
-                      <th style={{ width: '120px' }}>Method</th>
-                      <th style={{ width: '140px' }}>Cheque No.</th>
-                      <th style={{ width: '120px' }}>Date Realized</th>
-                      <th style={{ width: '160px' }}>Bank</th>
-                      <th style={{ width: '130px' }}>Receipt No.</th>
-                      <th style={{ width: '130px', textAlign: 'right' }}>Balance (Rs.)</th>
-                      <th style={{ width: '100px', textAlign: 'center' }}>User</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {settlementsList.length === 0 ? (
-                      <tr>
-                        <td colSpan="10" className="erp-empty-state-cell">
-                          <div className="erp-empty-message">
-                            <svg viewBox="0 0 24 24" className="erp-empty-icon">
-                              <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z" />
-                            </svg>
-                            <span>No settlement records found for this invoice. Enter payment details above to record a settlement.</span>
-                          </div>
-                        </td>
-                      </tr>
-                    ) : (
-                      settlementsList.map((st, idx) => {
-                        const isSelected = selectedSettlementId === st._id;
-                        const stAmount = Number(st.amount || 0);
-                        return (
-                          <tr
-                            key={st._id}
-                            className={isSelected ? 'erp-row-selected' : ''}
-                            onClick={() => handleSelectHistoryRow(st)}
-                            title="Click to load into payment form for editing or deletion"
-                          >
-                            <td style={{ textAlign: 'center' }}>{idx + 1}</td>
-                            <td>{new Date(st.date || st.createdAt).toLocaleDateString()}</td>
-                            <td style={{ textAlign: 'right', fontWeight: 'bold' }}>
-                              {formatCurrency(stAmount)}
-                            </td>
-                            <td>{st.method || 'Cash'}</td>
-                            <td>{st.chequeNo || '-'}</td>
-                            <td>{st.dateRealized || '-'}</td>
-                            <td>{st.bank || '-'}</td>
-                            <td>{st.receiptNo || '-'}</td>
-                            <td style={{ textAlign: 'right', fontWeight: 'bold' }}>
-                              {st.balanceAfter !== undefined ? formatCurrency(st.balanceAfter) : '-'}
-                            </td>
-                            <td style={{ textAlign: 'center' }}>{st.createdBy || 'Admin'}</td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* ===================================================== */}
-              {/* SECTION 4: SUMMARY SECTION (BOTTOM BAR)               */}
-              {/* ===================================================== */}
-              <div className="erp-summary-bar">
-                {/* Left: Total Settled (Subtle Blue) */}
-                <div className="erp-summary-left">
-                  <div className="erp-summary-label">Total Settled</div>
-                  <div className="erp-summary-val-box">
-                    <span>Rs. {formatCurrency(previouslyAppliedPayments)}</span>
-                  </div>
-                </div>
-
-                {/* Right: Current Balance (Light Red) */}
-                <div className="erp-summary-right">
-                  <div className="erp-summary-label erp-bal-label">Current Balance</div>
-                  <div className="erp-summary-bal-box">
-                    <span>Rs. {formatCurrency(currentBalance)}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+          <label className="csx-lbl csx-lbl-balance" htmlFor="csx-outstanding">Balance: . . .</label>
+          <div className="csx-balance-cell">
+            <input
+              id="csx-outstanding"
+              type="text"
+              className="csx-field csx-balance csx-num"
+              readOnly
+              tabIndex={-1}
+              value={selectedInvoice ? formatCurrency(currentBalance) : ''}
+            />
           </div>
         </div>
+
+        {/* ---------- Payment entry table ---------- */}
+        <div className="csx-entry">
+          <div className="csx-th">Date</div>
+          <div className="csx-th">Amount</div>
+          <div className="csx-th">Method</div>
+          <div className="csx-th">{paymentMethod === 'Credit Note' ? 'Credit Note No' : 'Cheque No'}</div>
+          <div className="csx-th">Date Realized</div>
+
+          <input
+            id="csx-pay-date"
+            type="date"
+            className="csx-cell csx-cell-date"
+            aria-label="Date"
+            value={paymentDate}
+            onChange={(e) => setPaymentDate(e.target.value)}
+          />
+          <input
+            id="csx-pay-amount"
+            type="number"
+            step="0.01"
+            min="0"
+            className="csx-cell csx-cell-input csx-num"
+            aria-label="Amount"
+            value={paymentAmount}
+            onChange={(e) => setPaymentAmount(e.target.value)}
+          />
+          <select
+            id="csx-pay-method"
+            className="csx-cell csx-cell-select"
+            aria-label="Method"
+            value={paymentMethod}
+            onChange={(e) => handleMethodChange(e.target.value)}
+          >
+            <option value="Cash">Cash</option>
+            <option value="Cheque">Cheque</option>
+            <option value="Bank Transfer">Bank Transfer</option>
+            <option value="Card">Card</option>
+            <option value="Credit Note">Credit Note</option>
+            <option value="Other">Other</option>
+          </select>
+          <input
+            id="csx-cheque-no"
+            type="text"
+            className="csx-cell csx-cell-input"
+            aria-label={chequeNoLabel}
+            disabled={!chequeNoEnabled}
+            value={chequeNo}
+            onChange={(e) => setChequeNo(e.target.value)}
+          />
+          <input
+            id="csx-date-realized"
+            type="date"
+            className="csx-cell csx-cell-date"
+            aria-label="Date Realized"
+            disabled={!dateRealizedEnabled}
+            value={dateRealized}
+            onChange={(e) => setDateRealized(e.target.value)}
+          />
+
+          {/* Buttons (under Amount / Method) */}
+          <div className="csx-buttons">
+            <button
+              type="button"
+              className="csx-btn csx-btn-save"
+              onClick={handleSavePayment}
+              disabled={loading || isSubmitting}
+              title={selectedSettlementId ? `Update receipt ${receiptNo}` : 'Save payment'}
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              className="csx-btn csx-btn-delete"
+              onClick={handleDeleteSettlement}
+              disabled={loading || !selectedSettlementId}
+              title={selectedSettlementId ? 'Delete the selected payment' : 'Select a payment below to delete it'}
+            >
+              Delete
+            </button>
+            <button type="button" className="csx-btn csx-btn-new" onClick={handleNew}>
+              New
+            </button>
+          </div>
+
+          {/* Bank and Receipts No (under Cheque No / Date Realized) */}
+          <div className="csx-bank-receipt">
+            <label className="csx-sublbl csx-sublbl-bank" htmlFor="csx-bank">Bank</label>
+            <select
+              id="csx-bank"
+              className="csx-cell csx-cell-select csx-bank"
+              disabled={!bankEnabled}
+              value={bank}
+              onChange={(e) => setBank(e.target.value)}
+            >
+              <option value="" />
+              {banksList.map((b, idx) => (
+                <option key={b._id || b.code || idx} value={b.code || b.description}>
+                  {b.description || b.name || b.code}
+                </option>
+              ))}
+            </select>
+            <label className="csx-sublbl csx-sublbl-receipt" htmlFor="csx-receipt-no">Receipts No</label>
+            <input
+              id="csx-receipt-no"
+              type="text"
+              className="csx-cell csx-cell-input csx-receipt"
+              value={receiptNo}
+              onChange={(e) => setReceiptNo(e.target.value)}
+            />
+          </div>
+        </div>
+
+        {/* ---------- Payment history ---------- */}
+        <div className="csx-history">
+          <table className="csx-table">
+            <colgroup>
+              <col style={{ width: '13%' }} />
+              <col style={{ width: '14%' }} />
+              <col style={{ width: '12%' }} />
+              <col style={{ width: '17%' }} />
+              <col style={{ width: '13%' }} />
+              <col style={{ width: '12%' }} />
+              <col style={{ width: '19%' }} />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th className="csx-num">Amount</th>
+                <th>Method</th>
+                <th>Cheque No</th>
+                <th>Date Realized</th>
+                <th className="csx-num">Refund</th>
+                <th>Receipts No</th>
+              </tr>
+            </thead>
+            <tbody>
+              {settlementsList.map((st) => {
+                const isSelected = selectedSettlementId === st._id;
+                const refund = Number(st.change || 0);
+                return (
+                  <tr
+                    key={st._id}
+                    className={isSelected ? 'is-selected' : ''}
+                    onClick={() => handleSelectHistoryRow(st)}
+                    title="Click to load this payment for editing or deletion"
+                  >
+                    <td>{formatHistoryDate(st.date || st.createdAt)}</td>
+                    <td className="csx-num">{formatCurrency(Number(st.amount || 0))}</td>
+                    <td>{st.method || 'Cash'}</td>
+                    <td title={st.bank ? `Bank: ${st.bank}` : undefined}>{st.chequeNo || ''}</td>
+                    <td>{st.dateRealized ? formatHistoryDate(st.dateRealized) : ''}</td>
+                    <td className="csx-num">{refund > 0 ? formatCurrency(refund) : ''}</td>
+                    <td>{st.receiptNo || ''}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </main>
+
+      {/* ---------- Bottom status strip ---------- */}
+      <footer className="csx-statusbar">
+        <span
+          className={`csx-status-msg${notification ? ` is-${notification.type}` : ''}`}
+          role="status"
+          onClick={() => setNotification(null)}
+        >
+          {notification
+            ? notification.message
+            : selectedSettlementId
+              ? `Editing receipt ${receiptNo}`
+              : ''}
+        </span>
+        {selectedInvoice && (
+          <span className="csx-status-totals">
+            Payments: {settlementsList.length}&nbsp;&nbsp;&nbsp; Total Settled: Rs. {formatCurrency(previouslyAppliedPayments)}
+          </span>
+        )}
+      </footer>
 
       {/* DEDICATED PRINT AREA FOR THERMAL RECEIPT */}
       <div id="thermal-receipt-print-area">
         {renderThermalReceiptContent()}
       </div>
 
-      {/* Invoice Search Lookup Modal */}
+      {/* Invoice Search Lookup Dialog */}
       {invoiceLookupOpen && (
-        <div className="erp-modal-overlay">
-          <div className="erp-modal-card">
-            <div className="erp-modal-header">
-              <span>Select Invoice from Database</span>
+        <div className="csx-modal-overlay">
+          <div className="csx-modal" role="dialog" aria-modal="true" aria-label="Select Invoice">
+            <header className="csx-titlebar">
+              <span className="csx-titlebar-text">Select Invoice</span>
               <button
                 type="button"
-                className="settlement-ctrl-btn close"
-                style={{ width: '22px', height: '22px' }}
+                className="csx-title-close"
+                aria-label="Close"
+                title="Close"
                 onClick={() => setInvoiceLookupOpen(false)}
               >
                 &#x2715;
               </button>
-            </div>
-            <div className="erp-modal-body">
-              <input
-                type="text"
-                className="erp-input"
-                style={{ width: '100%', marginBottom: '10px' }}
-                placeholder="Search by Invoice No, Customer Code, Name..."
-                value={invoiceSearchQuery}
-                onChange={(e) => setInvoiceSearchQuery(e.target.value)}
-                autoFocus
-              />
-              <div style={{ maxHeight: '340px', overflowY: 'auto' }}>
-                <table className="erp-history-table">
+            </header>
+            <div className="csx-modal-body">
+              <div className="csx-modal-search">
+                <label className="csx-label" htmlFor="csx-invoice-search">Search</label>
+                <input
+                  id="csx-invoice-search"
+                  type="text"
+                  className="csx-input"
+                  placeholder="Invoice No, customer code or name"
+                  value={invoiceSearchQuery}
+                  onChange={(e) => setInvoiceSearchQuery(e.target.value)}
+                  autoFocus
+                />
+              </div>
+              <div className="csx-table-wrap csx-modal-table">
+                <table className="csx-table">
+                  <colgroup>
+                    <col style={{ width: '13%' }} />
+                    <col style={{ width: '13%' }} />
+                    <col />
+                    <col style={{ width: '14%' }} />
+                    <col style={{ width: '14%' }} />
+                    <col style={{ width: '82px' }} />
+                  </colgroup>
                   <thead>
                     <tr>
-                      <th style={{ width: '40px' }}>#</th>
-                      <th style={{ width: '95px' }}>Invoice No</th>
-                      <th style={{ width: '95px' }}>Date</th>
+                      <th>Invoice No</th>
+                      <th>Date</th>
                       <th>Customer</th>
-                      <th style={{ width: '100px', textAlign: 'right' }}>Total (Rs.)</th>
-                      <th style={{ width: '100px', textAlign: 'right' }}>Due (Rs.)</th>
-                      <th style={{ width: '65px', textAlign: 'center' }}>Action</th>
+                      <th className="csx-num">Total</th>
+                      <th className="csx-num">Due</th>
+                      <th />
                     </tr>
                   </thead>
                   <tbody>
                     {filteredInvoices.length === 0 ? (
-                      <tr>
-                        <td colSpan="7" style={{ textAlign: 'center', padding: '16px', color: '#666' }}>
-                          No matching invoices found
-                        </td>
+                      <tr className="csx-empty">
+                        <td colSpan="6">No matching invoices found</td>
                       </tr>
                     ) : (
-                      filteredInvoices.map((inv, idx) => (
+                      filteredInvoices.map((inv) => (
                         <tr key={inv._id || inv.invoiceNumber} onClick={() => handleSelectInvoice(inv)}>
-                          <td style={{ textAlign: 'center' }}>{idx + 1}</td>
-                          <td style={{ fontWeight: 'bold', color: '#003366' }}>
-                            {inv.invoiceNumber || inv.no}
-                          </td>
-                          <td>{new Date(inv.date || inv.createdAt).toLocaleDateString()}</td>
+                          <td className="csx-strong">{inv.invoiceNumber || inv.no}</td>
+                          <td>{formatHistoryDate(inv.date || inv.createdAt)}</td>
                           <td>{inv.customerCode ? `${inv.customerCode} - ` : ''}{displayCustomerName(inv.customerName)}</td>
-                          <td style={{ textAlign: 'right' }}>
-                            {Number(inv.amountToPay || inv.subTotal || 0).toLocaleString('en-US', {
-                              minimumFractionDigits: 2,
-                              maximumFractionDigits: 2,
-                            })}
+                          <td className="csx-num">{formatCurrency(Number(inv.amountToPay || inv.subTotal || 0))}</td>
+                          <td className="csx-num csx-strong">
+                            {formatCurrency(Number(inv.dueAmount !== undefined ? inv.dueAmount : inv.amountToPay || 0))}
                           </td>
-                          <td style={{ textAlign: 'right', fontWeight: 'bold', color: '#b30000' }}>
-                            {Number(inv.dueAmount !== undefined ? inv.dueAmount : inv.amountToPay || 0).toLocaleString(
-                              'en-US',
-                              { minimumFractionDigits: 2, maximumFractionDigits: 2 }
-                            )}
-                          </td>
-                          <td style={{ textAlign: 'center' }}>
+                          <td className="csx-cell-btn">
                             <button
                               type="button"
-                              className="erp-btn erp-btn-new"
-                              style={{ height: '22px', minWidth: '50px', padding: '0 6px', fontSize: '11px' }}
+                              className="csx-btn csx-btn-small"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleSelectInvoice(inv);
@@ -1180,15 +1088,11 @@ function SettlementInvoice() {
                 </table>
               </div>
             </div>
-            <div className="erp-modal-footer">
-              <button
-                type="button"
-                className="erp-btn erp-btn-clear"
-                onClick={() => setInvoiceLookupOpen(false)}
-              >
+            <footer className="csx-modal-footer">
+              <button type="button" className="csx-btn" onClick={() => setInvoiceLookupOpen(false)}>
                 Close
               </button>
-            </div>
+            </footer>
           </div>
         </div>
       )}

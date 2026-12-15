@@ -3291,13 +3291,13 @@ function Invoice() {
       const saved = await handleSaveInvoice(false, true);
       if (saved) {
         navigate('/settlement-invoice', {
-          state: { invoiceNumber: saved.invoiceNumber || invoiceHeader.invoiceNumber }
+          state: { invoiceNumber: saved.invoiceNumber || invoiceHeader.invoiceNumber, returnTo: '/invoice' }
         });
         return;
       }
     } else if (invoiceHeader.invoiceNumber) {
       navigate('/settlement-invoice', {
-        state: { invoiceNumber: invoiceHeader.invoiceNumber }
+        state: { invoiceNumber: invoiceHeader.invoiceNumber, returnTo: '/invoice' }
       });
       return;
     }
@@ -4638,7 +4638,7 @@ function Invoice() {
                           style={{ padding: '2px 14px', height: '22px' }}
                           onClick={handleCreateInvoiceButtonClick}
                         >
-                          Create New Invoice / Settlement Invoice
+                          Create New Invoice
                         </button>
                       </div>
                     </div>
@@ -5792,45 +5792,7 @@ function Invoice() {
                   </div>
                 </div>
               ) : (
-                <div className="sofast-bottom-action-bar">
-                  <div className="sofast-bottom-buttons-group">
-                    <button
-                      type="button"
-                      className="sofast-bottom-btn sofast-btn-new"
-                      onClick={() => handleNew(false)}
-                      title="Start a new invoice (clears unsaved items with confirmation)"
-                    >
-                      New
-                    </button>
-                    <button
-                      type="button"
-                      className="sofast-bottom-btn sofast-btn-save"
-                      onClick={handleSaveAndPrint}
-                      disabled={loading}
-                      title="Save invoice to database, update stock, and print bill (Enter / Click)"
-                    >
-                      Save
-                    </button>
-                    <button
-                      type="button"
-                      className="sofast-bottom-btn sofast-btn-print"
-                      onClick={() => handlePrint()}
-                      disabled={loading || lineItems.length === 0}
-                      title="Print or Reprint Bill (F3)"
-                    >
-                      🖨️ Print (F3)
-                    </button>
-                    <button
-                      type="button"
-                      className="sofast-bottom-btn sofast-btn-delete"
-                      onClick={handleDeleteInvoice}
-                      disabled={loading}
-                      title="Delete or cancel invoice and restore stock"
-                    >
-                      Delete
-                    </button>
-                  </div>
-
+                <div className="sofast-bottom-action-bar" style={{ justifyContent: 'flex-end' }}>
                   {/* Quick summary totals on the right of the bottom bar */}
                   <div className="sofast-bottom-summary">
                     <span
