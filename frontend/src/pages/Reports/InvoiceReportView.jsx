@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import api from '../../services/api';
 import { compareBillPrintItems } from '../../utils/itemSort';
 import './InvoiceReportView.css';
+import { displayCustomerName } from '../../utils/dailySales';
 
 /**
  * InvoiceReportView Component
@@ -539,7 +540,7 @@ function InvoiceReportView({ onNavigateTab }) {
                       <td>{inv.dateStr || (inv.date ? String(inv.date).split('T')[0] : '-')}</td>
                       <td>{inv.customerCode || '-'}</td>
                       <td>
-                        <b>{inv.customerName || 'Walk-in Customer'}</b>
+                        <b>{displayCustomerName(inv.customerName)}</b>
                       </td>
                       <td>
                         <span className={`inv-badge ${typeClass}`}>
@@ -713,7 +714,7 @@ function InvoiceReportView({ onNavigateTab }) {
                   </div>
                   <div className="inv-meta-item">
                     <span className="inv-meta-label">Customer Name</span>
-                    <span className="inv-meta-value">{selectedInvoice.customerName || 'Walk-in Customer'}</span>
+                    <span className="inv-meta-value">{displayCustomerName(selectedInvoice.customerName)}</span>
                   </div>
                   <div className="inv-meta-item">
                     <span className="inv-meta-label">Telephone</span>
@@ -924,7 +925,7 @@ function InvoiceReportView({ onNavigateTab }) {
                   <span>Inv #: {printInvoiceData.invoiceNumber}</span>
                   <span>{printInvoiceData.dateStr}</span>
                 </div>
-                <div>Customer: {printInvoiceData.customerName || 'Walk-in'}</div>
+                <div>Customer: {displayCustomerName(printInvoiceData.customerName)}</div>
                 <div style={{ borderBottom: '1px dashed #000', margin: '6px 0' }} />
 
                 <table style={{ width: '100%', fontSize: '10px', borderCollapse: 'collapse' }}>
@@ -1014,7 +1015,7 @@ function InvoiceReportView({ onNavigateTab }) {
                 <strong>Invoice Type:</strong> {printInvoiceData.invoiceType}
               </div>
               <div>
-                <strong>Customer:</strong> {printInvoiceData.customerName || 'Walk-in'}<br />
+                <strong>Customer:</strong> {displayCustomerName(printInvoiceData.customerName)}<br />
                 <strong>Customer Code:</strong> {printInvoiceData.customerCode || 'N/A'}<br />
                 <strong>Payment Method:</strong> {printInvoiceData.paymentMethod}
               </div>

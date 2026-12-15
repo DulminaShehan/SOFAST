@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import './DamageItems.css';
+import { displayCustomerName } from '../../utils/dailySales';
 
 /**
  * SOFAST MOTORS - Damage Items Screen (Stock Control System)
@@ -779,7 +780,7 @@ function DamageItems() {
                   </div>
                   <div className="di-detail-row">
                     <span className="di-detail-label">Customer Name:</span>
-                    <span className="di-detail-val">{selectedRecord.customerName || 'Walk-in Customer'}</span>
+                    <span className="di-detail-val">{displayCustomerName(selectedRecord.customerName)}</span>
                   </div>
                   <div className="di-detail-row">
                     <span className="di-detail-label">Telephone:</span>
@@ -946,7 +947,7 @@ function DamageItems() {
                   <div style={{ fontWeight: 'bold', borderBottom: '1px solid #ccc', paddingBottom: '2px', marginBottom: '4px' }}>
                     Customer & Supplier Info
                   </div>
-                  <div><strong>Customer:</strong> {recordToPrint.customerName || 'Walk-in Customer'}</div>
+                  <div><strong>Customer:</strong> {displayCustomerName(recordToPrint.customerName)}</div>
                   <div><strong>Telephone:</strong> {recordToPrint.customerTelephone || '-'}</div>
                   <div><strong>Supplier:</strong> {recordToPrint.supplierName || 'N/A'}</div>
                   <div><strong>Supplier Inv:</strong> {recordToPrint.supplierInvoiceNo || '-'}</div>

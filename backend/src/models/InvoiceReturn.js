@@ -133,7 +133,7 @@ const invoiceReturnSchema = new mongoose.Schema(
     customerName: {
       type: String,
       trim: true,
-      default: 'Walk-in Customer',
+      default: 'Daily Sales',
     },
     customerTelephone: {
       type: String,

@@ -4,6 +4,7 @@ import ClassicNavbar from '../../components/navigation/ClassicNavbar';
 import { useConfirm } from '../../context/ConfirmContext';
 import api from '../../services/api';
 import './Estimate.css';
+import { withDailySalesNames } from '../../utils/dailySales';
 
 const round2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const fmtMoney = (n) =>
@@ -122,7 +123,7 @@ function Estimate() {
     try {
       const res = await api.get('/customers');
       if (res.data?.success && Array.isArray(res.data.data)) {
-        setCustomersList(res.data.data);
+        setCustomersList(withDailySalesNames(res.data.data));
       }
     } catch {
       // ignore

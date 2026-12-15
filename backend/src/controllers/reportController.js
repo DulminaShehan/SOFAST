@@ -13,6 +13,14 @@ import StockAdjustment from '../models/StockAdjustment.js';
 import AdjustmentType from '../models/AdjustmentType.js';
 import PurchaseOrder from '../models/PurchaseOrder.js';
 import { getItemLocationStocks } from '../utils/locationStock.js';
+import { displayCustomerName, isDailySalesName } from '../utils/dailySales.js';
+
+// Report rows use upper-case 'DAILY SALES' for bills without a registered customer
+// (including older bills saved as 'Walk In Customer').
+const reportCustomerName = (name) => {
+  const s = String(name || '').trim();
+  return !s || isDailySalesName(s) ? 'DAILY SALES' : s;
+};
 
 const isDbConnected = () => mongoose.connection.readyState === 1;
 
@@ -368,7 +376,7 @@ export const getReportFilterOptions = async (req, res, next) => {
         const cusNames = await Customer.distinct('name');
         const invCus = await Invoice.distinct('customerName');
         const stlCus = await mongoose.connection.db.collection('invoicesettlements').distinct('customer');
-        customersList = [...new Set([...(cusNames || []), ...(invCus || []), ...(stlCus || [])])].filter(Boolean).sort();
+        customersList = [...new Set([...(cusNames || []), ...(invCus || []), ...(stlCus || [])].filter(Boolean).map(reportCustomerName))].sort();
 
         // Collect distinct supplier invoices mapped to their supplier and GRN
         const grnInvoices = await Grn.find(
@@ -706,7 +714,7 @@ export const getInvoiceReturnsReport = async (req, res, next) => {
           const rawDate = ret.date || ret.createdAt;
           const dateStr = rawDate ? new Date(rawDate).toLocaleDateString('en-GB') : '';
           const invDateStr = ret.originalInvoiceDate ? new Date(ret.originalInvoiceDate).toLocaleDateString('en-GB') : dateStr;
-          const cusName = ret.customerName || 'Walk-in Customer';
+          const cusName = displayCustomerName(ret.customerName);
           const staffMember = ret.processedBy || 'PC004';
           const returnNum = ret.returnNumber || ret.returnId || 'RET-GEN';
           seenReturnKeys.add(returnNum);
@@ -762,7 +770,7 @@ export const getInvoiceReturnsReport = async (req, res, next) => {
             returnId: retNum,
             invoiceNumber: cdr.invoiceNumber || 'INV-GEN',
             invoiceDate: invDateStr,
-            customerName: cdr.customerName || 'Walk-in Customer',
+            customerName: displayCustomerName(cdr.customerName),
             itemCode: itm.itemCode || itm.code || 'ITEM-GEN',
             description: itm.description || 'Returned Part',
             quantity: -Math.abs(qty),
@@ -789,7 +797,7 @@ export const getInvoiceReturnsReport = async (req, res, next) => {
           const rawDate = rn.date || rn.createdAt;
           const dateStr = rawDate ? new Date(rawDate).toLocaleDateString('en-GB') : '';
           const invDateStr = rn.invoiceDate ? new Date(rn.invoiceDate).toLocaleDateString('en-GB') : dateStr;
-          const cusName = rn.customerName || 'DAILY SALES';
+          const cusName = reportCustomerName(rn.customerName);
 
           (rn.lineItems || []).forEach((li) => {
             const qty = Number(li.quantity || 1);
@@ -826,7 +834,7 @@ export const getInvoiceReturnsReport = async (req, res, next) => {
           const invNo = inv.invoiceNumber || String(inv.no);
           const rawDate = inv.date || inv.createdAt;
           const invDateStr = rawDate ? new Date(rawDate).toLocaleDateString('en-GB') : '';
-          const cusName = inv.customerName || inv.cusname || 'DAILY SALES';
+          const cusName = reportCustomerName(inv.customerName || inv.cusname);
           const invStaff = inv.cashier || inv.user || inv.createdBy || 'cashier';
 
           (inv.lineItems || []).forEach((li) => {
@@ -1425,7 +1433,7 @@ export const getDailySettlementsReport = async (req, res, next) => {
             jobNo: doc.jobNo !== undefined ? String(doc.jobNo) : String(idx + 1),
             date: dateStr,
             rawDate: rawDate ? new Date(rawDate).toISOString().slice(0, 10) : '',
-            customer: doc.customer || doc.customerName || (isAdvance ? 'ADVANCE BILL' : 'DAILY SALES'),
+            customer: isAdvance && !(doc.customer || doc.customerName) ? 'ADVANCE BILL' : reportCustomerName(doc.customer || doc.customerName),
             invValue: isNeg ? 0.0 : Math.abs(invVal),
             cash: isNeg ? invVal : (isCheque ? 0.0 : invVal),
             cheque: isCheque ? Math.abs(invVal) : 0.0,
@@ -2956,7 +2964,7 @@ export const getDashboardMetrics = async (req, res, next) => {
       _id: inv._id,
       invoiceNumber: inv.invoiceNumber || String(inv.no || ''),
       date: inv.date || inv.createdAt,
-      customerName: inv.customerName || inv.cusname || 'Walk-in Customer',
+      customerName: displayCustomerName(inv.customerName || inv.cusname),
       amount: Number(inv.netTotal) || Number(inv.amountToPay) || 0,
       paymentMethod: inv.paymentMethod || inv.paidBy || 'Cash',
       status: inv.status || 'completed',
@@ -3255,7 +3263,7 @@ export const getInvoiceReport = async (req, res, next) => {
         date: invDate,
         dateStr: invDateStr,
         customerCode: inv.customerCode || inv.cuscode || '',
-        customerName: inv.customerName || inv.cusname || 'Walk-in Customer',
+        customerName: displayCustomerName(inv.customerName || inv.cusname),
         customerAddress: inv.customerAddress || '',
         customerTelephone: inv.customerTelephone || inv.telephone || '',
         invoiceType: resolvedType,

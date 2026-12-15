@@ -6,6 +6,7 @@ import Settlement from '../models/Settlement.js';
 import { syncCustomerOutstandingBalance } from './customerController.js';
 import { findItemMasterRecord } from './grnController.js';
 import { recordManualSaleItem } from './manualItemController.js';
+import { displayCustomerName } from '../utils/dailySales.js';
 
 /**
  * Helper to compute the next sequential 4-digit invoice number starting from 0001 (e.g. 0001, 0002, ...)
@@ -1382,7 +1383,7 @@ export const getRemainingBalances = async (req, res, next) => {
       const cusCodeKey = String(inv.customerCode || inv.cuscode || '').trim().toLowerCase();
       const matchedCus = customerMap[cusCodeKey] || null;
 
-      const customerName = inv.customerName || inv.cusname || (matchedCus ? matchedCus.name : 'Walk-in Customer');
+      const customerName = displayCustomerName(inv.customerName || inv.cusname || (matchedCus ? matchedCus.name : ''));
       let customerTelephone = inv.customerTelephone || inv.telephone || '';
       if (!customerTelephone && matchedCus) {
         customerTelephone = matchedCus.telephone || matchedCus.telephone1 || matchedCus.telephone2 || '';

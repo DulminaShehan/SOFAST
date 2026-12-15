@@ -7,6 +7,7 @@ import Item from '../models/Item.js';
 import Grn from '../models/Grn.js';
 import Supplier from '../models/Supplier.js';
 import Customer from '../models/Customer.js';
+import { displayCustomerName } from '../utils/dailySales.js';
 
 /**
  * Same-Day Return Policy Restriction:
@@ -191,7 +192,7 @@ export const getInvoiceForReturn = async (req, res, next) => {
     // Fetch customer details if phone or address are missing
     let customer = {
       code: invoice.customerCode || invoice.cuscode || '',
-      name: invoice.customerName || invoice.cusname || 'Walk-in Customer',
+      name: displayCustomerName(invoice.customerName || invoice.cusname),
       telephone: invoice.customerTelephone || invoice.telephone || '',
       address: invoice.customerAddress || '',
     };
@@ -827,7 +828,7 @@ export const createCustomerDamageReturn = async (req, res, next) => {
       invoiceNumber: invoice.invoiceNumber || cleanInv,
       invoiceDate: invoice.date,
       customerCode: invoice.customerCode || invoice.cuscode || '',
-      customerName: invoice.customerName || invoice.cusname || 'Walk-in Customer',
+      customerName: displayCustomerName(invoice.customerName || invoice.cusname),
       customerTelephone: invoice.customerTelephone || invoice.telephone || '',
       customerAddress: invoice.customerAddress || '',
       returnedItem: {
@@ -1353,7 +1354,7 @@ export const getDamageItems = async (req, res, next) => {
       claimDate: claim.claimDate || claim.date || claim.createdAt,
       invoiceNumber: claim.invoiceNumber,
       invoiceDate: claim.invoiceDate,
-      customerName: claim.customerName || 'Walk-in Customer',
+      customerName: displayCustomerName(claim.customerName),
       customerTelephone: claim.customerTelephone || '',
       itemCode: claim.returnedItem?.itemCode || '',
       itemDescription: claim.returnedItem?.description || '',
@@ -1825,7 +1826,7 @@ export const processInvoiceReturn = async (req, res, next) => {
             origin: 'CUSTOMER RETURN',
             referenceNumber: returnNumber,
             invoiceNumber: invNum,
-            customerName: invoice.customerName || 'Walk In Customer',
+            customerName: displayCustomerName(invoice.customerName),
             unitCost: pLine.unitPrice,
             totalValue: pLine.lineRefundAmount,
             damageReason: pLine.returnReason,
@@ -1849,7 +1850,7 @@ export const processInvoiceReturn = async (req, res, next) => {
         invoiceNumber: invNum,
         invoiceDate: invoice.date,
         customerCode: invoice.customerCode || invoice.cuscode || '',
-        customerName: invoice.customerName || invoice.cusname || 'Walk-in Customer',
+        customerName: displayCustomerName(invoice.customerName || invoice.cusname),
         customerTelephone: invoice.customerTelephone || invoice.telephone || '',
         customerAddress: invoice.customerAddress || '',
         returnedItem: {
@@ -1935,7 +1936,7 @@ export const processInvoiceReturn = async (req, res, next) => {
         invoiceNumber: invNum,
         invoiceDate: invoice.date,
         customerCode: invoice.customerCode || invoice.cuscode || '',
-        customerName: invoice.customerName || invoice.cusname || 'Walk-in Customer',
+        customerName: displayCustomerName(invoice.customerName || invoice.cusname),
         customerTelephone: invoice.customerTelephone || invoice.telephone || '',
         customerAddress: invoice.customerAddress || '',
         paymentMethod: invoice.paymentMethod || invoice.paidBy || 'Cash',

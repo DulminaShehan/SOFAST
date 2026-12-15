@@ -4,6 +4,7 @@
  * - Create Invoice
  * - Settlement Invoice
  * - Remaining Balance
+ * - Warranty Claim
  */
 function SalesServiceDropdown({ onItemClick }) {
   const salesItems = [
@@ -11,6 +12,7 @@ function SalesServiceDropdown({ onItemClick }) {
     { id: 'estimate', label: 'Estimate', path: '/estimate' },
     { id: 'settlement-invoice', label: 'Settlement Invoice', path: '/settlement-invoice' },
     { id: 'remaining-balance', label: 'Remaining Balance', path: '/remaining-balance' },
+    { id: 'warranty-claim', label: 'Warranty Claim', path: '/warranty-claim' },
   ];
 
   return (

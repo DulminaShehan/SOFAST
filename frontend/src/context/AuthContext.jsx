@@ -24,6 +24,7 @@ export const SYSTEM_MODULES = [
   { id: 'estimate', label: 'Estimate', category: 'Sales & Service', path: '/estimate' },
   { id: 'settlement-invoice', label: 'Settlement Invoice', category: 'Sales & Service', path: '/settlement-invoice' },
   { id: 'remaining-balance', label: 'Remaining Balance', category: 'Sales & Service', path: '/remaining-balance' },
+  { id: 'warranty-claim', label: 'Warranty Claim', category: 'Sales & Service', path: '/warranty-claim' },
 
   // Administration
   { id: 'printer-setup', label: 'Printer Setup', category: 'Administration', path: '/printer-setup' },

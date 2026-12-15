@@ -22,6 +22,7 @@ import gtnRoutes from './gtn.routes.js';
 import priceUpdateRoutes from './priceUpdate.routes.js';
 import estimateRoutes from './estimate.routes.js';
 import companyDetailsRoutes from './companyDetails.routes.js';
+import warrantyClaimRoutes from './warrantyClaim.routes.js';
 
 const router = Router();
 
@@ -87,6 +88,10 @@ router.use('/estimate', estimateRoutes);
 
 // Administration: Company Details
 router.use('/company-details', companyDetailsRoutes);
+
+// Warranty Claims & warranty company cheque payments (separate from customer credit)
+router.use('/warranty-claims', warrantyClaimRoutes);
+router.use('/warranty-claim', warrantyClaimRoutes);
 
 // Reports Module routes
 router.use('/reports', reportRoutes);

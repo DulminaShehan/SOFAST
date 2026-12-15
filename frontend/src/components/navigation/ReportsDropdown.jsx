@@ -12,6 +12,7 @@ function ReportsDropdown({ onItemClick }) {
     { id: 'daily-settlements', label: '💰 Daily Settlements Details', path: '/reports?tab=settlements' },
     { id: 'grn-report', label: '📥 Goods Received Notes (GRN)', path: '/reports?tab=grn' },
     { id: 'grn-gren-combined', label: '🔁 GRN & G.R.E.N. Report', path: '/reports?tab=grn_gren_combined' },
+  { id: 'warranty-claim-report', label: '🛡️ Warranty Claim Report', path: '/reports?tab=warranty_claims' },
     { id: 'invoice-returns', label: '🔄 Invoice Returns Report', path: '/reports?tab=invoice_returns' },
     { id: 'daily-sales', label: '📈 Daily Sales & Profit Report', path: '/reports?tab=daily_sales' },
     { id: 'closing-stock', label: '📦 Closing Stock Report (170-Page Inventory)', path: '/reports?tab=closing_stock' },

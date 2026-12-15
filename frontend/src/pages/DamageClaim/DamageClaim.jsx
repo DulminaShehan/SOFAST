@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import './DamageClaim.css';
+import { displayCustomerName } from '../../utils/dailySales';
 
 /**
  * Same-Day Return Policy Validator:
@@ -199,7 +200,7 @@ function DamageClaim() {
         setInvoiceRecord(invoice);
         setInvoiceNo(invoice.invoiceNumber);
         setInvoiceDate(invoice.date ? invoice.date.split('T')[0] : '');
-        setCustomerName(invoice.customer?.name || 'Walk-in Customer');
+        setCustomerName(displayCustomerName(invoice.customer?.name));
         setCustomerTelephone(invoice.customer?.telephone || '');
         setCustomerCode(invoice.customer?.code || '');
 
@@ -1326,7 +1327,7 @@ function DamageClaim() {
                           >
                             <td style={{ fontWeight: 600 }}>{invNumStr}</td>
                             <td>{inv.date ? inv.date.split('T')[0] : ''}</td>
-                            <td>{inv.customerName || inv.cusname || 'Walk-in Customer'}</td>
+                            <td>{displayCustomerName(inv.customerName || inv.cusname)}</td>
                             <td style={{ textAlign: 'right' }}>
                               {Number(inv.netTotal || inv.amountToPay || inv.subTotal || 0).toFixed(2)}
                             </td>

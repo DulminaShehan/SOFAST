@@ -47,7 +47,7 @@ function NewUser() {
   const permissionCategories = [
     {
       name: 'Sales and Service (Primary POS Operations)',
-      keys: ['invoice', 'settlement-invoice', 'remaining-balance'],
+      keys: ['invoice', 'settlement-invoice', 'remaining-balance', 'warranty-claim'],
     },
     {
       name: 'Master Files',

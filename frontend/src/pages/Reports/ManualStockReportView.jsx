@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import api from '../../services/api';
 import './ManualStockReportView.css';
+import { displayCustomerName } from '../../utils/dailySales';
 
 /**
  * Professional Manual Stock Report
@@ -567,7 +568,7 @@ function ManualStockReportView({ onNavigateTab }) {
         return [
           `"${inv.invoiceNumber || ''}"`,
           inv.date ? new Date(inv.date).toISOString().split('T')[0] : '',
-          `"${(inv.customerName || 'Walk In Customer').replace(/"/g, '""')}"`,
+          `"${(displayCustomerName(inv.customerName)).replace(/"/g, '""')}"`,
           `"${inv.customerCode || ''}"`,
           `"${inv.telephone || ''}"`,
           (inv.lineItems || []).length,
@@ -1471,7 +1472,7 @@ function ManualStockReportView({ onNavigateTab }) {
                         {inv.date ? new Date(inv.date).toLocaleDateString() : '-'}
                       </td>
                       <td style={{ fontWeight: 600, color: '#0f172a' }}>
-                        {inv.customerName || 'Walk In Customer'}
+                        {displayCustomerName(inv.customerName)}
                         {inv.customerCode && (
                           <div style={{ fontSize: '10px', color: '#64748b', fontWeight: 'normal' }}>
                             Code: {inv.customerCode}
@@ -2371,7 +2372,7 @@ function ManualStockReportView({ onNavigateTab }) {
                 <div className="ms-inv-meta-card">
                   <div className="ms-inv-meta-label">Customer Information</div>
                   <div style={{ fontWeight: 700, fontSize: '13px', color: '#003366' }}>
-                    {selectedInvoiceModal.customerName || selectedInvoiceModal.cusname || 'Walk In Customer'}
+                    {displayCustomerName(selectedInvoiceModal.customerName || selectedInvoiceModal.cusname)}
                   </div>
                   {selectedInvoiceModal.customerCode && (
                     <div style={{ fontSize: '11px', color: '#64748b' }}>Code: {selectedInvoiceModal.customerCode}</div>

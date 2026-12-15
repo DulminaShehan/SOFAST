@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
 import './ReportsNewFeatures.css';
+import { displayCustomerName } from '../../utils/dailySales';
 
 /**
  * ReportsDashboardView Component
@@ -622,8 +623,8 @@ function ReportsDashboardView({ onNavigateTab }) {
                   {recentInvoices.slice(0, 6).map((inv) => (
                     <tr key={inv._id || inv.invoiceNumber}>
                       <td className="font-code">{inv.invoiceNumber}</td>
-                      <td className="text-truncate" title={inv.customerName}>
-                        {inv.customerName}
+                      <td className="text-truncate" title={displayCustomerName(inv.customerName)}>
+                        {displayCustomerName(inv.customerName)}
                       </td>
                       <td className="text-right font-price">
                         Rs. {(inv.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}

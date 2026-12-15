@@ -6,6 +6,7 @@ import InvoiceReturn from '../models/InvoiceReturn.js';
 import CustomerDamageReturn from '../models/CustomerDamageReturn.js';
 import DamageStockMovement from '../models/DamageStockMovement.js';
 import { findItemMasterRecord } from './grnController.js';
+import { displayCustomerName } from '../utils/dailySales.js';
 
 /**
  * Helper to compute the next sequential Return Reference Number (e.g. RET-0001)
@@ -182,7 +183,7 @@ export const getInvoiceForReturn = async (req, res, next) => {
     // 3. Customer Information resolution
     let customer = {
       code: invoice.customerCode || invoice.cuscode || '',
-      name: invoice.customerName || invoice.cusname || 'Walk-in Customer',
+      name: displayCustomerName(invoice.customerName || invoice.cusname),
       telephone: invoice.customerTelephone || invoice.telephone || '',
       address: invoice.customerAddress || '',
     };
@@ -542,7 +543,7 @@ export const processInvoiceReturn = async (req, res, next) => {
             origin: 'CUSTOMER RETURN',
             referenceNumber: returnNumber,
             invoiceNumber: canonicalInvNum,
-            customerName: invoice.customerName || 'Walk-in Customer',
+            customerName: displayCustomerName(invoice.customerName),
             unitCost: pLine.unitPrice,
             totalValue: pLine.refundAmount,
             damageReason: returnReason,
@@ -613,7 +614,7 @@ export const processInvoiceReturn = async (req, res, next) => {
       originalInvoiceNumber: canonicalInvNum,
       originalInvoiceDate: invoice.date,
       customerCode: invoice.customerCode || invoice.cuscode || '',
-      customerName: invoice.customerName || invoice.cusname || 'Walk-in Customer',
+      customerName: displayCustomerName(invoice.customerName || invoice.cusname),
       customerTelephone: invoice.customerTelephone || invoice.telephone || '',
       customerAddress: invoice.customerAddress || '',
       items: processedLines,
@@ -644,7 +645,7 @@ export const processInvoiceReturn = async (req, res, next) => {
           invoiceNumber: canonicalInvNum,
           invoiceDate: invoice.date,
           customerCode: invoice.customerCode || invoice.cuscode || '',
-          customerName: invoice.customerName || invoice.cusname || 'Walk-in Customer',
+          customerName: displayCustomerName(invoice.customerName || invoice.cusname),
           customerTelephone: invoice.customerTelephone || invoice.telephone || '',
           customerAddress: invoice.customerAddress || '',
           returnedItem: {
@@ -695,7 +696,7 @@ export const processInvoiceReturn = async (req, res, next) => {
         returnDate: new Date().toLocaleDateString('en-CA'),
         returnTime: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
         customerCode: invoice.customerCode || invoice.cuscode || '',
-        customerName: invoice.customerName || invoice.cusname || 'Walk-in Customer',
+        customerName: displayCustomerName(invoice.customerName || invoice.cusname),
         customerTelephone: invoice.customerTelephone || invoice.telephone || '',
         customerAddress: invoice.customerAddress || '',
         paymentMethod: invoice.paymentMethod || invoice.paidBy || 'Cash',

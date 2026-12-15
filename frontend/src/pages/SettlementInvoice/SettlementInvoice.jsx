@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import { compareBillPrintItems } from '../../utils/itemSort';
 import './SettlementInvoice.css';
+import { displayCustomerName } from '../../utils/dailySales';
 
 /**
  * SOFAST POS — Professional Desktop ERP Customer Settlement Module
@@ -165,7 +166,7 @@ function SettlementInvoice() {
 
     setSelectedInvoice(inv);
     setSelectedInvoiceNumber(inv.invoiceNumber || String(inv.no));
-    setCustomerName(inv.customerName || (inv.customerCode ? `${inv.customerCode}` : ''));
+    setCustomerName(inv.customerName || !inv.customerCode ? displayCustomerName(inv.customerName) : `${inv.customerCode}`);
 
     const addr = inv.customerAddress || '';
     const tel = inv.customerTelephone || inv.telephone || '';
@@ -549,7 +550,7 @@ function SettlementInvoice() {
       return (
         inv.invoiceNumber?.toLowerCase().includes(q) ||
         inv.customerCode?.toLowerCase().includes(q) ||
-        inv.customerName?.toLowerCase().includes(q) ||
+        displayCustomerName(inv.customerName).toLowerCase().includes(q) ||
         inv.date?.toLowerCase().includes(q)
       );
     });
@@ -1146,7 +1147,7 @@ function SettlementInvoice() {
                             {inv.invoiceNumber || inv.no}
                           </td>
                           <td>{new Date(inv.date || inv.createdAt).toLocaleDateString()}</td>
-                          <td>{inv.customerCode ? `${inv.customerCode} - ` : ''}{inv.customerName || 'Cash'}</td>
+                          <td>{inv.customerCode ? `${inv.customerCode} - ` : ''}{displayCustomerName(inv.customerName)}</td>
                           <td style={{ textAlign: 'right' }}>
                             {Number(inv.amountToPay || inv.subTotal || 0).toLocaleString('en-US', {
                               minimumFractionDigits: 2,

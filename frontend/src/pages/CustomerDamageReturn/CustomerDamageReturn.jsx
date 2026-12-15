@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import './CustomerDamageReturn.css';
+import { displayCustomerName } from '../../utils/dailySales';
 
 /**
  * Same-Day Return Policy Validator:
@@ -168,6 +169,7 @@ function CustomerDamageReturn() {
     { id: 'create-invoice', label: 'Create Invoice', path: '/invoice' },
     { id: 'settlement-invoice', label: 'Settlement Invoice', path: '/settlement-invoice' },
     { id: 'remaining-balance', label: 'Remaining Balance', path: '/remaining-balance' },
+    { id: 'warranty-claim', label: 'Warranty Claim', path: '/warranty-claim' },
     { id: 'customer-return-exchange', label: 'Customer Return / Exchange', path: '/customer-return-exchange' },
   ];
 
@@ -2341,7 +2343,7 @@ function CustomerDamageReturn() {
                             >
                               <td style={{ fontWeight: 'bold' }}>{invNumStr}</td>
                               <td>{formatDate(inv.date || inv.createdAt)}</td>
-                              <td>{inv.customerName || inv.cusname || 'Walk-in Customer'}</td>
+                              <td>{displayCustomerName(inv.customerName || inv.cusname)}</td>
                               <td style={{ textAlign: 'right' }}>
                                 {formatCurrency(inv.netTotal || inv.amountToPay || inv.subTotal || 0)}
                               </td>

@@ -60,6 +60,7 @@ function RemainingBalance() {
     { id: 'create-invoice', label: 'Create Invoice', path: '/invoice' },
     { id: 'settlement-invoice', label: 'Settlement Invoice', path: '/settlement-invoice' },
     { id: 'remaining-balance', label: 'Remaining Balance', path: '/remaining-balance' },
+    { id: 'warranty-claim', label: 'Warranty Claim', path: '/warranty-claim' },
   ];
 
   const approvementDropdownItems = [

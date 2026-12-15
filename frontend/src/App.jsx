@@ -13,6 +13,7 @@ import Invoice from './pages/Invoice/Invoice';
 import ManualInvoice from './pages/ManualInvoice/ManualInvoice';
 import SettlementInvoice from './pages/SettlementInvoice/SettlementInvoice';
 import RemainingBalance from './pages/RemainingBalance/RemainingBalance';
+import WarrantyClaim from './pages/WarrantyClaim/WarrantyClaim';
 import Damage from './pages/Damage/Damage';
 import CustomerDamageReturn from './pages/CustomerDamageReturn/CustomerDamageReturn';
 import DamageClaim from './pages/DamageClaim/DamageClaim';
@@ -207,6 +208,8 @@ function App() {
         <Route path="/invoice/settlement" element={<ProtectedModuleRoute permission="settlement-invoice"><SettlementInvoice /></ProtectedModuleRoute>} />
         <Route path="/remaining-balance" element={<ProtectedModuleRoute permission="remaining-balance"><RemainingBalance /></ProtectedModuleRoute>} />
         <Route path="/sales-service/remaining-balance" element={<ProtectedModuleRoute permission="remaining-balance"><RemainingBalance /></ProtectedModuleRoute>} />
+        <Route path="/warranty-claim" element={<ProtectedModuleRoute permission="warranty-claim"><WarrantyClaim /></ProtectedModuleRoute>} />
+        <Route path="/sales-service/warranty-claim" element={<ProtectedModuleRoute permission="warranty-claim"><WarrantyClaim /></ProtectedModuleRoute>} />
 
         {/* Administration: Strictly Restricted to Administrators */}
         <Route path="/printer-setup" element={<ProtectedModuleRoute adminOnly><PrinterSetup /></ProtectedModuleRoute>} />

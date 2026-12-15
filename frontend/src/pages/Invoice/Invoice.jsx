@@ -18,6 +18,7 @@ import {
   getBillFooterLines,
 } from '../../utils/companyDetails';
 import './Invoice.css';
+import { displayCustomerName, DAILY_SALES_NAME, withDailySalesNames } from '../../utils/dailySales';
 
 /**
  * Sales Invoice Module
@@ -398,6 +399,17 @@ function Invoice() {
         </svg>
       ),
     },
+    {
+      id: 'warranty-claim',
+      label: 'Warranty Claim',
+      path: '/warranty-claim',
+      renderIcon: () => (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" strokeWidth="2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          <path d="M9 12l2 2 4-4" />
+        </svg>
+      ),
+    },
   ];
 
   // Fetch initial data (Next Invoice Number, Customers, Items, Invoices)
@@ -420,7 +432,7 @@ function Invoice() {
         }));
       }
       if (custRes?.data?.data) {
-        setCustomersList(custRes.data.data);
+        setCustomersList(withDailySalesNames(custRes.data.data));
       }
       if (itemsRes?.data?.data) {
         setItemsList(itemsRes.data.data);
@@ -566,7 +578,7 @@ function Invoice() {
       invoiceNumber: inv.invoiceNumber || '',
       date: inv.date ? new Date(inv.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
       customerCode: inv.customerCode || inv.cuscode || '',
-      customerName: inv.customerName || inv.cusname || 'Walk In Customer',
+      customerName: displayCustomerName(inv.customerName || inv.cusname),
       customerAddress: inv.customerAddress || 'No Address',
       customerTelephone: inv.customerTelephone || inv.telephone || '-',
       jd: inv.jd || 'Invoice',
@@ -788,7 +800,7 @@ function Invoice() {
       setInvoiceHeader((prev) => ({
         ...prev,
         customerCode: '',
-        customerName: 'Walk In Customer',
+        customerName: DAILY_SALES_NAME,
         customerAddress: 'No Address',
         customerTelephone: '-',
       }));
@@ -1369,7 +1381,7 @@ function Invoice() {
         returnDate: new Date(latestPrev.date || latestPrev.createdAt || Date.now()).toLocaleDateString('en-CA'),
         returnTime: new Date(latestPrev.date || latestPrev.createdAt || Date.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
         customerCode: invoice.customerCode || invoice.cuscode || '',
-        customerName: invoice.customerName || invoice.cusname || 'Walk In Customer',
+        customerName: displayCustomerName(invoice.customerName || invoice.cusname),
         customerTelephone: invoice.customerTelephone || invoice.telephone || '',
         customerAddress: invoice.customerAddress || '',
         paymentMethod: invoice.paymentMethod || 'Cash',
@@ -1776,7 +1788,7 @@ function Invoice() {
           returnDate: new Date().toLocaleDateString('en-CA'),
           returnTime: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
           customerCode: invoiceHeader.customerCode || returnData?.customerCode || '',
-          customerName: invoiceHeader.customerName || returnData?.customerName || 'Walk In Customer',
+          customerName: displayCustomerName(invoiceHeader.customerName || returnData?.customerName),
           customerTelephone: invoiceHeader.customerTelephone || returnData?.customerTelephone || '',
           customerAddress: invoiceHeader.customerAddress || returnData?.customerAddress || '',
           paymentMethod: invoiceHeader.paymentMethod || returnData?.paymentMethod || 'Cash',
@@ -3034,7 +3046,7 @@ function Invoice() {
           invoiceNumber: invNum,
           date: new Date().toISOString().split('T')[0],
           customerCode: '',
-          customerName: 'Walk In Customer',
+          customerName: DAILY_SALES_NAME,
           customerAddress: '',
           customerTelephone: '',
           jd: 'Invoice',
@@ -3052,7 +3064,7 @@ function Invoice() {
         invoiceNumber: '0001',
         date: new Date().toISOString().split('T')[0],
         customerCode: '',
-        customerName: 'Walk In Customer',
+        customerName: DAILY_SALES_NAME,
         customerAddress: '',
         customerTelephone: '',
         jd: 'Invoice',
@@ -3113,7 +3125,7 @@ function Invoice() {
       invoiceNumber: invoiceHeader.invoiceNumber,
       date: invoiceHeader.date,
       customerCode: invoiceHeader.customerCode,
-      customerName: invoiceHeader.customerName || 'Walk In Customer',
+      customerName: displayCustomerName(invoiceHeader.customerName),
       customerAddress: invoiceHeader.customerAddress || '',
       customerTelephone: invoiceHeader.customerTelephone || '',
       jobType: invoiceHeader.jobType || 'Material',
@@ -3888,7 +3900,7 @@ function Invoice() {
 
     const customerDisplay = invoiceHeader.customerName
       ? `${invoiceHeader.customerName}${invoiceHeader.customerAddress ? `, ${invoiceHeader.customerAddress}` : ''}`
-      : 'Walk-in Customer';
+      : DAILY_SALES_NAME;
 
     const vehicleDisplay = invoiceHeader.vehicleNo || invoiceHeader.model || invoiceHeader.brand || '';
     const jobDoneByDisplay = invoiceHeader.jobDoneBy || '';
@@ -5979,7 +5991,7 @@ function Invoice() {
                             <td style={{ textAlign: 'center', color: '#666' }}>{idx + 1}</td>
                             <td style={{ fontWeight: 'bold', color: '#000080' }}>{inv.invoiceNumber || inv.no}</td>
                             <td>{inv.date ? new Date(inv.date).toISOString().split('T')[0] : '-'}</td>
-                            <td style={{ fontWeight: '600' }}>{inv.customerName || 'Walk In Customer'}</td>
+                            <td style={{ fontWeight: '600' }}>{displayCustomerName(inv.customerName)}</td>
                             <td style={{ textAlign: 'center' }}>
                               <span style={{
                                 padding: '1px 6px',
@@ -6151,7 +6163,7 @@ function Invoice() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ fontWeight: 600, color: '#000080' }}>Customer Name:</span>
                   <span style={{ fontWeight: 'bold', fontSize: '13px', color: '#000000' }}>
-                    {invoiceHeader.customerName || 'Walk In Customer'}
+                    {displayCustomerName(invoiceHeader.customerName)}
                     {invoiceHeader.customerCode ? ` (${invoiceHeader.customerCode})` : ''}
                   </span>
                 </div>

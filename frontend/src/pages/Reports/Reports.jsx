@@ -8,6 +8,7 @@ import ManualStockReportView from './ManualStockReportView';
 import ReportsDashboardView from './ReportsDashboardView';
 import InvoiceReportView from './InvoiceReportView';
 import GrnGrenCombinedReportView from './GrnGrenCombinedReportView';
+import WarrantyClaimReportView from './WarrantyClaimReportView';
 import StockAdjustmentReportView from './StockAdjustmentReportView';
 import PurchaseOrderReportView from './PurchaseOrderReportView';
 import './Reports.css';
@@ -59,6 +60,7 @@ function Reports() {
     { id: 'create-invoice', label: 'Create Invoice', path: '/invoice' },
     { id: 'settlement-invoice', label: 'Settlement Invoice', path: '/settlement-invoice' },
     { id: 'remaining-balance', label: 'Remaining Balance', path: '/remaining-balance' },
+    { id: 'warranty-claim', label: 'Warranty Claim', path: '/warranty-claim' },
   ];
 
   const approvementDropdownItems = [
@@ -88,6 +90,7 @@ function Reports() {
     { id: 'non_moving', label: 'Non Moving Inventory Report', icon: '⏳' },
     { id: 'goods_return_notes', label: 'Goods Return Notes (G.RE.N)', icon: '↩️' },
     { id: 'grn_gren_combined', label: 'GRN & G.R.E.N. Report', icon: '🔁' },
+    { id: 'warranty_claims', label: 'Warranty Claim Report', icon: '🛡️' },
     { id: 'stock_adjustments', label: 'Stock Adjustment Report', icon: '🔧' },
     { id: 'purchase_order', label: 'Purchase Order Report', icon: '🛒' },
   ];
@@ -1866,6 +1869,13 @@ function Reports() {
           ========================================================================= */}
       {activeReportTab === 'grn_gren_combined' && (
         <GrnGrenCombinedReportView refreshKey={lastRefreshedAt} />
+      )}
+
+      {/* =========================================================================
+          FEATURE: WARRANTY CLAIM REPORT (claims, cheque payments, outstanding warranty credit)
+          ========================================================================= */}
+      {activeReportTab === 'warranty_claims' && (
+        <WarrantyClaimReportView refreshKey={lastRefreshedAt} />
       )}
 
       {/* =========================================================================

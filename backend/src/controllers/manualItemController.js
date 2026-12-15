@@ -3,6 +3,7 @@ import ManualItem from '../models/ManualItem.js';
 import ManualStockTransaction from '../models/ManualStockTransaction.js';
 import Item from '../models/Item.js';
 import Invoice from '../models/Invoice.js';
+import { displayCustomerName, DAILY_SALES_NAME } from '../utils/dailySales.js';
 
 const isDbConnected = () => mongoose.connection.readyState === 1;
 
@@ -46,7 +47,7 @@ export const recordManualSaleItem = async ({
   invoiceNumber,
   invoiceDate = new Date(),
   lineItem,
-  customerName = 'Walk In Customer',
+  customerName = DAILY_SALES_NAME,
   performedBy = 'Cashier',
 }) => {
   const code = (lineItem.code || lineItem.itemCode || '').trim();
@@ -129,7 +130,7 @@ export const recordManualSaleItem = async ({
     costPrice: manualItem.costPrice || 0,
     balanceAfter: manualItem.availableStock,
     performedBy: performedBy || 'Cashier',
-    notes: `Manual Invoice sale to ${customerName || 'Walk In Customer'}`,
+    notes: `Manual Invoice sale to ${displayCustomerName(customerName)}`,
   });
 
   await transaction.save();
@@ -273,7 +274,7 @@ export const getManualItems = async (req, res, next) => {
       _id: inv._id,
       invoiceNumber: inv.invoiceNumber,
       date: inv.date || inv.createdAt,
-      customerName: inv.customerName || inv.cusname || 'Walk In Customer',
+      customerName: displayCustomerName(inv.customerName || inv.cusname),
       customerCode: inv.customerCode || inv.cuscode || '',
       telephone: inv.customerTelephone || inv.telephone || '',
       address: inv.customerAddress || '',
@@ -888,7 +889,7 @@ export const syncHistoricalManualInvoices = async (req, res, next) => {
           invoiceNumber: inv.invoiceNumber,
           invoiceDate: inv.date || inv.createdAt,
           lineItem: line,
-          customerName: inv.customerName || inv.cusname || 'Walk In Customer',
+          customerName: displayCustomerName(inv.customerName || inv.cusname),
           performedBy: 'System Migration',
         });
 
@@ -967,7 +968,7 @@ export const getIssuedManualInvoices = async (req, res, next) => {
       _id: inv._id,
       invoiceNumber: inv.invoiceNumber,
       date: inv.date || inv.createdAt,
-      customerName: inv.customerName || inv.cusname || 'Walk In Customer',
+      customerName: displayCustomerName(inv.customerName || inv.cusname),
       customerCode: inv.customerCode || inv.cuscode || '',
       telephone: inv.customerTelephone || inv.telephone || '',
       address: inv.customerAddress || '',
