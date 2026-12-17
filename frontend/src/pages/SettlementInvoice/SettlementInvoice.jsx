@@ -23,8 +23,11 @@ function SettlementInvoice({
   isModal = false,
   initialInvoice = null,
   initialInvoiceNumber = '',
+  refundMode = false,
+  refundData = null,
   onClose,
   onSettlementSaved,
+  onRefundConfirmed,
 } = {}) {
   const navigate = useNavigate();
   const { confirmSave, confirmDelete } = useConfirmDialog();
@@ -765,6 +768,116 @@ function SettlementInvoice({
     return isNaN(d.getTime()) ? String(value) : d.toLocaleDateString();
   };
 
+  // Refund Mode state (when opened from Sales Return -> Create New Invoice)
+  const [refundReasonInput, setRefundReasonInput] = useState(
+    refundData?.returnReason || 'Customer Return'
+  );
+  const [refundMethod, setRefundMethod] = useState('Cash');
+
+  const handleConfirmRefund = async () => {
+    if (!refundMode || !refundData || isSubmitting) return;
+    const invNum = refundData.invoiceNumber || selectedInvoiceNumber;
+    if (!invNum || !Array.isArray(refundData.returnedItems) || refundData.returnedItems.length === 0) {
+      showNotification('No returned items selected for refund.', 'error');
+      return;
+    }
+
+    const confirmed = await confirm({
+      title: 'Confirm Sales Return & Refund',
+      message: `Confirm refund for Original Invoice #${invNum}?`,
+      icon: 'question',
+      defaultFocus: 'yes',
+    });
+    if (!confirmed) return;
+
+    try {
+      setIsSubmitting(true);
+      setLoading(true);
+      const payload = {
+        invoiceNumber: invNum,
+        returnedItems: refundData.returnedItems.map((it) => ({
+          itemCode: it.itemCode,
+          returnedQuantity: Number(it.returnQuantity),
+          itemCondition: it.itemCondition || 'GOOD',
+          returnReason: refundReasonInput.trim() || 'Customer Return',
+        })),
+        returnReason: refundReasonInput.trim() || 'Customer Return',
+        returnNotes: `Invoice Return #${invNum} (${refundMethod})`,
+        paymentMethod: refundMethod,
+        adjustCustomerBalance: true,
+      };
+
+      let res;
+      try {
+        res = await api.post(`/invoices/${encodeURIComponent(invNum)}/return`, payload);
+      } catch (postErr) {
+        if (postErr.response?.status === 404) {
+          res = await api.post('/damage-returns/process-return', {
+            ...payload,
+            invoiceNumber: invNum,
+          });
+        } else {
+          throw postErr;
+        }
+      }
+
+      if (res.data?.success) {
+        const returnData = res.data.data;
+        const returnNumber = returnData?.returnNumber || 'CDR-0001';
+        const returnBillDoc = {
+          returnNumber,
+          originalInvoiceNumber: invNum,
+          originalInvoiceDate: returnData?.invoiceDate || refundData.invoiceDate,
+          returnDate: new Date().toLocaleDateString('en-CA'),
+          returnTime: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
+          customerCode: refundData.customerCode || returnData?.customerCode || '',
+          customerName: refundData.customerName || returnData?.customerName || 'Walk In Customer',
+          customerTelephone: refundData.customerTelephone || returnData?.customerTelephone || '',
+          customerAddress: refundData.customerAddress || returnData?.customerAddress || '',
+          paymentMethod: refundMethod,
+          returnedItems: refundData.returnedItems.map((it) => {
+            const retQty = Number(it.returnQuantity);
+            const price = Number(it.sellingPrice || 0);
+            const discPct = Number(it.discountPercentage || 0);
+            const discAmt = Number(it.discountAmount || 0);
+            const effUnit = Number(it.effectiveUnitPrice || (price * (1 - discPct / 100)));
+            const lineVal = Number(it.returnValue || (retQty * effUnit));
+            return {
+              itemCode: it.itemCode,
+              description: it.description || '',
+              originalSoldQuantity: Number(it.originalSoldQuantity || 0),
+              previouslyReturnedQuantity: Number(it.previouslyReturnedQuantity || 0),
+              currentReturnQuantity: retQty,
+              sellingPrice: price,
+              discountPercentage: discPct,
+              discountAmount: discAmt,
+              effectiveUnitPrice: effUnit,
+              returnValue: lineVal,
+            };
+          }),
+          totalReturnAmount: Number(returnData?.totalReturnAmount ?? refundData.refundAmount ?? 0),
+          balanceAdjusted: Number(returnData?.balanceAdjusted || 0),
+          refundPaid: Number(
+            returnData?.refundPaid !== undefined ? returnData.refundPaid : (returnData?.totalReturnAmount ?? refundData.refundAmount ?? 0)
+          ),
+          user: cashierUser || 'PC004',
+          returnReason: refundReasonInput.trim() || 'Customer Return',
+        };
+
+        if (onRefundConfirmed) {
+          onRefundConfirmed(returnBillDoc);
+        }
+      } else {
+        showNotification(res.data?.message || 'Failed to process return refund', 'error');
+      }
+    } catch (err) {
+      showNotification(err.response?.data?.message || 'Failed to process return refund', 'error');
+    } finally {
+      setIsSubmitting(false);
+      setLoading(false);
+    }
+  };
+
   const content = (
     <div className={`settlement-page-wrapper csx-classic${isModal ? ' csx-modal-mode' : ''}`}>
       {!isModal && <ClassicNavbar activeMenu="sales-service" />}
@@ -1200,6 +1313,90 @@ function SettlementInvoice({
       )}
     </div>
   );
+
+  if (isModal && refundMode && refundData) {
+    const retVal = round2(Number(refundData.refundAmount || 0));
+    const origOut = round2(Number(refundData.outstandingBalance || 0));
+    const balAdj = round2(Math.min(origOut, retVal));
+    const netCashRefund = round2(Math.max(0, retVal - balAdj));
+    const remCustBal = round2(Math.max(0, origOut - balAdj));
+
+    return (
+      <div className="csx-popup-overlay" role="dialog" aria-modal="true" aria-label="Customer Settlement Refund Mode">
+        <div className="csx-popup-window" style={{ width: 'min(760px, 94vw)' }} onClick={(e) => e.stopPropagation()}>
+          <header className="csx-titlebar">
+            <span className="csx-titlebar-text">Customer Settlement — SALES RETURN / REFUND MODE</span>
+            <button
+              type="button"
+              className="csx-title-close"
+              aria-label="Close"
+              onClick={() => onClose && onClose()}
+            >
+              &#x2715;
+            </button>
+          </header>
+          <div className="settlement-page-wrapper csx-classic csx-modal-mode" style={{ padding: '12px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 14px', marginBottom: '10px', background: '#f0f0f0', padding: '10px', border: '1px solid #bdbdbd' }}>
+              <div><strong>Original Invoice No:</strong> {refundData.invoiceNumber}</div>
+              <div><strong>Customer Name:</strong> {refundData.customerName}</div>
+              <div><strong>Original Invoice Value:</strong> Rs. {formatCurrency(refundData.originalInvoiceValue)}</div>
+              <div><strong>Previously Paid Amount:</strong> Rs. {formatCurrency(refundData.previouslyPaid)}</div>
+              <div><strong>Previous Returns:</strong> Rs. {formatCurrency(refundData.previousReturns)}</div>
+              <div><strong>Remaining Customer Balance:</strong> Rs. {formatCurrency(remCustBal)}</div>
+              <div><strong>Balance Adjusted:</strong> Rs. {formatCurrency(balAdj)}</div>
+              <div style={{ color: '#991b1b', fontWeight: 'bold' }}>
+                <strong>Refund Amount (Cash Eligible):</strong> Rs. {formatCurrency(netCashRefund)}
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '140px 1fr 140px 1fr', gap: '8px', alignItems: 'center', marginBottom: '12px' }}>
+              <label className="csx-lbl" htmlFor="csx-refund-method">Refund Method:</label>
+              <select
+                id="csx-refund-method"
+                className="csx-cell csx-cell-select"
+                value={refundMethod}
+                onChange={(e) => setRefundMethod(e.target.value)}
+              >
+                <option value="Cash">Cash</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+                <option value="Cheque">Cheque</option>
+                <option value="Card">Card</option>
+              </select>
+
+              <label className="csx-lbl" htmlFor="csx-refund-reason">Return Reason:</label>
+              <input
+                id="csx-refund-reason"
+                type="text"
+                className="csx-cell csx-cell-input"
+                value={refundReasonInput}
+                onChange={(e) => setRefundReasonInput(e.target.value)}
+                placeholder="Customer Return"
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+              <button
+                type="button"
+                className="csx-btn csx-btn-save"
+                onClick={handleConfirmRefund}
+                disabled={isSubmitting || loading}
+              >
+                {isSubmitting ? 'Saving...' : 'Confirm & Save Refund'}
+              </button>
+              <button
+                type="button"
+                className="csx-btn"
+                onClick={() => onClose && onClose()}
+                disabled={isSubmitting}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (isModal) {
     return (

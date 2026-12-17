@@ -2143,14 +2143,14 @@ function GoodReceiveNote() {
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
-                          grnSellPriceInputRef.current?.focus();
-                          grnSellPriceInputRef.current?.select();
+                          grnQtyInputRef.current?.focus();
+                          grnQtyInputRef.current?.select();
                         }
                       }}
                     />
                   </div>
 
-                  {/* Selling Price */}
+                  {/* Selling Price (Read-only, skipped on Tab/Enter) */}
                   <div className="grn-entry-col">
                     <span className="grn-col-header">Selling Price</span>
                     <input
@@ -2158,17 +2158,12 @@ function GoodReceiveNote() {
                       type="number"
                       name="sellPrice"
                       className="grn-input"
-                      style={{ width: '100%', textAlign: 'right' }}
+                      style={{ width: '100%', textAlign: 'right', backgroundColor: '#f1f5f9', cursor: 'default' }}
                       placeholder="0.00"
                       value={itemEntry.sellPrice}
-                      onChange={handleItemEntryChange}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          grnQtyInputRef.current?.focus();
-                          grnQtyInputRef.current?.select();
-                        }
-                      }}
+                      readOnly
+                      tabIndex={-1}
+                      data-enter-ignore="true"
                     />
                   </div>
 

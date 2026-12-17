@@ -2423,7 +2423,7 @@ function ItemMaster() {
 
               </fieldset>
 
-              {/* Row 11: Buttons - New, Edit, Update, Delete (Update also saves new items) */}
+              {/* Row 11: Buttons - New, Save, Edit, Update, Delete */}
               <div className="buttons-row">
                 <button
                   type="button"
@@ -2432,6 +2432,16 @@ function ItemMaster() {
                   title="Clear the form to enter a new item"
                 >
                   New
+                </button>
+                <button
+                  type="button"
+                  className="btn-classic btn-save-action"
+                  onClick={handleSave}
+                  disabled={isLocked}
+                  style={!isLocked && !selectedId ? { backgroundColor: '#1d4ed8', color: '#ffffff', fontWeight: 'bold' } : { fontWeight: 'bold' }}
+                  title={selectedId ? 'Save changes to the selected item' : 'Save this new item'}
+                >
+                  Save
                 </button>
                 <button
                   type="button"
@@ -2446,9 +2456,9 @@ function ItemMaster() {
                   type="button"
                   className="btn-classic btn-save-action"
                   onClick={handleSave}
-                  disabled={isLocked}
-                  style={!isLocked ? { backgroundColor: '#1d4ed8', color: '#ffffff', fontWeight: 'bold' } : { fontWeight: 'bold' }}
-                  title={selectedId ? 'Save changes to the selected item' : 'Save this new item'}
+                  disabled={!selectedId || isLocked}
+                  style={!isLocked && selectedId ? { backgroundColor: '#1d4ed8', color: '#ffffff', fontWeight: 'bold' } : { fontWeight: 'bold' }}
+                  title="Update the selected item"
                 >
                   Update
                 </button>

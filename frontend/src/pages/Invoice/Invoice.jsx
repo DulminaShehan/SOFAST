@@ -1892,25 +1892,76 @@ function Invoice() {
   };
 
   // Print Return Bill for completed or historical return without modifying database or updating stock again
-  const handlePrintReturnBill = (returnDoc = null) => {
+  const handlePrintReturnBill = (returnDoc = null, options = {}) => {
     const toPrint = returnDoc || lastProcessedReturn;
     if (!toPrint) {
       showNotification('No return bill available to print', 'warning');
-      return;
+      return Promise.resolve({ success: false, error: 'No return bill available' });
     }
     setLastProcessedReturn(toPrint);
     setIsReturnPrintMode(true);
-    setPreviewModalOpen(true);
+    setPreviewModalOpen(false);
 
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        try {
-          window.print();
-        } catch (e) {
-          console.error('window.print error on return bill:', e);
-          showNotification('Printing failed. Return remains saved. Click Print Return Bill to retry.', 'error');
+    const pageStyleId = 'sofast-dynamic-print-page-style';
+    let styleTag = document.getElementById(pageStyleId);
+    if (!styleTag) {
+      styleTag = document.createElement('style');
+      styleTag.id = pageStyleId;
+      document.head.appendChild(styleTag);
+    }
+    document.body.classList.remove('print-a4-mode');
+    document.body.classList.add('print-80mm-mode');
+    styleTag.innerHTML = `@page { size: 80mm auto; margin: 0mm !important; }`;
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const finishReturnPrint = async (success, errorMsg = '') => {
+        if (settled) return;
+        settled = true;
+        window.removeEventListener('afterprint', onAfterPrint);
+        document.body.classList.remove('print-80mm-mode', 'print-a4-mode');
+        if (styleTag && styleTag.parentNode) styleTag.parentNode.removeChild(styleTag);
+
+        if (success && options.openNewAfterPrint) {
+          setIsReturnMode(false);
+          setIsReturnPrintMode(false);
+          await handleNew(true);
+          setTimeout(() => {
+            itemCodeInputRef.current?.focus();
+            itemCodeInputRef.current?.select();
+          }, 150);
         }
-      }, 150);
+        resolve(success ? { success: true } : { success: false, error: errorMsg });
+      };
+
+      const onAfterPrint = () => finishReturnPrint(true);
+      window.addEventListener('afterprint', onAfterPrint, { once: true });
+
+      requestAnimationFrame(() => {
+        setTimeout(async () => {
+          try {
+            if (typeof window.electronAPI?.print === 'function') {
+              const res = await window.electronAPI.print({
+                silent: false,
+                printBackground: true,
+                margins: { marginType: 'none' },
+              });
+              if (res && res.success === false) {
+                finishReturnPrint(false, res.failureReason || 'Electron print failed');
+                return;
+              }
+              finishReturnPrint(true);
+            } else {
+              window.print();
+              setTimeout(() => finishReturnPrint(true), 250);
+            }
+          } catch (e) {
+            console.error('window.print error on return bill:', e);
+            showNotification('Printing failed. Return remains saved. Click Reprint Return Bill to retry.', 'error');
+            finishReturnPrint(false, e?.message || 'Print error');
+          }
+        }, 120);
+      });
     });
   };
 
@@ -3292,14 +3343,62 @@ function Invoice() {
     }
   };
 
-  // BUTTON: CREATE NEW INVOICE (Opens Customer Settlement as a popup over the Sales Invoice)
+  // BUTTON: CREATE NEW INVOICE (Opens Customer Settlement popup, or Refund Mode popup when in Sales Return Mode)
   const handleCreateInvoiceButtonClick = async () => {
+    if (isReturnMode) {
+      const selectedLines = returnItems.filter((it) => Number(it.returnQuantity) > 0);
+      if (selectedLines.length === 0) {
+        showNotification('Please enter return quantity (> 0) for at least one item before opening Refund Settlement.', 'warning');
+        return;
+      }
+      for (const it of selectedLines) {
+        const qty = Number(it.returnQuantity);
+        if (qty <= 0 || qty > Number(it.availableReturnQuantity || 0)) {
+          showNotification(
+            `Invalid return quantity for item ${it.itemCode}. Max available is ${it.availableReturnQuantity}.`,
+            'error'
+          );
+          return;
+        }
+      }
+      const invNum = invoiceHeader.invoiceNumber || String(invoiceHeader.no || '');
+      const refundTotal = selectedLines.reduce((sum, it) => {
+        const effUnit = Number(it.effectiveUnitPrice || (Number(it.sellingPrice || 0) * (1 - Number(it.discountPercentage || 0) / 100)));
+        return sum + Number(it.returnValue || Number(it.returnQuantity) * effUnit);
+      }, 0);
+
+      setSettlementTarget({
+        invoice: null,
+        invoiceNumber: invNum,
+        refundMode: true,
+        refundData: {
+          invoiceNumber: invNum,
+          invoiceDate: invoiceHeader.date,
+          customerCode: invoiceHeader.customerCode || '',
+          customerName: invoiceHeader.customerName || 'Walk In Customer',
+          customerAddress: invoiceHeader.customerAddress || '',
+          customerTelephone: invoiceHeader.customerTelephone || '',
+          originalInvoiceValue: Number(amountToPay || invoiceSubTotal || 0),
+          previouslyPaid: Number(amountReceivedVal || 0),
+          previousReturns: Number(invoiceHeader.totalReturnedAmount || 0),
+          outstandingBalance: Number(dueAmount || 0),
+          refundAmount: Math.round(refundTotal * 100) / 100,
+          returnedItems: selectedLines,
+          returnReason: 'Customer Return',
+        },
+      });
+      setSettlementModalOpen(true);
+      return;
+    }
+
     if (lineItems.length > 0 && !activeInvoiceId) {
       const saved = await handleSaveInvoice(false, true);
       if (saved) {
         setSettlementTarget({
           invoice: saved,
           invoiceNumber: saved.invoiceNumber || invoiceHeader.invoiceNumber || '',
+          refundMode: false,
+          refundData: null,
         });
         setSettlementModalOpen(true);
       }
@@ -3309,6 +3408,8 @@ function Invoice() {
     setSettlementTarget({
       invoice: null,
       invoiceNumber: invoiceHeader.invoiceNumber || '',
+      refundMode: false,
+      refundData: null,
     });
     setSettlementModalOpen(true);
   };
@@ -4141,6 +4242,7 @@ function Invoice() {
           refundPaid = 0,
           paymentMethod = 'Cash',
           user = 'PC004',
+          returnReason = 'Customer Return',
     } = lastProcessedReturn;
 
         return (
@@ -4169,10 +4271,10 @@ function Invoice() {
 
           {/* 2. Clear Document Heading */}
           <div className="thermal-return-banner" style={{ textAlign: 'center', padding: '4px 0' }}>
-            <div className="thermal-return-heading" style={{ fontSize: '17px', fontWeight: '900', letterSpacing: '0.8px' }}>
-              RETURN RECEIPT
+            <div className="thermal-return-heading" style={{ fontSize: '15px', fontWeight: '900', letterSpacing: '0.6px' }}>
+              SALES RETURN / REFUND BILL
             </div>
-            <div className="thermal-return-subheading" style={{ fontSize: '11px', fontWeight: 'bold', color: '#111' }}>
+            <div className="thermal-return-subheading" style={{ fontSize: '10.5px', fontWeight: 'bold', color: '#111' }}>
               (CREDIT NOTE / REFUND VOUCHER)
             </div>
           </div>
@@ -4354,12 +4456,8 @@ function Invoice() {
           <div className="thermal-receipt-dashed"></div>
 
           {/* 7. Footer Notice */}
-          <div className="thermal-receipt-notice" style={{ fontWeight: 'bold', fontSize: '10.5px' }}>
-            *** OFFICIAL RETURN RECEIPT — RETAIN FOR RECORDS ***
+          <div className="thermal-receipt-notice" style={{ fontWeight: 'bold', fontSize: '10px' }}>
             <div>*** OFFICIAL RETURN RECEIPT — RETAIN FOR RECORDS ***</div>
-            {getBillFooterLines(companyDetails).map((line, i) => (
-              <div key={i} style={{ fontWeight: 'normal', marginTop: '2px' }}>{line}</div>
-            ))}
           </div>
         </div>
         );
@@ -6803,6 +6901,8 @@ function Invoice() {
                 isModal={true}
                 initialInvoice={settlementTarget.invoice}
                 initialInvoiceNumber={settlementTarget.invoiceNumber}
+                refundMode={Boolean(settlementTarget.refundMode)}
+                refundData={settlementTarget.refundData || null}
                 onClose={() => setSettlementModalOpen(false)}
                 onSettlementSaved={(resData) => {
                   const invNum = resData?.invoice?.invoiceNumber || settlementTarget.invoiceNumber;
@@ -6810,6 +6910,19 @@ function Invoice() {
                     `Settlement saved${invNum ? ` for Invoice #${invNum}` : ''}!`,
                     'success'
                   );
+                }}
+                onRefundConfirmed={async (returnBillDoc) => {
+                  setSettlementModalOpen(false);
+                  setLastProcessedReturn(returnBillDoc);
+                  setIsReturnPrintMode(true);
+                  showNotification(
+                    `Return ${returnBillDoc.returnNumber} saved for Invoice #${returnBillDoc.originalInvoiceNumber}. Printing Return Bill...`,
+                    'success'
+                  );
+                  const printRes = await handlePrintReturnBill(returnBillDoc, { openNewAfterPrint: true });
+                  if (printRes?.success) {
+                    showNotification('Return Bill printed successfully. Ready for next invoice.', 'success');
+                  }
                 }}
               />
             </ErrorBoundary>
