@@ -40,6 +40,13 @@ function ApprovementDropdown({ isOpen = true, onItemClick, activePath = '' }) {
       permitted: hasPermission('leave-request'),
       badge: 'HR',
     },
+    {
+      id: 'grn-approval',
+      label: 'GRN Approval',
+      path: '/grn-approval',
+      permitted: hasPermission('grn-approval'),
+      badge: 'A-GRN',
+    },
     ...(isAdmin
       ? [
           {

@@ -24,6 +24,7 @@ import estimateRoutes from './estimate.routes.js';
 import companyDetailsRoutes from './companyDetails.routes.js';
 import warrantyClaimRoutes from './warrantyClaim.routes.js';
 import supplierPaymentRoutes from './supplierPayment.routes.js';
+import grnApprovalRoutes from './grnApproval.routes.js';
 
 const router = Router();
 
@@ -93,6 +94,10 @@ router.use('/company-details', companyDetailsRoutes);
 // Warranty Claims & warranty company cheque payments (separate from customer credit)
 router.use('/warranty-claims', warrantyClaimRoutes);
 router.use('/warranty-claim', warrantyClaimRoutes);
+
+// Approvement: GRN Approval (A-GRN-*)
+router.use('/grn-approvals', grnApprovalRoutes);
+router.use('/grn-approval', grnApprovalRoutes);
 
 // Accounting: Have to Pay (Supplier GRN Payables & Payments)
 router.use('/have-to-pay', supplierPaymentRoutes);

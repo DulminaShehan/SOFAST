@@ -32,6 +32,7 @@ export const SYSTEM_MODULES = [
   { id: 'payment-voucher', label: 'Payment Voucher', category: 'Approvement', path: '/payment-voucher' },
   { id: 'petty-cash', label: 'Petty Cash', category: 'Approvement', path: '/petty-cash' },
   { id: 'leave-request', label: 'Leave Request', category: 'Approvement', path: '/leave-request' },
+  { id: 'grn-approval', label: 'GRN Approval', category: 'Approvement', path: '/grn-approval' },
 
   // Other modules
   { id: 'reports', label: 'Reports', category: 'Other Modules', path: '/reports' },
