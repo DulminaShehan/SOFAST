@@ -1100,10 +1100,12 @@ function SettlementInvoice({
         )}
       </footer>
 
-      {/* DEDICATED PRINT AREA FOR THERMAL RECEIPT */}
-      <div id="thermal-receipt-print-area">
-        {renderThermalReceiptContent()}
-      </div>
+      {/* DEDICATED PRINT AREA FOR THERMAL RECEIPT (standalone mode only) */}
+      {!isModal && (
+        <div id="thermal-receipt-print-area">
+          {renderThermalReceiptContent()}
+        </div>
+      )}
 
       {/* Invoice Search Lookup Dialog */}
       {invoiceLookupOpen && (

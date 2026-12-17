@@ -2076,8 +2076,8 @@
   }
   #thermal-receipt-print-area,
   #thermal-receipt-print-area *,
-  .thermal-receipt,
-  .thermal-receipt *,
+  .reports-page .thermal-receipt,
+  .reports-page .thermal-receipt *,
   #printable-closing-stock-report,
   #printable-closing-stock-report *,
   #printable-daily-sales-report,

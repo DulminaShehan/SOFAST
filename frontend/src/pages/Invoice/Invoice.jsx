@@ -59,6 +59,10 @@ function Invoice() {
   const [isReturnPrintMode, setIsReturnPrintMode] = useState(false);
   const invoiceNumberInputRef = useRef(null);
   const lastInvoiceEnterTimeRef = useRef(0);
+  const isPrintingRef = useRef(false);
+  const isSavingAndPrintingRef = useRef(false);
+  const [isSavingOrPrinting, setIsSavingOrPrinting] = useState(false);
+  const [printRetryPending, setPrintRetryPending] = useState(false);
   const isInvoiceSearchRunningRef = useRef(false);
   const consecutiveEnterCountRef = useRef(0);
   const [invoiceSearchState, setInvoiceSearchState] = useState({
@@ -3027,7 +3031,7 @@ function Invoice() {
 
     try {
       setLoading(true);
-      const nextNumRes = await api.get('/invoices/next-number');
+      const nextNumRes = await api.get(`/invoices/next-number?_t=${Date.now()}`);
       const numData = nextNumRes?.data?.data || nextNumRes?.data;
       if (numData) {
         const invNum = numData.invoiceNumber || String(numData.no || 1).padStart(4, '0');
@@ -3309,14 +3313,10 @@ function Invoice() {
     setSettlementModalOpen(true);
   };
 
-  // COMBINED BUTTON: SAVE + BILL PRINT
-  // Unifies Save and Bill Print into one single action:
-  // 1. Validate the invoice
-  // 2. Save invoice to MongoDB (if not already saved) & deduct stock exactly once
-  // 3. Wait for backend confirmation
-  // 4. Print invoice automatically
-  // 5. After successful printing, automatically open a fresh new blank invoice with next number
+  // COMBINED BUTTON: SAVE -> PRINT BILL -> NEW BLANK INVOICE
   const handleSaveAndPrint = async () => {
+    if (isSavingAndPrintingRef.current || isPrintingRef.current || isSavingRef.current) return;
+
     // In Return Mode, Save button confirms and processes the Return
     if (isReturnMode) {
       handleConfirmAndProcessReturn();
@@ -3336,26 +3336,47 @@ function Invoice() {
       }
     }
 
-    // 2. If invoice is already saved in database, proceed directly to print (never duplicate save or deduct stock twice)
-    if (activeInvoiceId) {
-      handlePrint();
-      return;
-    }
+    isSavingAndPrintingRef.current = true;
+    setIsSavingOrPrinting(true);
+    setPrintRetryPending(false);
 
-    // 3. If invoice has unsaved items, save it to MongoDB first (deducts stock once, records payment once)
-    showNotification('Saving invoice and updating stock...', 'info');
     try {
-      const saved = await handleSaveInvoice(false, true);
-      if (saved) {
-        showNotification(`Invoice #${saved.invoiceNumber || invoiceHeader.invoiceNumber} saved successfully. Printing bill...`, 'success');
-        handlePrint();
-      } else {
-        // If save failed, do NOT print and do NOT clear current invoice data!
-        showNotification('Failed to save invoice. Printing cancelled to protect data integrity.', 'error');
+      // STEP 1: SAVE (only if not already saved; if retrying print for activeInvoiceId, never save again)
+      let saved = activeInvoiceId ? { _id: activeInvoiceId, invoiceNumber: invoiceHeader.invoiceNumber } : null;
+      if (!activeInvoiceId) {
+        showNotification('Saving Invoice...', 'info');
+        saved = await handleSaveInvoice(false, true);
+        if (!saved) {
+          showNotification('Failed to save invoice. Printing cancelled to protect data integrity.', 'error');
+          return;
+        }
       }
+
+      // STEP 2: PRINT (wait for actual print completion)
+      showNotification('Printing Bill...', 'info');
+      const printRes = await handlePrint(null, {
+        savedInvoice: saved,
+        skipAutoSave: true,
+        openNewAfterPrint: true,
+      });
+
+      if (!printRes?.success) {
+        setPrintRetryPending(true);
+        showNotification(
+          `Print failed (${printRes?.error || 'printer error'}). Invoice #${saved.invoiceNumber || invoiceHeader.invoiceNumber} is saved — click Retry Print.`,
+          'error'
+        );
+        return;
+      }
+
+      // STEP 3: Completed (handlePrint already opened the next blank invoice)
+      showNotification('Invoice saved and printed successfully.', 'success');
     } catch (err) {
       console.error('Error during combined save & print:', err);
       showNotification('Failed to save invoice. Printing cancelled.', 'error');
+    } finally {
+      isSavingAndPrintingRef.current = false;
+      setIsSavingOrPrinting(false);
     }
   };
 
@@ -3441,32 +3462,39 @@ function Invoice() {
   };
 
   // Print Invoice (Dual formats: 80mm Thermal Receipt or A4 Cash Invoice)
-  const handlePrint = async (formatOverride = null) => {
+  // Returns Promise<{ success: boolean, error?: string }>
+  const handlePrint = async (formatOverride = null, options = {}) => {
+    if (isPrintingRef.current) return { success: false, error: 'Print already in progress' };
     setIsReturnPrintMode(false);
     if (lineItems.length === 0) {
       showNotification('Please add items or select an invoice first before printing', 'error');
-      return;
+      return { success: false, error: 'No items to print' };
     }
 
     const activeFormat = formatOverride || printFormat;
-    const isReprintExisting = Boolean(activeInvoiceId);
+    const shouldOpenNew =
+      options.openNewAfterPrint !== undefined
+        ? Boolean(options.openNewAfterPrint)
+        : !Boolean(activeInvoiceId) || Boolean(options.savedInvoice);
 
     // Safety guard: Ensure invoice is saved before printing if not yet saved
-    if (!activeInvoiceId) {
+    if (!activeInvoiceId && !options.skipAutoSave) {
       try {
         const saved = await handleSaveInvoice(false, true);
         if (!saved) {
           showNotification('Failed to save invoice. Printing cancelled.', 'error');
-          return;
+          return { success: false, error: 'Save failed' };
         }
       } catch (err) {
         console.error('Error auto-saving in handlePrint:', err);
         showNotification('Failed to save invoice. Printing cancelled.', 'error');
-        return;
+        return { success: false, error: err.message || 'Save failed' };
       }
     }
 
-    setPreviewModalOpen(true);
+    isPrintingRef.current = true;
+    // Close preview modal before printing so only ONE receipt DOM copy exists during print
+    setPreviewModalOpen(false);
 
     // Dynamic @page styling injection for exact printer paper handling
     const pageStyleId = 'sofast-dynamic-print-page-style';
@@ -3484,47 +3512,69 @@ function Invoice() {
     } else {
       document.body.classList.remove('print-a4-mode');
       document.body.classList.add('print-80mm-mode');
-      styleTag.innerHTML = `@page { size: 80mm auto; margin: 0; }`;
+      styleTag.innerHTML = `@page { size: 80mm auto; margin: 0mm !important; }`;
     }
 
-    let hasTransitioned = false;
-    const transitionToNewBill = () => {
-      if (hasTransitioned) return;
-      hasTransitioned = true;
-      window.removeEventListener('afterprint', transitionToNewBill);
+    const cleanupPrintMode = () => {
+      isPrintingRef.current = false;
       document.body.classList.remove('print-80mm-mode', 'print-a4-mode');
       if (styleTag && styleTag.parentNode) {
         styleTag.parentNode.removeChild(styleTag);
       }
       setPreviewModalOpen(false);
-      // Automatically reset to a fresh new blank invoice for the next customer only if not reprinting an existing viewed bill
-      if (!isReprintExisting) {
-        handleNew(true);
-        setTimeout(() => {
-          itemCodeInputRef.current?.focus();
-          itemCodeInputRef.current?.select();
-        }, 150);
-      }
     };
 
-    window.addEventListener('afterprint', transitionToNewBill, { once: true });
+    return new Promise((resolve) => {
+      let settled = false;
+      const finishPrint = async (success, errorMsg = '') => {
+        if (settled) return;
+        settled = true;
+        window.removeEventListener('afterprint', onAfterPrint);
+        cleanupPrintMode();
 
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        try {
-          window.print();
-        } catch (e) {
-          console.error('window.print error:', e);
-          showNotification('Printing failed. Invoice remains saved.', 'error');
-          window.removeEventListener('afterprint', transitionToNewBill);
-          document.body.classList.remove('print-80mm-mode', 'print-a4-mode');
-          return;
+        if (success && shouldOpenNew) {
+          setPrintRetryPending(false);
+          await handleNew(true);
+          setTimeout(() => {
+            itemCodeInputRef.current?.focus();
+            itemCodeInputRef.current?.select();
+          }, 150);
         }
-        // Fallback transition for environments where afterprint may not trigger or synchronous print returns
-        setTimeout(() => {
-          transitionToNewBill();
-        }, 300);
-      }, 120);
+        resolve(success ? { success: true } : { success: false, error: errorMsg });
+      };
+
+      const onAfterPrint = () => {
+        finishPrint(true);
+      };
+
+      window.addEventListener('afterprint', onAfterPrint, { once: true });
+
+      requestAnimationFrame(() => {
+        setTimeout(async () => {
+          try {
+            // Use Electron IPC print if available, otherwise browser window.print() (never both)
+            if (typeof window.electronAPI?.print === 'function') {
+              const res = await window.electronAPI.print({
+                silent: false,
+                printBackground: true,
+                margins: { marginType: 'none' },
+              });
+              if (res && res.success === false) {
+                finishPrint(false, res.failureReason || 'Electron print failed');
+                return;
+              }
+              finishPrint(true);
+            } else {
+              window.print();
+              // Fallback if afterprint doesn't fire synchronously after print dialog closes
+              setTimeout(() => finishPrint(true), 250);
+            }
+          } catch (e) {
+            console.error('Print error:', e);
+            finishPrint(false, e?.message || 'Print error');
+          }
+        }, 120);
+      });
     });
   };
 
@@ -3854,19 +3904,8 @@ function Invoice() {
         <div className="thermal-receipt-dashed"></div>
 
         {/* Footer */}
-        <div className="thermal-receipt-notice" style={{ fontSize: '10px', textAlign: 'center', lineHeight: '1.25', margin: '4px 0' }}>
+        <div className="thermal-receipt-notice" style={{ fontSize: '10px', textAlign: 'center', lineHeight: '1.25', margin: '3px 0 0 0' }}>
           In case of price discrepancy, return the items &amp; bill within 3 days for refund of difference.
-        </div>
-        {/* Editable Bill Footer Descriptions */}
-        <div className="thermal-receipt-notice" style={{ fontSize: '10.5px', textAlign: 'center', margin: '4px 0', lineHeight: 1.35 }}>
-          {getBillFooterLines(companyDetails).map((line, i) => (
-            <div key={i}>{line}</div>
-          ))}
-        </div>
-
-        <div style={{ textAlign: 'center', fontStyle: 'italic', fontFamily: 'Courier New, monospace', fontSize: '10px', marginTop: '4px' }}>
-          Software by<br />
-          S.L.M.D.Chinthana-0777722076
         </div>
       </div>
     );
@@ -4648,11 +4687,22 @@ function Invoice() {
                         type="button"
                         className="sofast-classic-btn"
                         onClick={handleSaveAndPrint}
-                        disabled={loading}
-                        title="Save invoice to database, update stock, and print bill (Enter / Click)"
+                        disabled={loading || isSavingOrPrinting}
+                        title="Save invoice to database, update stock, print bill, and open next invoice"
                       >
-                        Save
+                        {isSavingOrPrinting ? 'Saving...' : 'Save'}
                       </button>
+                      {printRetryPending && activeInvoiceId && (
+                        <button
+                          type="button"
+                          className="sofast-classic-btn print"
+                          onClick={handleSaveAndPrint}
+                          disabled={loading || isSavingOrPrinting}
+                          title="Retry printing the already-saved invoice without saving again"
+                        >
+                          Retry Print
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="sofast-classic-btn print"
@@ -6368,7 +6418,7 @@ function Invoice() {
               <div
                 className="invoice-modal-window"
                 style={{
-                  width: isReturnPrintMode || printFormat === '80mm' ? '410px' : '860px',
+                  width: isReturnPrintMode || printFormat === '80mm' ? '360px' : '860px',
                   maxWidth: '98vw',
                   transition: 'width 0.2s ease',
                 }}
@@ -6446,11 +6496,11 @@ function Invoice() {
                 <div
                   className="invoice-modal-body"
                   style={{
-                    background: '#808080',
+                    background: '#e5e7eb',
                     display: 'flex',
                     justifyContent: 'center',
-                    padding: '12px',
-                    maxHeight: '75vh',
+                    padding: isReturnPrintMode || printFormat === '80mm' ? '8px' : '12px',
+                    maxHeight: '78vh',
                     overflowY: 'auto',
                   }}
                 >
@@ -6765,17 +6815,21 @@ function Invoice() {
             </ErrorBoundary>
           )}
 
-          {/* DEDICATED PRINT AREA FOR 80MM THERMAL RECEIPT */}
-          <div id="thermal-receipt-print-area">
-            {isReturnPrintMode && lastProcessedReturn
-              ? renderReturnThermalReceiptContent()
-              : renderThermalReceiptContent()}
-          </div>
+          {/* DEDICATED PRINT AREA FOR 80MM THERMAL RECEIPT (mounted only when in 80mm/return mode and preview is closed) */}
+          {!previewModalOpen && (isReturnPrintMode || printFormat !== 'a4') && (
+            <div id="thermal-receipt-print-area">
+              {isReturnPrintMode && lastProcessedReturn
+                ? renderReturnThermalReceiptContent()
+                : renderThermalReceiptContent()}
+            </div>
+          )}
 
-          {/* DEDICATED PRINT AREA FOR A4 CASH INVOICE */}
-          <div id="a4-invoice-print-area">
-            {renderA4CashInvoiceContent()}
-          </div>
+          {/* DEDICATED PRINT AREA FOR A4 CASH INVOICE (mounted only when in A4 mode and preview is closed) */}
+          {!previewModalOpen && !isReturnPrintMode && printFormat === 'a4' && (
+            <div id="a4-invoice-print-area">
+              {renderA4CashInvoiceContent()}
+            </div>
+          )}
         </div>
         );
 }

@@ -762,16 +762,16 @@
 }
 
 @media print {
-  body * {
+  body:has(#manual-thermal-print-area) * {
     visibility: hidden;
   }
 
-  #manual-thermal-print-area,
-  #manual-thermal-print-area * {
+  body:has(#manual-thermal-print-area) #manual-thermal-print-area,
+  body:has(#manual-thermal-print-area) #manual-thermal-print-area * {
     visibility: visible;
   }
 
-  #manual-thermal-print-area {
+  body:has(#manual-thermal-print-area) #manual-thermal-print-area {
     display: block !important;
     position: absolute;
     left: 0;
@@ -780,11 +780,6 @@
     margin: 0;
     padding: 0;
     background: transparent;
-  }
-
-  @page {
-    size: 80mm auto;
-    margin: 0;
   }
 }
 

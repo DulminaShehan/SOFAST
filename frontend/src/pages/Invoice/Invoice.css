@@ -1603,6 +1603,11 @@
 /* ========================================================= */
 /* PRINT MEDIA CSS: DUAL FORMAT PRINTING (80mm vs A4)        */
 /* ========================================================= */
+@page {
+  size: 80mm auto;
+  margin: 0mm !important;
+}
+
 @media print {
   *, *::before, *::after {
     box-sizing: border-box !important;
@@ -1610,24 +1615,36 @@
     print-color-adjust: exact !important;
   }
 
-  /* Hide screen chrome elements */
+  /* Hide screen chrome elements and preview modal copy so only #thermal-receipt-print-area prints */
   .invoice-titlebar,
   .invoice-menubar-container,
   .invoice-main-canvas,
   .invoice-modal-overlay,
+  .invoice-modal-overlay *,
+  body:not(.print-a4-mode) .invoice-modal-overlay .thermal-receipt,
+  body:not(.print-a4-mode) .invoice-modal-overlay .thermal-receipt *,
   .invoice-notification,
   button,
   header,
   nav {
     display: none !important;
+    visibility: hidden !important;
   }
 
   /* 80mm Print Mode (Default or when body has .print-80mm-mode) */
-  body:not(.print-a4-mode) {
+  html:has(body:not(.print-a4-mode)),
+  body:not(.print-a4-mode),
+  body:not(.print-a4-mode) #root {
     width: 80mm !important;
     max-width: 80mm !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
     margin: 0 !important;
     padding: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
   }
 
   body:not(.print-a4-mode) .invoice-container {
@@ -1646,20 +1663,17 @@
   body:not(.print-a4-mode) #thermal-receipt-print-area {
     display: block !important;
     visibility: visible !important;
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
-    width: 76mm !important;
-    max-width: 76mm !important;
+    position: static !important;
+    width: 80mm !important;
+    max-width: 80mm !important;
     height: auto !important;
     min-height: 0 !important;
     max-height: none !important;
-    margin: 0 auto !important;
+    margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
     overflow: visible !important;
-    z-index: 99999 !important;
   }
 
   body:not(.print-a4-mode) #thermal-receipt-print-area *,
@@ -1721,16 +1735,16 @@
   .thermal-receipt {
     display: block !important;
     visibility: visible !important;
-    width: 76mm !important;
-    max-width: 76mm !important;
+    width: 72mm !important;
+    max-width: 72mm !important;
     margin: 0 auto !important;
-    padding: 0 !important;
+    padding: 1mm 1mm !important;
     box-sizing: border-box !important;
     color: #000000 !important;
     background: #ffffff !important;
     font-family: Arial, Helvetica, sans-serif !important;
-    font-size: 12px !important;
-    line-height: 1.3 !important;
+    font-size: 11.5px !important;
+    line-height: 1.25 !important;
     height: auto !important;
     min-height: 0 !important;
     max-height: none !important;

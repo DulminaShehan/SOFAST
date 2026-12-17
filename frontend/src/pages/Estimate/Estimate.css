@@ -461,11 +461,12 @@
   display: none;
 }
 
+@page estimate-a4 {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
 @media print {
-  @page {
-    size: A4 portrait;
-    margin: 12mm;
-  }
   .no-print {
     display: none !important;
   }
@@ -476,6 +477,7 @@
   }
   .est-print-only {
     display: block !important;
+    page: estimate-a4;
     font-family: Tahoma, Arial, sans-serif;
     color: #000000;
   }

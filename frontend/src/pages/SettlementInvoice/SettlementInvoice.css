@@ -668,16 +668,16 @@
 }
 
 @media print {
-  body * {
+  body:has(.settlement-page-wrapper:not(.csx-modal-mode)) * {
     visibility: hidden;
   }
 
-  #thermal-receipt-print-area,
-  #thermal-receipt-print-area * {
+  body:has(.settlement-page-wrapper:not(.csx-modal-mode)) #thermal-receipt-print-area,
+  body:has(.settlement-page-wrapper:not(.csx-modal-mode)) #thermal-receipt-print-area * {
     visibility: visible;
   }
 
-  #thermal-receipt-print-area {
+  body:has(.settlement-page-wrapper:not(.csx-modal-mode)) #thermal-receipt-print-area {
     display: block !important;
     position: absolute;
     left: 0;
@@ -685,10 +685,5 @@
     width: var(--thermal-paper-size, 80mm);
     margin: 0;
     padding: 0;
-  }
-
-  @page {
-    size: 80mm auto;
-    margin: 0;
   }
 }
