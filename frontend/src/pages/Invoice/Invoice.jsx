@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import ClassicNavbar from '../../components/navigation/ClassicNavbar';
 import ManualInvoice from '../ManualInvoice/ManualInvoice';
+import SettlementInvoice from '../SettlementInvoice/SettlementInvoice';
 import ErrorBoundary from '../../components/ErrorBoundary';
 import api from '../../services/api';
 import { useConfirm } from '../../context/ConfirmContext';
@@ -28,8 +29,10 @@ function Invoice() {
   const { confirm } = useConfirm();
   const { confirmInvoicePrint, showConfirm } = useConfirmDialog();
 
-  // Manual Invoice Modal State
+  // Manual Invoice & Customer Settlement Modal States
   const [manualInvoiceModalOpen, setManualInvoiceModalOpen] = useState(false);
+  const [settlementModalOpen, setSettlementModalOpen] = useState(false);
+  const [settlementTarget, setSettlementTarget] = useState({ invoice: null, invoiceNumber: '' });
   const [companyDetails, setCompanyDetails] = useState(() => getCachedCompanyDetails());
 
   // F6 & Alternative Items Selection State
@@ -3285,23 +3288,25 @@ function Invoice() {
     }
   };
 
-  // BUTTON: CREATE INVOICE (Clicking this button goes to Settlement Invoice)
+  // BUTTON: CREATE NEW INVOICE (Opens Customer Settlement as a popup over the Sales Invoice)
   const handleCreateInvoiceButtonClick = async () => {
-    if (lineItems.length > 0) {
+    if (lineItems.length > 0 && !activeInvoiceId) {
       const saved = await handleSaveInvoice(false, true);
       if (saved) {
-        navigate('/settlement-invoice', {
-          state: { invoiceNumber: saved.invoiceNumber || invoiceHeader.invoiceNumber, returnTo: '/invoice' }
+        setSettlementTarget({
+          invoice: saved,
+          invoiceNumber: saved.invoiceNumber || invoiceHeader.invoiceNumber || '',
         });
-        return;
+        setSettlementModalOpen(true);
       }
-    } else if (invoiceHeader.invoiceNumber) {
-      navigate('/settlement-invoice', {
-        state: { invoiceNumber: invoiceHeader.invoiceNumber, returnTo: '/invoice' }
-      });
       return;
     }
-    navigate('/settlement-invoice');
+
+    setSettlementTarget({
+      invoice: null,
+      invoiceNumber: invoiceHeader.invoiceNumber || '',
+    });
+    setSettlementModalOpen(true);
   };
 
   // COMBINED BUTTON: SAVE + BILL PRINT
@@ -3685,26 +3690,14 @@ function Invoice() {
 
     return (
       <div className="thermal-receipt">
-        {/* Header (Centered) */}
+        {/* Header (Centered, using saved Company Details) */}
         <div className="thermal-receipt-header" style={{ textAlign: 'center' }}>
-          <div className="thermal-receipt-title" style={{ color: '#cc0000', fontWeight: 'bold', fontSize: '18px' }}>
-            SOFAST (PVT) LTD
-            {companyDetails.companyName}
+          <div className="thermal-receipt-title" style={{ color: '#000000', fontWeight: 'bold', fontSize: '17px' }}>
+            {companyDetails.companyName || 'SOFAST (PVT) LTD'}
           </div>
           <div className="thermal-receipt-subtitle" style={{ fontSize: '11px', fontWeight: 'bold' }}>
-            Dealer for David Peris Motor Company
+            {companyDetails.companyDescription || 'Dealer for David Peris Motor Company'}
           </div>
-          <div className="thermal-receipt-address" style={{ fontSize: '10.5px' }}>
-            7E, MADDEGODA ROAD, MATHUGAMA
-          </div>
-          <div className="thermal-receipt-address" style={{ fontSize: '10.5px' }}>
-            034-2210680, 074-0295088
-          </div>
-          {companyDetails.companyDescription && (
-            <div className="thermal-receipt-subtitle" style={{ fontSize: '11px', fontWeight: 'bold' }}>
-              {companyDetails.companyDescription}
-            </div>
-          )}
           {companyAddr && (
             <div className="thermal-receipt-address" style={{ fontSize: '10.5px' }}>
               {companyAddr}
@@ -3737,7 +3730,7 @@ function Invoice() {
           </div>
           <div className="thermal-receipt-meta-row" style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span>Inv No:{invoiceHeader.invoiceNumber || '-'}</span>
-            <span>User: PC004</span>
+            <span>User: {invoiceHeader.user || localStorage.getItem('username') || 'PC004'}</span>
           </div>
           {invoiceHeader.customerName && (
             <div className="thermal-receipt-meta-row">
@@ -3769,12 +3762,10 @@ function Invoice() {
               const desc = String(item.description || item.name || '').trim();
               const isRet = item.isFullyReturned || (item.returnedQuantity > 0 && itemQty === 0);
 
-              // Row 1: [LocationCode]-[ItemCode] - [ItemDescription]
+              // Row 1: [ItemCode] - [ItemDescription]
               let row1Text = (item.jobType === 'Labour' || item.isService)
                 ? (desc || 'Delivery Charge')
-                : hasLoc
-                  ? `${loc}-${code} - ${desc}${item.color ? ` (${item.color})` : ''}`
-                  : `${code ? `${code} - ` : ''}${desc}${item.color ? ` (${item.color})` : ''}`;
+                : `${code ? `${code} - ` : ''}${desc}${item.color ? ` (${item.color})` : ''}`;
 
               if (isRet) {
                 row1Text += ' [RETURNED]';
@@ -3864,7 +3855,7 @@ function Invoice() {
 
         {/* Footer */}
         <div className="thermal-receipt-notice" style={{ fontSize: '10px', textAlign: 'center', lineHeight: '1.25', margin: '4px 0' }}>
-          In case of price discrepancy, return the items & bill within 3 days for refund of difference
+          In case of price discrepancy, return the items &amp; bill within 3 days for refund of difference.
         </div>
         {/* Editable Bill Footer Descriptions */}
         <div className="thermal-receipt-notice" style={{ fontSize: '10.5px', textAlign: 'center', margin: '4px 0', lineHeight: 1.35 }}>
@@ -6745,6 +6736,28 @@ function Invoice() {
                 onInvoiceSaved={(savedDoc) => {
                   showNotification(
                     `Manual Invoice '${savedDoc?.invoiceNumber || ''}' saved successfully!`,
+                    'success'
+                  );
+                }}
+              />
+            </ErrorBoundary>
+          )}
+
+          {/* CUSTOMER SETTLEMENT POPUP OVER SALES INVOICE */}
+          {settlementModalOpen && (
+            <ErrorBoundary
+              title="Customer Settlement Form Error"
+              onReset={() => setSettlementModalOpen(false)}
+            >
+              <SettlementInvoice
+                isModal={true}
+                initialInvoice={settlementTarget.invoice}
+                initialInvoiceNumber={settlementTarget.invoiceNumber}
+                onClose={() => setSettlementModalOpen(false)}
+                onSettlementSaved={(resData) => {
+                  const invNum = resData?.invoice?.invoiceNumber || settlementTarget.invoiceNumber;
+                  showNotification(
+                    `Settlement saved${invNum ? ` for Invoice #${invNum}` : ''}!`,
                     'success'
                   );
                 }}

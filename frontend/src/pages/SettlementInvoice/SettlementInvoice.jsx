@@ -13,14 +13,19 @@ import { displayCustomerName } from '../../utils/dailySales';
 /**
  * SOFAST POS — Professional Desktop ERP Customer Settlement Module
  * Exclusively for Customer Invoice Settlements (no supplier/GRN fields).
- * Layout recreates the client's original Customer Settlement form:
- * - Top panel: G.R. No (invoice, with lookup), Value, Customer, Return, Balance
- * - Entry row: Date, Amount, Method, Cheque No, Date Realized; Bank and Receipts No below the cheque columns
- *   (cheque fields enabled according to the payment method); Save, Delete, New
+ * - Top panel: Invoice No. (with lookup), Customer, Value, Balance
+ * - Entry row: Date, Amount, Method, Cheque No, Date Realized, Bank, Receipt No
+ *   (cheque/bank fields shown when the selected payment method requires them); Save, Delete, New
  * - Payment history grid (click a row to edit/delete) and a bottom status strip
  * - Dedicated Thermal Bill & Receipt Printing
  */
-function SettlementInvoice() {
+function SettlementInvoice({
+  isModal = false,
+  initialInvoice = null,
+  initialInvoiceNumber = '',
+  onClose,
+  onSettlementSaved,
+} = {}) {
   const navigate = useNavigate();
   const { confirmSave, confirmDelete } = useConfirmDialog();
   const location = useLocation();
@@ -47,9 +52,10 @@ function SettlementInvoice() {
   // Section 2: Payment / Settlement Inputs
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split('T')[0]);
   const [paymentAmount, setPaymentAmount] = useState('');
+  const [receivedInput, setReceivedInput] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [chequeNo, setChequeNo] = useState('');
-  const [dateRealized, setDateRealized] = useState('');
+  const [dateRealized, setDateRealized] = useState(new Date().toISOString().split('T')[0]);
   const [bank, setBank] = useState('');
   const [receiptNo, setReceiptNo] = useState('');
 
@@ -97,11 +103,14 @@ function SettlementInvoice() {
         setReceiptNo(recRes.data.data.receiptNo);
       }
 
-      // Check if routed with specific invoice state
-      if (location.state?.invoice) {
-        handleSelectInvoice(location.state.invoice);
-      } else if (location.state?.invoiceNumber) {
-        const invNum = String(location.state.invoiceNumber).trim();
+      // Check if routed with modal props or navigation state
+      const targetInv = initialInvoice || location.state?.invoice;
+      const targetInvNum = initialInvoiceNumber || location.state?.invoiceNumber;
+
+      if (targetInv) {
+        handleSelectInvoice(targetInv);
+      } else if (targetInvNum) {
+        const invNum = String(targetInvNum).trim();
         const match = availableInvoices.find(
           (i) => String(i.invoiceNumber).toLowerCase() === invNum.toLowerCase() || String(i.no) === invNum
         );
@@ -122,7 +131,7 @@ function SettlementInvoice() {
 
   useEffect(() => {
     fetchInitialData();
-  }, [location.state]);
+  }, [location.state, initialInvoice, initialInvoiceNumber]);
 
   // Fetch Settlements for Selected Invoice
   const fetchInvoiceSettlements = async (invNum) => {
@@ -152,9 +161,10 @@ function SettlementInvoice() {
       setCustomerName('');
       setCustomerAddress('');
       setPaymentAmount('');
+      setReceivedInput('');
       setPaymentMethod('Cash');
       setChequeNo('');
-      setDateRealized('');
+      setDateRealized(new Date().toISOString().split('T')[0]);
       setBank('');
       setSelectedSettlementId(null);
       setSettlementsList([]);
@@ -179,9 +189,10 @@ function SettlementInvoice() {
 
     // Reset payment inputs
     setPaymentAmount('');
+    setReceivedInput('');
     setPaymentMethod('Cash');
     setChequeNo('');
-    setDateRealized('');
+    setDateRealized(new Date().toISOString().split('T')[0]);
     setBank('');
     setSelectedSettlementId(null);
 
@@ -224,6 +235,10 @@ function SettlementInvoice() {
     ? round2(Number(selectedInvoice.returnAmount || selectedInvoice.goodReturnAmount || 0))
     : 0;
 
+  const originalInvoiceValue = selectedInvoice
+    ? round2(Number(selectedInvoice.amountToPay ?? selectedInvoice.netTotal ?? Math.max(0, invoiceTotalGross - invoiceLineDiscounts)))
+    : 0;
+
   const amountToBePaid = selectedInvoice ? round2(Math.max(0, invoiceTotalGross - invoiceLineDiscounts - invoiceReturnAmount)) : 0;
 
   // 3. Previously Saved Settlements Sum from MongoDB
@@ -245,19 +260,27 @@ function SettlementInvoice() {
   // 5. Current Typed Payment Calculations
   const hasTypedPayment = paymentAmount !== '' && !isNaN(parseFloat(paymentAmount));
   const typedAmount = hasTypedPayment ? round2(parseFloat(paymentAmount)) : 0;
+  const hasTypedReceived = receivedInput !== '' && !isNaN(parseFloat(receivedInput));
+  const typedReceived = hasTypedReceived ? round2(parseFloat(receivedInput)) : 0;
 
-  const amountReceivedVal = hasTypedPayment && typedAmount > 0 ? typedAmount : 0;
   const amountAppliedVal = hasTypedPayment && typedAmount > 0
-    ? round2(Math.min(amountReceivedVal, currentBalance))
-    : 0;
-  const changeCashReturnVal = hasTypedPayment && typedAmount > 0
+    ? round2(Math.min(typedAmount, currentBalance))
+    : (hasTypedReceived && typedReceived > 0 ? round2(Math.min(typedReceived, currentBalance)) : 0);
+  const amountReceivedVal = hasTypedReceived && typedReceived > 0
+    ? typedReceived
+    : (hasTypedPayment && typedAmount > 0 ? typedAmount : 0);
+  const changeCashReturnVal = amountReceivedVal > 0
     ? round2(Math.max(0, amountReceivedVal - amountAppliedVal))
     : 0;
 
   const totalAmountReceivedVal = round2(previouslyAppliedPayments + amountAppliedVal);
-  const balanceAfterVal = hasTypedPayment && typedAmount > 0
+  const balanceAfterVal = (hasTypedPayment && typedAmount > 0) || (hasTypedReceived && typedReceived > 0)
     ? round2(Math.max(0, currentBalance - amountAppliedVal))
     : currentBalance;
+
+  // Signed Balance = Amount Received - Remaining Bill Value (positive = excess/credit, 0 = settled, negative = owes)
+  const signedBalanceBefore = selectedInvoice ? round2(-currentBalance) : 0;
+  const signedBalanceAfter = selectedInvoice ? round2(amountReceivedVal - currentBalance) : 0;
 
   // Print Bill / Thermal Receipt handler
   const handlePrintBill = () => {
@@ -338,9 +361,10 @@ function SettlementInvoice() {
   const handleClearPaymentInputs = () => {
     setSelectedSettlementId(null);
     setPaymentAmount('');
+    setReceivedInput('');
     setPaymentMethod('Cash');
     setChequeNo('');
-    setDateRealized('');
+    setDateRealized(new Date().toISOString().split('T')[0]);
     setBank('');
     showNotification('Payment fields cleared', 'info');
   };
@@ -349,9 +373,10 @@ function SettlementInvoice() {
   const handleNew = async () => {
     setSelectedSettlementId(null);
     setPaymentAmount('');
+    setReceivedInput('');
     setPaymentMethod('Cash');
     setChequeNo('');
-    setDateRealized('');
+    setDateRealized(new Date().toISOString().split('T')[0]);
     setBank('');
     setPaymentDate(new Date().toISOString().split('T')[0]);
 
@@ -451,10 +476,12 @@ function SettlementInvoice() {
 
       if (res.data?.success) {
         showNotification(res.data.message || 'Settlement saved successfully!', 'success');
+        if (onSettlementSaved) {
+          onSettlementSaved(res.data);
+        }
 
-        // From Create Invoice: print the bill now (still showing this payment, received and change),
-        // then go back to a new invoice. Nothing on this screen needs refreshing because we leave it.
-        if (returnToInvoice && !isEditing) {
+        // From Create Invoice full-page navigation: print the bill and return to a new invoice.
+        if (returnToInvoice && !isModal && !isEditing) {
           printBillAndReturnToInvoice();
           return;
         }
@@ -496,8 +523,9 @@ function SettlementInvoice() {
         // Reset payment entry inputs
         setSelectedSettlementId(null);
         setPaymentAmount('');
+        setReceivedInput('');
         setChequeNo('');
-        setDateRealized('');
+        setDateRealized(new Date().toISOString().split('T')[0]);
         setBank('');
 
         // Prompt: "Do you wish to print this settlement receipt?" (Standard Windows Yes/No dialog)
@@ -724,9 +752,9 @@ function SettlementInvoice() {
   // Changing the method clears the fields that no longer apply, so a cash payment never carries old cheque data
   const handleMethodChange = (value) => {
     setPaymentMethod(value);
-    if (value !== 'Cheque' && value !== 'Credit Note') setChequeNo('');
-    if (value !== 'Cheque') setDateRealized('');
-    if (value !== 'Cheque' && value !== 'Bank Transfer') setBank('');
+    if (!dateRealized) {
+      setDateRealized(new Date().toISOString().split('T')[0]);
+    }
   };
 
   const formatHistoryDate = (value) => {
@@ -737,37 +765,72 @@ function SettlementInvoice() {
     return isNaN(d.getTime()) ? String(value) : d.toLocaleDateString();
   };
 
-  return (
-    <div className="settlement-page-wrapper csx-classic">
-      <ClassicNavbar activeMenu="sales-service" />
+  const content = (
+    <div className={`settlement-page-wrapper csx-classic${isModal ? ' csx-modal-mode' : ''}`}>
+      {!isModal && <ClassicNavbar activeMenu="sales-service" />}
 
       <main
         className="csx-form"
         aria-label="Customer Settlement"
         onKeyDown={(e) => handleEnterNavigation(e, { saveButtonSelector: '.csx-btn-save' })}
       >
-        {/* ---------- Top information panel ---------- */}
+        {/* ---------- Top information panel (Invoice No., Customer, Value, Balance) ---------- */}
         <div className="csx-top">
-          <label className="csx-lbl csx-lbl-gr" htmlFor="csx-invoice-no" title="Invoice number">
-            G.R. No: . . . . .
+          <label className="csx-lbl csx-lbl-inv" htmlFor="csx-invoice-no" title="Sales Invoice Number">
+            Invoice No.:
           </label>
-          <div className="csx-combo csx-gr">
+          <div className="csx-combo csx-inv">
             <input
               id="csx-invoice-no"
               type="text"
               className="csx-combo-input"
+              placeholder="Enter or select Invoice No."
               value={selectedInvoiceNumber}
-              onChange={(e) => {
-                const val = e.target.value;
-                setSelectedInvoiceNumber(val);
-                const match = invoicesList.find((i) => i.invoiceNumber === val || String(i.no) === val);
-                if (match) handleSelectInvoice(match);
+              onChange={(e) => setSelectedInvoiceNumber(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  const val = selectedInvoiceNumber.trim().toLowerCase();
+                  if (!val) {
+                    setInvoiceLookupOpen(true);
+                    return;
+                  }
+                  const match = invoicesList.find(
+                    (i) =>
+                      String(i.invoiceNumber || '').trim().toLowerCase() === val ||
+                      String(i.no || '').trim().toLowerCase() === val
+                  );
+                  if (match) {
+                    handleSelectInvoice(match);
+                  } else {
+                    setInvoiceSearchQuery(selectedInvoiceNumber.trim());
+                    setInvoiceLookupOpen(true);
+                  }
+                }
+              }}
+              onBlur={() => {
+                const val = selectedInvoiceNumber.trim().toLowerCase();
+                if (!val) return;
+                if (
+                  selectedInvoice &&
+                  (String(selectedInvoice.invoiceNumber || '').trim().toLowerCase() === val ||
+                    String(selectedInvoice.no || '').trim().toLowerCase() === val)
+                ) {
+                  return;
+                }
+                const match = invoicesList.find(
+                  (i) =>
+                    String(i.invoiceNumber || '').trim().toLowerCase() === val ||
+                    String(i.no || '').trim().toLowerCase() === val
+                );
+                if (match) {
+                  handleSelectInvoice(match);
+                }
               }}
             />
             <button
               type="button"
               className="csx-combo-btn"
-              title="Select invoice"
+              title="Search & select invoice"
               aria-label="Select invoice"
               tabIndex={-1}
               onClick={() => setInvoiceLookupOpen(true)}
@@ -783,7 +846,7 @@ function SettlementInvoice() {
             className="csx-field csx-value csx-num"
             readOnly
             tabIndex={-1}
-            value={selectedInvoice ? formatCurrency(invoiceTotalGross) : ''}
+            value={selectedInvoice ? formatCurrency(originalInvoiceValue) : ''}
           />
 
           <label className="csx-lbl csx-lbl-customer" htmlFor="csx-customer">Customer:</label>
@@ -796,17 +859,7 @@ function SettlementInvoice() {
             value={customerName}
           />
 
-          <label className="csx-lbl csx-lbl-return" htmlFor="csx-return-amount">Return:</label>
-          <input
-            id="csx-return-amount"
-            type="text"
-            className="csx-field csx-return csx-num"
-            readOnly
-            tabIndex={-1}
-            value={selectedInvoice ? formatCurrency(invoiceReturnAmount) : ''}
-          />
-
-          <label className="csx-lbl csx-lbl-balance" htmlFor="csx-outstanding">Balance: . . .</label>
+          <label className="csx-lbl csx-lbl-balance" htmlFor="csx-outstanding">Balance:</label>
           <div className="csx-balance-cell">
             <input
               id="csx-outstanding"
@@ -814,17 +867,18 @@ function SettlementInvoice() {
               className="csx-field csx-balance csx-num"
               readOnly
               tabIndex={-1}
-              value={selectedInvoice ? formatCurrency(currentBalance) : ''}
+              value={selectedInvoice ? formatCurrency(signedBalanceBefore) : ''}
             />
           </div>
         </div>
 
-        {/* ---------- Payment entry table ---------- */}
+        {/* ---------- Payment entry table (6 columns: Date, Amount, Method, Received, Cheque No / CN, Date Realized) ---------- */}
         <div className="csx-entry">
           <div className="csx-th">Date</div>
           <div className="csx-th">Amount</div>
           <div className="csx-th">Method</div>
-          <div className="csx-th">{paymentMethod === 'Credit Note' ? 'Credit Note No' : 'Cheque No'}</div>
+          <div className="csx-th">Received</div>
+          <div className="csx-th">Cheque No / CN</div>
           <div className="csx-th">Date Realized</div>
 
           <input
@@ -837,13 +891,18 @@ function SettlementInvoice() {
           />
           <input
             id="csx-pay-amount"
-            type="number"
-            step="0.01"
-            min="0"
+            type="text"
+            inputMode="decimal"
             className="csx-cell csx-cell-input csx-num"
             aria-label="Amount"
+            placeholder={selectedInvoice ? formatCurrency(currentBalance) : '0.00'}
             value={paymentAmount}
-            onChange={(e) => setPaymentAmount(e.target.value)}
+            onChange={(e) => {
+              const raw = e.target.value.replace(/[^0-9.]/g, '');
+              const parts = raw.split('.');
+              const cleaned = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : raw;
+              setPaymentAmount(cleaned);
+            }}
           />
           <select
             id="csx-pay-method"
@@ -860,11 +919,26 @@ function SettlementInvoice() {
             <option value="Other">Other</option>
           </select>
           <input
+            id="csx-pay-received"
+            type="text"
+            inputMode="decimal"
+            className="csx-cell csx-cell-input csx-num"
+            aria-label="Received"
+            placeholder={paymentAmount || '0.00'}
+            value={receivedInput}
+            onChange={(e) => {
+              const raw = e.target.value.replace(/[^0-9.]/g, '');
+              const parts = raw.split('.');
+              const cleaned = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : raw;
+              setReceivedInput(cleaned);
+            }}
+          />
+          <input
             id="csx-cheque-no"
             type="text"
             className="csx-cell csx-cell-input"
             aria-label={chequeNoLabel}
-            disabled={!chequeNoEnabled}
+            placeholder="Cheque No / CN"
             value={chequeNo}
             onChange={(e) => setChequeNo(e.target.value)}
           />
@@ -873,12 +947,11 @@ function SettlementInvoice() {
             type="date"
             className="csx-cell csx-cell-date"
             aria-label="Date Realized"
-            disabled={!dateRealizedEnabled}
             value={dateRealized}
             onChange={(e) => setDateRealized(e.target.value)}
           />
 
-          {/* Buttons (under Amount / Method) */}
+          {/* Buttons (under Date / Amount) */}
           <div className="csx-buttons">
             <button
               type="button"
@@ -889,37 +962,68 @@ function SettlementInvoice() {
             >
               Save
             </button>
-            <button
-              type="button"
-              className="csx-btn csx-btn-delete"
-              onClick={handleDeleteSettlement}
-              disabled={loading || !selectedSettlementId}
-              title={selectedSettlementId ? 'Delete the selected payment' : 'Select a payment below to delete it'}
-            >
-              Delete
-            </button>
+            {!isModal && (
+              <button
+                type="button"
+                className="csx-btn csx-btn-delete"
+                onClick={handleDeleteSettlement}
+                disabled={loading || !selectedSettlementId}
+                title={selectedSettlementId ? 'Delete the selected payment' : 'Select a payment below to delete it'}
+              >
+                Delete
+              </button>
+            )}
             <button type="button" className="csx-btn csx-btn-new" onClick={handleNew}>
               New
             </button>
+            {isModal && (
+              <button
+                type="button"
+                className="csx-btn csx-btn-close"
+                onClick={() => onClose && onClose()}
+                title="Close settlement popup and return to Sales Invoice"
+              >
+                Close
+              </button>
+            )}
           </div>
 
-          {/* Bank and Receipts No (under Cheque No / Date Realized) */}
+          {/* Balance underneath Method / Received: Amount Received - Bill Value */}
+          <div className="csx-lower-balance">
+            <label className="csx-sublbl csx-lb-lbl" htmlFor="csx-lower-balance">Balance</label>
+            <input
+              id="csx-lower-balance"
+              type="text"
+              className="csx-cell csx-num csx-lb-val"
+              readOnly
+              tabIndex={-1}
+              style={{
+                color: signedBalanceAfter < 0 ? '#b91c1c' : signedBalanceAfter > 0 ? '#15803d' : '#000000',
+              }}
+              value={selectedInvoice ? formatCurrency(signedBalanceAfter) : ''}
+            />
+          </div>
+
+          {/* Bank underneath Cheque No / CN, and Receipts No directly underneath Bank */}
           <div className="csx-bank-receipt">
             <label className="csx-sublbl csx-sublbl-bank" htmlFor="csx-bank">Bank</label>
-            <select
+            <input
               id="csx-bank"
-              className="csx-cell csx-cell-select csx-bank"
-              disabled={!bankEnabled}
+              type="text"
+              list="csx-bank-options"
+              className="csx-cell csx-cell-input csx-bank"
+              placeholder="Type or select bank..."
               value={bank}
               onChange={(e) => setBank(e.target.value)}
-            >
-              <option value="" />
+            />
+            <datalist id="csx-bank-options">
               {banksList.map((b, idx) => (
-                <option key={b._id || b.code || idx} value={b.code || b.description}>
-                  {b.description || b.name || b.code}
+                <option key={b._id || b.code || idx} value={b.description || b.name || b.code}>
+                  {b.code}
                 </option>
               ))}
-            </select>
+            </datalist>
+
             <label className="csx-sublbl csx-sublbl-receipt" htmlFor="csx-receipt-no">Receipts No</label>
             <input
               id="csx-receipt-no"
@@ -931,33 +1035,29 @@ function SettlementInvoice() {
           </div>
         </div>
 
-        {/* ---------- Payment history ---------- */}
+        {/* ---------- Payment history (Date, Amount, Method, Cheque No., Refund) ---------- */}
         <div className="csx-history">
           <table className="csx-table">
             <colgroup>
-              <col style={{ width: '13%' }} />
-              <col style={{ width: '14%' }} />
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '17%' }} />
-              <col style={{ width: '13%' }} />
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '19%' }} />
+              <col style={{ width: '18%' }} />
+              <col style={{ width: '20%' }} />
+              <col style={{ width: '18%' }} />
+              <col style={{ width: '24%' }} />
+              <col style={{ width: '20%' }} />
             </colgroup>
             <thead>
               <tr>
                 <th>Date</th>
                 <th className="csx-num">Amount</th>
                 <th>Method</th>
-                <th>Cheque No</th>
-                <th>Date Realized</th>
+                <th>Cheque No.</th>
                 <th className="csx-num">Refund</th>
-                <th>Receipts No</th>
               </tr>
             </thead>
             <tbody>
               {settlementsList.map((st) => {
                 const isSelected = selectedSettlementId === st._id;
-                const refund = Number(st.change || 0);
+                const refundVal = Number(st.refund ?? st.change ?? 0);
                 return (
                   <tr
                     key={st._id}
@@ -968,10 +1068,10 @@ function SettlementInvoice() {
                     <td>{formatHistoryDate(st.date || st.createdAt)}</td>
                     <td className="csx-num">{formatCurrency(Number(st.amount || 0))}</td>
                     <td>{st.method || 'Cash'}</td>
-                    <td title={st.bank ? `Bank: ${st.bank}` : undefined}>{st.chequeNo || ''}</td>
-                    <td>{st.dateRealized ? formatHistoryDate(st.dateRealized) : ''}</td>
-                    <td className="csx-num">{refund > 0 ? formatCurrency(refund) : ''}</td>
-                    <td>{st.receiptNo || ''}</td>
+                    <td title={st.bank ? `Bank: ${st.bank}` : undefined}>
+                      {st.chequeNo && String(st.chequeNo).trim() !== '' ? st.chequeNo : '-'}
+                    </td>
+                    <td className="csx-num">{`Rs. ${formatCurrency(refundVal)}`}</td>
                   </tr>
                 );
               })}
@@ -1098,6 +1198,35 @@ function SettlementInvoice() {
       )}
     </div>
   );
+
+  if (isModal) {
+    return (
+      <div
+        className="csx-popup-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Customer Settlement"
+      >
+        <div className="csx-popup-window" onClick={(e) => e.stopPropagation()}>
+          <header className="csx-titlebar">
+            <span className="csx-titlebar-text">Customer Settlement</span>
+            <button
+              type="button"
+              className="csx-title-close"
+              aria-label="Close"
+              title="Close"
+              onClick={() => onClose && onClose()}
+            >
+              &#x2715;
+            </button>
+          </header>
+          {content}
+        </div>
+      </div>
+    );
+  }
+
+  return content;
 }
 
 export default SettlementInvoice;

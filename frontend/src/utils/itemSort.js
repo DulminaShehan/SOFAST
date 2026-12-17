@@ -35,37 +35,29 @@ export function cleanSortString(str) {
  */
 export function getItemPriority(sortKey, item = null) {
   if (item && (item.jobType === 'Labour' || item.type === 'Labour' || Boolean(item.isService))) {
-    return 5;
+    return 4;
   }
 
   const cleaned = cleanSortString(sortKey);
-  const code = item ? cleanSortString(item.code || item.itemCode || '') : '';
-
-  // Priority 3: Items starting with 'SF' (case-insensitive) placed at bottom
-  if (/^sf/i.test(cleaned) || /^sf/i.test(code)) {
-    return 3;
-  }
-
-  if (!cleaned) return 4;
+  if (!cleaned) return 3;
 
   const firstChar = cleaned.charAt(0);
 
-  // Priority 1: Alphabetic characters A-Z (excluding SF)
-  if (/[a-zA-Z]/.test(firstChar)) {
+  // Priority 1: Numeric codes first (0-9)
+  if (/[0-9]/.test(firstChar)) {
     return 1;
   }
 
-  // Priority 2: Numeric digits 0-9
-  if (/[0-9]/.test(firstChar)) {
+  // Priority 2: Alphabetic codes next (A-Z)
+  if (/[a-zA-Z]/.test(firstChar)) {
     return 2;
   }
 
-  return 4;
+  return 3;
 }
 
 /**
- * Extract primary sorting string for an item
- * Prioritizes item/product name (description), falling back to code
+ * Extract primary sorting string for an item (Item Code first, falling back to Description)
  */
 export function getItemSortString(item) {
   if (!item) return '';
@@ -73,9 +65,9 @@ export function getItemSortString(item) {
   if (isLabour) {
     return (item.description || 'Delivery Charge').trim();
   }
-  const desc = (item.description || item.name || item.itemName || '').trim();
   const code = (item.code || item.itemCode || '').trim();
-  return desc || code || '';
+  const desc = (item.description || item.name || item.itemName || '').trim();
+  return code || desc || '';
 }
 
 /**
@@ -93,8 +85,8 @@ export function compareStringsNatural(strA, strB) {
 }
 
 /**
- * Main comparator for sorting bill print line items:
- * Strict Priority Order: A-Z (excl. SF) -> 0-9 -> SF* (bottom) -> Labour/Services
+ * Main comparator for sorting bill print line items by Item Code:
+ * Ascending natural alphanumeric order: 0-9 first -> A-Z next -> Labour/Services at end
  */
 export function compareBillPrintItems(itemA, itemB) {
   const isLabourA = itemA && (itemA.jobType === 'Labour' || itemA.type === 'Labour' || Boolean(itemA.isService));
@@ -103,25 +95,24 @@ export function compareBillPrintItems(itemA, itemB) {
     return isLabourA ? 1 : -1;
   }
 
-  const strA = getItemSortString(itemA);
-  const strB = getItemSortString(itemB);
+  const codeA = String(itemA?.code || itemA?.itemCode || '').trim();
+  const codeB = String(itemB?.code || itemB?.itemCode || '').trim();
+  const keyA = codeA || getItemSortString(itemA);
+  const keyB = codeB || getItemSortString(itemB);
 
-  const prioA = getItemPriority(strA, itemA);
-  const prioB = getItemPriority(strB, itemB);
+  const prioA = getItemPriority(keyA, itemA);
+  const prioB = getItemPriority(keyB, itemB);
 
-  // Different priority buckets: order by priority (1 -> 2 -> 3 -> 4 -> 5)
   if (prioA !== prioB) {
     return prioA - prioB;
   }
 
-  // Same priority bucket: sort ascending naturally (A-Z, 0-9, etc.) by primary string (description)
-  const cmp = compareStringsNatural(strA, strB);
+  const cmp = compareStringsNatural(keyA, keyB);
   if (cmp !== 0) return cmp;
 
-  // Secondary tie-breaker by code
-  const codeA = String(itemA?.code || itemA?.itemCode || '').trim();
-  const codeB = String(itemB?.code || itemB?.itemCode || '').trim();
-  return compareStringsNatural(codeA, codeB);
+  const descA = String(itemA?.description || itemA?.name || '').trim();
+  const descB = String(itemB?.description || itemB?.name || '').trim();
+  return compareStringsNatural(descA, descB);
 }
 
 export default compareBillPrintItems;
