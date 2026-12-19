@@ -106,6 +106,7 @@ function GrnGrenCombinedReportView({ refreshKey }) {
           itemsCount: num(g.itemsCount) || lines.length,
           qty: num(g.totalQuantity) || lines.reduce((a, l) => a + l.qty, 0),
           value: num(g.totalValue ?? g.grandTotal),
+          note: g.note || g.remark || '',
           isDraft: g.isPosted === false,
           lines,
         };
@@ -134,6 +135,7 @@ function GrnGrenCombinedReportView({ refreshKey }) {
           itemsCount: num(n.totalItems) || lines.length,
           qty: num(n.totalReturnedQuantity ?? n.totalQuantity) || lines.reduce((a, l) => a + l.qty, 0),
           value: num(n.totalReturnValue ?? n.returnTotal ?? n.subTotal),
+          note: n.note || n.remarks || '',
           isDraft: false,
           lines,
         };
@@ -169,6 +171,7 @@ function GrnGrenCombinedReportView({ refreshKey }) {
         r.invoiceNo,
         r.supplierName,
         r.supplierCode,
+        r.note,
         ...r.lines.map((l) => `${l.code} ${l.description}`),
       ]
         .join(' ')
@@ -403,6 +406,7 @@ function GrnGrenCombinedReportView({ refreshKey }) {
                 <th>Ref GRN</th>
                 <th>Supplier</th>
                 <th>Supplier Inv No</th>
+                <th>Note</th>
                 <th className="r">Items</th>
                 <th className="r">Qty</th>
                 <th className="r">GRN Value</th>
@@ -413,7 +417,7 @@ function GrnGrenCombinedReportView({ refreshKey }) {
             <tbody>
               {rowsWithBalance.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="gg-empty">
+                  <td colSpan={13} className="gg-empty">
                     {loading ? 'Loading…' : 'No GRN or G.R.E.N. found for the selected filters.'}
                   </td>
                 </tr>
@@ -435,6 +439,7 @@ function GrnGrenCombinedReportView({ refreshKey }) {
                         <td>{r.refGrn || '-'}</td>
                         <td title={r.supplierCode}>{r.supplierName || r.supplierCode || '-'}</td>
                         <td>{r.invoiceNo || '-'}</td>
+                        <td title={r.note || ''}>{r.note || '-'}</td>
                         <td className="r">{r.itemsCount}</td>
                         <td className="r">{r.type === 'GRN' ? qtyFmt(r.qty) : `-${qtyFmt(r.qty)}`}</td>
                         <td className="r">{r.type === 'GRN' ? money(r.value) : ''}</td>
@@ -447,7 +452,7 @@ function GrnGrenCombinedReportView({ refreshKey }) {
                             <td className="gg-col-toggle no-print"></td>
                             <td></td>
                             <td colSpan={2} className="gg-line-code">{l.code}</td>
-                            <td colSpan={3} className="gg-line-desc">{l.description}</td>
+                            <td colSpan={4} className="gg-line-desc">{l.description}</td>
                             <td className="r gg-line-meta">
                               {money(l.price)}
                               {l.discount ? ` −${l.discount}%` : ''}
@@ -467,7 +472,7 @@ function GrnGrenCombinedReportView({ refreshKey }) {
               <tfoot>
                 <tr>
                   <td className="gg-col-toggle no-print"></td>
-                  <td colSpan={6}>
+                  <td colSpan={7}>
                     TOTAL &mdash; {totals.grnCount} GRN, {totals.grenCount} G.R.E.N.
                   </td>
                   <td className="r"></td>

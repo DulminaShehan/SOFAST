@@ -882,9 +882,10 @@ export const updateGoodReturn = async (req, res, next) => {
     existing.returnTotal = Math.round(updatedReturnTotal * 100) / 100;
     existing.totalReturnValue = Math.round(updatedReturnTotal * 100) / 100;
     if (date) existing.date = new Date(date);
-    if (remarks || note) {
-      existing.remarks = remarks || note;
-      existing.note = note || remarks;
+    if (req.body.remarks !== undefined || req.body.note !== undefined) {
+      const updatedNote = note !== '' ? note : remarks;
+      existing.remarks = updatedNote;
+      existing.note = updatedNote;
     }
 
     await existing.save({ session });

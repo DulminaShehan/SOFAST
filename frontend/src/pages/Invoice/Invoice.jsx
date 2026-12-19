@@ -1815,22 +1815,8 @@ function Invoice() {
 
         setLastProcessedReturn(returnBillDoc);
         setIsReturnPrintMode(true);
-        setPreviewModalOpen(true);
 
-        // Display: "Invoice Return Successfully Completed."
-        showNotification(`Invoice Return Successfully Completed for Invoice #${invNum}. Opening Return Bill print layout...`, 'success');
-
-        // Automatically trigger print dialog
-        requestAnimationFrame(() => {
-          setTimeout(() => {
-            try {
-              window.print();
-            } catch (printErr) {
-              console.error('window.print error on return:', printErr);
-              showNotification('Printing failed. Return remains saved. Click Print Return Bill to retry.', 'error');
-            }
-          }, 150);
-        });
+        showNotification(`Invoice Return Successfully Completed for Invoice #${invNum}. Printing Return Bill...`, 'success');
 
         // Refresh live item stock in background
         api.get('/items?limit=all').then((r) => {
@@ -1847,37 +1833,38 @@ function Invoice() {
           }
         }).catch(() => null);
 
-        // Reload fresh invoice details & return limits
-        const refreshedData = await fetchInvoiceReturnData(invNum).catch(() => null);
-        if (refreshedData) {
-          const { invoice, lineItems } = refreshedData;
-          loadInvoiceData(invoice, lineItems);
+        // Print the Return Bill and automatically open a new blank invoice after printing
+        const printRes = await handlePrintReturnBill(returnBillDoc, { openNewAfterPrint: true });
+        if (printRes?.success) {
+          showNotification('Return Bill printed successfully. Ready for next invoice.', 'success');
+        } else {
+          // If printing failed, keep return saved and reload invoice return state so user can retry printing
+          const refreshedData = await fetchInvoiceReturnData(invNum).catch(() => null);
+          if (refreshedData) {
+            const { invoice, lineItems } = refreshedData;
+            loadInvoiceData(invoice, lineItems);
 
-          const updatedReturnItems = (lineItems || []).map((li) => {
-            const soldQty = Number(li.purchasedQuantity || 0);
-            const prevRet = Number(li.previousReturnedQuantity || 0);
-            const availRet = Math.max(0, Math.round((soldQty - prevRet) * 100) / 100);
-            return {
-              itemCode: li.itemCode,
-              description: li.description || '',
-              originalSoldQuantity: soldQty,
-              previouslyReturnedQuantity: prevRet,
-              availableReturnQuantity: availRet,
-              returnQuantity: '',
-              sellingPrice: Number(li.unitPrice || 0),
-              discountPercentage: Number(li.discountPercentage || 0),
-              discountAmount: Number(li.discountAmount || 0),
-              effectiveUnitPrice: Number(li.effectiveUnitPrice || li.unitPrice || 0),
-              returnValue: 0,
-              canReturn: availRet > 0,
-            };
-          });
+            const updatedReturnItems = (lineItems || []).map((li) => {
+              const soldQty = Number(li.purchasedQuantity || 0);
+              const prevRet = Number(li.previousReturnedQuantity || 0);
+              const availRet = Math.max(0, Math.round((soldQty - prevRet) * 100) / 100);
+              return {
+                itemCode: li.itemCode,
+                description: li.description || '',
+                originalSoldQuantity: soldQty,
+                previouslyReturnedQuantity: prevRet,
+                availableReturnQuantity: availRet,
+                returnQuantity: '',
+                sellingPrice: Number(li.unitPrice || 0),
+                discountPercentage: Number(li.discountPercentage || 0),
+                discountAmount: Number(li.discountAmount || 0),
+                effectiveUnitPrice: Number(li.effectiveUnitPrice || li.unitPrice || 0),
+                returnValue: 0,
+                canReturn: availRet > 0,
+              };
+            });
 
-          setReturnItems(updatedReturnItems);
-
-          const allFullyReturned = updatedReturnItems.every((it) => it.availableReturnQuantity === 0);
-          if (allFullyReturned) {
-            showNotification('This invoice has already been fully returned.', 'warning');
+            setReturnItems(updatedReturnItems);
           }
         }
       } else {
@@ -3013,9 +3000,9 @@ function Invoice() {
   // BUTTON: NEW INVOICE
   const handleNew = async (force = false) => {
     setIsReturnPrintMode(false);
-    if (isReturnMode) {
-      handleExitReturnMode();
-    }
+    setIsReturnMode(false);
+    setReturnItems([]);
+    setSelectedReturnItemIndex(-1);
     if (!force && lineItems.length > 0 && !activeInvoiceId) {
       const confirmClear = await confirm({
         title: 'SOFAST POS - New Invoice',

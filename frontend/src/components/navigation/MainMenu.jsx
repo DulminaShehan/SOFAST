@@ -53,7 +53,7 @@ function MainMenu({ onMenuSelect }) {
       label: 'Approvement',
       hasDropdown: true,
       defaultPath: '/approvement',
-      permitted: isAdmin || hasPermission('payment-voucher') || hasPermission('petty-cash') || hasPermission('leave-request') || hasPermission('grn-approval'),
+      permitted: isAdmin || hasPermission('payment-voucher') || hasPermission('petty-cash') || hasPermission('leave-request'),
     },
     {
       id: 'reports',

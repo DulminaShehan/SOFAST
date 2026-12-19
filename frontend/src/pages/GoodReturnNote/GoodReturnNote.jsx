@@ -52,6 +52,7 @@ function GoodReturnNote() {
   const [grenNumber, setGrenNumber] = useState('');
   const [returnDate, setReturnDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [selectedGrnNumber, setSelectedGrnNumber] = useState('');
+  const [note, setNote] = useState('');
 
   // Dropdown Lists
   const [grnList, setGrnList] = useState([]);
@@ -148,6 +149,7 @@ function GoodReturnNote() {
     setSelectedGrnNumber('');
     setGrnSearch('');
     setGrnSearchOpen(false);
+    setNote('');
     setSelectedGrnData(null);
     setCurrentGrenRecord(null);
     setIsSavedRecord(false);
@@ -337,6 +339,7 @@ function GoodReturnNote() {
         if (record.date) {
           setReturnDate(new Date(record.date).toISOString().split('T')[0]);
         }
+        setNote(record.note || record.remarks || '');
 
         const linkedGrn = String(record.grnReference || record.grnNumber || '');
         setSelectedGrnNumber(linkedGrn);
@@ -676,6 +679,8 @@ function GoodReturnNote() {
         grnReference: selectedGrnNumber,
         supplierCode: selectedGrnData?.supplierCode || '',
         supplierName: selectedGrnData?.supplierName || '',
+        note: note.trim(),
+        remarks: note.trim(),
         lineItems: itemsToSave.map((item) => ({
           code: item.code,
           itemCode: item.code,
@@ -746,6 +751,8 @@ function GoodReturnNote() {
       setLoading(true);
       const payload = {
         date: returnDate,
+        note: note.trim(),
+        remarks: note.trim(),
         lineItems: itemsToUpdate.map((item) => ({
           code: item.code,
           itemCode: item.code,
@@ -1114,6 +1121,20 @@ function GoodReturnNote() {
             <div className="gren-info-item gren-info-total">
               <span className="gren-info-label">Original GRN Total</span>
               <span className="gren-info-value">{grnInfo.total !== null ? `Rs. ${fmtMoney(grnInfo.total)}` : '—'}</span>
+            </div>
+          </div>
+
+          <div className="gren-header-row" style={{ marginTop: '6px' }}>
+            <div className="gren-field gren-field-grow">
+              <label className="gren-label">Note (Optional)</label>
+              <input
+                type="text"
+                className="gren-control"
+                style={{ flex: 1, minWidth: 0 }}
+                placeholder="Optional note / remarks..."
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
             </div>
           </div>
         </div>

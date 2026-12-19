@@ -71,7 +71,7 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
       label: 'Approvement',
       hasDropdown: true,
       defaultPath: '/approvement',
-      permitted: isAdmin || hasPermission('payment-voucher') || hasPermission('petty-cash') || hasPermission('leave-request') || hasPermission('grn-approval'),
+      permitted: isAdmin || hasPermission('payment-voucher') || hasPermission('petty-cash') || hasPermission('leave-request'),
     },
     {
       id: 'reports',
@@ -168,7 +168,6 @@ function ClassicNavbar({ activeMenu = '', className = '' }) {
     { id: 'payment-voucher', label: '💳 Payment Voucher', path: '/payment-voucher', permKey: 'payment-voucher' },
     { id: 'petty-cash', label: '💵 Petty Cash', path: '/petty-cash', permKey: 'petty-cash' },
     { id: 'leave-request', label: '📝 Leave Request', path: '/leave-request', permKey: 'leave-request' },
-    { id: 'grn-approval', label: '📋 GRN Approval (A-GRN)', path: '/grn-approval', permKey: 'grn-approval', badge: 'New' },
     ...(isAdmin
       ? [{ id: 'receive-inbox', label: '📥 Admin Receive Inbox', path: '/receive-inbox', badge: 'Admin' }]
       : []),

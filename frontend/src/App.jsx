@@ -28,7 +28,6 @@ import HaveToPay from './pages/HaveToPay/HaveToPay';
 import PrinterSetup from './pages/PrinterSetup/PrinterSetup';
 import NewUser from './pages/NewUser/NewUser';
 import Approvement from './pages/Approvement/Approvement';
-import GrnApproval from './pages/GrnApproval/GrnApproval';
 import Reports from './pages/Reports/Reports';
 import { useAuth } from './context/AuthContext';
 import { ConfirmProvider } from './context/ConfirmContext';
@@ -195,8 +194,6 @@ function App() {
         <Route path="/accounting" element={<ProtectedModuleRoute permission="accounting"><ManagementSystem defaultModule="Accounting" /></ProtectedModuleRoute>} />
         <Route path="/have-to-pay" element={<ProtectedModuleRoute permission="accounting"><HaveToPay /></ProtectedModuleRoute>} />
         <Route path="/accounting/have-to-pay" element={<ProtectedModuleRoute permission="accounting"><HaveToPay /></ProtectedModuleRoute>} />
-        <Route path="/grn-approval" element={<ProtectedModuleRoute permission="grn-approval"><GrnApproval /></ProtectedModuleRoute>} />
-        <Route path="/approvement/grn-approval" element={<ProtectedModuleRoute permission="grn-approval"><GrnApproval /></ProtectedModuleRoute>} />
         <Route path="/stock-control" element={<Navigate to="/grn" replace />} />
         <Route path="/sales-service" element={<Navigate to="/invoice" replace />} />
         <Route path="/selection" element={<ProtectedRoute><SelectionScreen /></ProtectedRoute>} />

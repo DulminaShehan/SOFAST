@@ -1184,6 +1184,7 @@ export const getGrnReport = async (req, res, next) => {
             location,
             user: userName,
             remark: doc.remark || (invNo ? `Invoice: ${invNo}` : ''),
+            note: doc.remark || '',
             itemsCount: lineItems.length,
             lineItems,
           };

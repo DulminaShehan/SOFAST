@@ -3240,8 +3240,8 @@ function Reports() {
                           </span>
                         </div>
                         <div className="grn-paper-meta-row" style={{ marginTop: '4px' }}>
-                          <span className="grn-paper-meta-lbl">Remark</span>
-                          <span className="grn-paper-meta-val">{activeGrn.remark || `${Number(discountRate).toFixed(1)}% OE O 04`}</span>
+                          <span className="grn-paper-meta-lbl">Note / Remark</span>
+                          <span className="grn-paper-meta-val">{activeGrn.note || activeGrn.remark || `${Number(discountRate).toFixed(1)}% OE O 04`}</span>
                         </div>
                       </div>
 
@@ -7814,6 +7814,19 @@ function Reports() {
                                 Supplier:{note.supplierCode || note.supplierName}
                               </div>
                             </div>
+
+                            {(note.note || note.remarks) && (
+                              <div
+                                style={{
+                                  padding: '2px 0 5px 0',
+                                  borderBottom: '1px dashed #94a3b8',
+                                  marginBottom: '5px',
+                                  fontSize: '11px',
+                                }}
+                              >
+                                <strong>Note:</strong> {note.note || note.remarks}
+                              </div>
+                            )}
 
                             {/* Item Rows matching Image 2 */}
                             {items.map((item, idx) => {

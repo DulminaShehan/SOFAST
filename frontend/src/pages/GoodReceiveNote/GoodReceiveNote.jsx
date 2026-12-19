@@ -1959,6 +1959,19 @@ function GoodReceiveNote() {
                       />
                     </div>
 
+                    <div className="grn-field" style={{ gridColumn: '1 / -1' }}>
+                      <span className="grn-field-label">Note (Optional)</span>
+                      <input
+                        type="text"
+                        name="remark"
+                        className="grn-input"
+                        style={{ flex: 1, minWidth: 0 }}
+                        placeholder="Optional note / remarks..."
+                        value={grnHeader.remark}
+                        onChange={handleHeaderChange}
+                      />
+                    </div>
+
                   </div>
                 </div>
 
