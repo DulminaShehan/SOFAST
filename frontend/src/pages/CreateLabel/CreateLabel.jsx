@@ -15,6 +15,13 @@ const LABEL_SIZE_PRESETS = [
   { id: 'custom', label: 'Custom Dimensions (mm)', width: 50, height: 30 },
 ];
 
+const A4_GRID_PRESETS = [
+  { id: '3x10', label: 'A4 — 3 Columns × 10 Rows (30 labels/page)', cols: 3, heightMm: 26 },
+  { id: '3x8', label: 'A4 — 3 Columns × 8 Rows (24 labels/page)', cols: 3, heightMm: 33 },
+  { id: '4x10', label: 'A4 — 4 Columns × 10 Rows (40 labels/page)', cols: 4, heightMm: 26 },
+  { id: '2x7', label: 'A4 — 2 Columns × 7 Rows (14 labels/page)', cols: 2, heightMm: 37 },
+];
+
 const fmtMoney = (n) =>
   Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -98,6 +105,9 @@ function BarcodeSvg({ value, format, widthMm, heightMm }) {
 function CreateLabel() {
   const navigate = useNavigate();
 
+  // Mode: 'grn' (A4 Sheet from GRN) or 'single' (Single Item)
+  const [labelMode, setLabelMode] = useState('grn');
+
   // Master Data
   const [itemsList, setItemsList] = useState([]);
   const [searchCode, setSearchCode] = useState('');
@@ -105,6 +115,15 @@ function CreateLabel() {
   const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(0);
   const autocompleteRef = useRef(null);
   const codeInputRef = useRef(null);
+
+  // GRN A4 Mode State
+  const [grnList, setGrnList] = useState([]);
+  const [grnSearchText, setGrnSearchText] = useState('');
+  const [selectedGrnId, setSelectedGrnId] = useState('');
+  const [selectedGrnInfo, setSelectedGrnInfo] = useState(null);
+  const [grnItems, setGrnItems] = useState([]);
+  const [grnLoading, setGrnLoading] = useState(false);
+  const [a4GridPreset, setA4GridPreset] = useState('3x10');
 
   // Selected Item (read-only from Item Master)
   const [selectedItem, setSelectedItem] = useState(null);
@@ -134,7 +153,190 @@ function CreateLabel() {
 
   useEffect(() => {
     fetchItems();
+    fetchGrns();
   }, []);
+
+  const fetchGrns = async () => {
+    try {
+      const res = await api.get('/grns?limit=500');
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        setGrnList(res.data.data);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const activeA4Grid = useMemo(
+    () => A4_GRID_PRESETS.find((g) => g.id === a4GridPreset) || A4_GRID_PRESETS[0],
+    [a4GridPreset]
+  );
+
+  const filteredGrnOptions = useMemo(() => {
+    const q = grnSearchText.trim().toLowerCase();
+    if (!q) return grnList;
+    return grnList.filter((g) => {
+      const num = String(g.grnNumber || g.no || '').toLowerCase();
+      const sup = String(g.supplierName || g.supplier || '').toLowerCase();
+      const inv = String(g.supplierInvoiceNo || g.invoice || '').toLowerCase();
+      return num.includes(q) || sup.includes(q) || inv.includes(q);
+    });
+  }, [grnList, grnSearchText]);
+
+  const handleSelectGrn = async (grnIdOrNum) => {
+    setSelectedGrnId(grnIdOrNum);
+    if (!grnIdOrNum) {
+      setSelectedGrnInfo(null);
+      setGrnItems([]);
+      return;
+    }
+
+    setGrnLoading(true);
+    setNotification(null);
+    try {
+      const res = await api.get(`/grns/${encodeURIComponent(grnIdOrNum)}`);
+      const grn = res.data?.data || res.data;
+      if (!grn) {
+        setNotification({ type: 'error', message: 'GRN details could not be loaded.' });
+        setGrnItems([]);
+        return;
+      }
+
+      setSelectedGrnInfo({
+        grnNumber: grn.grnNumber || String(grn.no || ''),
+        date: grn.date ? new Date(grn.date).toLocaleDateString('en-CA') : '',
+        supplierCode: grn.supplierCode || '',
+        supplierName: grn.supplierName || grn.supplier || '',
+        supplierInvoiceNo: grn.supplierInvoiceNo || grn.invoice || '',
+      });
+
+      const itemsByCode = new Map();
+      itemsList.forEach((it) => {
+        if (it.code) itemsByCode.set(String(it.code).trim().toLowerCase(), it);
+      });
+
+      const lines = Array.isArray(grn.lineItems) ? grn.lineItems : [];
+      const mapped = lines.map((li, idx) => {
+        const codeVal = String(li.code || li.itemCode || '').trim();
+        const master = itemsByCode.get(codeVal.toLowerCase()) || null;
+        const supplierCodeVal = String(
+          master?.supplierCode || master?.suppCode || grn.supplierCode || ''
+        ).trim();
+        const sellingPriceVal = Number(
+          master?.sellingPrice ?? master?.finalSellingPrice ?? li.sellingPrice ?? li.unitPrice ?? 0
+        );
+        const discountVal = Number(
+          master?.discountPercentage ?? li.discount ?? li.discountPercentage ?? 0
+        );
+        const purchasePriceVal = Number(
+          li.unitPrice ?? li.purchasePrice ?? master?.costPrice ?? master?.lastGrnPrice ?? 0
+        );
+        const qtyVal = Math.max(1, Math.round(Number(li.quantity ?? li.receivedQuantity ?? 1) || 1));
+
+        return {
+          rowKey: `${codeVal}-${idx}`,
+          selected: true,
+          code: codeVal,
+          description: li.description || master?.description || '',
+          grnQty: Number(li.quantity ?? li.receivedQuantity ?? 0) || 0,
+          labelCount: String(qtyVal),
+          supplierCode: supplierCodeVal,
+          sellingPrice: sellingPriceVal,
+          discount: discountVal,
+          purchasePrice: purchasePriceVal,
+          secretSupplierCode: supplierCodeVal ? encodeMotherland(supplierCodeVal) : '-',
+          secretSellingPrice: encodeMotherlandNumber(sellingPriceVal),
+          secretDiscount: encodeMotherlandNumber(discountVal),
+          secretPurchasePrice: encodeMotherlandNumber(purchasePriceVal),
+        };
+      });
+
+      setGrnItems(mapped);
+      if (mapped.length === 0) {
+        setNotification({ type: 'error', message: 'Selected GRN has no items.' });
+      }
+    } catch (err) {
+      setNotification({
+        type: 'error',
+        message: err.response?.data?.message || 'Failed to load GRN items.',
+      });
+      setGrnItems([]);
+    } finally {
+      setGrnLoading(false);
+    }
+  };
+
+  const expandedGrnLabels = useMemo(() => {
+    const out = [];
+    grnItems.forEach((it) => {
+      if (!it.selected || !it.code) return;
+      const count = Math.max(0, Math.min(500, parseInt(it.labelCount, 10) || 0));
+      for (let i = 0; i < count; i++) {
+        out.push(it);
+      }
+    });
+    return out;
+  }, [grnItems]);
+
+  const handlePrintGrnA4 = () => {
+    if (!selectedGrnInfo) {
+      setNotification({ type: 'error', message: 'Please select a GRN Number first.' });
+      return;
+    }
+    if (expandedGrnLabels.length === 0) {
+      setNotification({ type: 'error', message: 'Select at least one item with label count ≥ 1.' });
+      return;
+    }
+    setNotification(null);
+    setTimeout(() => {
+      window.print();
+    }, 120);
+  };
+
+  const handleClearGrn = () => {
+    setSelectedGrnId('');
+    setSelectedGrnInfo(null);
+    setGrnItems([]);
+    setGrnSearchText('');
+    setNotification(null);
+  };
+
+  const renderGrnLabelContent = (it) => {
+    const secretParts = [
+      showSupplierCode ? it.secretSupplierCode : null,
+      showSellingPrice ? it.secretSellingPrice : null,
+      showDiscount ? it.secretDiscount : null,
+      showPurchasePrice ? it.secretPurchasePrice : null,
+    ].filter((v) => v !== null && v !== '');
+
+    const cellWidthMm = activeA4Grid.cols === 4 ? 46 : activeA4Grid.cols === 2 ? 94 : 62;
+
+    return (
+      <>
+        {showDescription && (
+          <div className="lbl-sticker-desc" style={{ fontSize: activeA4Grid.cols === 4 ? '7px' : '8.2px' }}>
+            {it.description}
+          </div>
+        )}
+        <BarcodeSvg
+          value={it.code}
+          format={barcodeType}
+          widthMm={cellWidthMm}
+          heightMm={activeA4Grid.heightMm - 7}
+        />
+        {secretParts.length > 0 && (
+          <div className="lbl-sticker-secrets" style={{ fontSize: activeA4Grid.cols === 4 ? '6.5px' : '7.5px' }}>
+            {secretParts.join(' / ')}
+          </div>
+        )}
+        {showCode && (
+          <div className="lbl-sticker-code" style={{ fontSize: activeA4Grid.cols === 4 ? '6.8px' : '7.8px' }}>
+            {it.code}
+          </div>
+        )}
+      </>
+    );
+  };
 
   useEffect(() => {
     const handleOutside = (e) => {
@@ -391,19 +593,25 @@ function CreateLabel() {
 
   return (
     <div className="lbl-window-wrapper">
-      {/* Dynamic @page rule matching selected label dimensions */}
+      {/* Dynamic @page rule: A4 portrait for GRN mode, thermal size for single-item mode */}
       <style>{`
         @media print {
           @page {
-            size: ${activeDimensions.width}mm ${activeDimensions.height}mm;
-            margin: 0;
+            size: ${
+              labelMode === 'grn'
+                ? 'A4 portrait'
+                : `${activeDimensions.width}mm ${activeDimensions.height}mm`
+            };
+            margin: ${labelMode === 'grn' ? '8mm' : '0'};
           }
         }
       `}</style>
 
       {/* Title Bar */}
       <div className="lbl-window-titlebar no-print">
-        <span className="lbl-titlebar-text">SOFAST POS — Create Label (Barcode Label Printing)</span>
+        <span className="lbl-titlebar-text">
+          SOFAST POS — Create Label ({labelMode === 'grn' ? 'GRN → A4 Barcode Sheet' : 'Barcode Label Printing'})
+        </span>
         <button
           type="button"
           className="lbl-titlebar-btn close"
@@ -419,7 +627,333 @@ function CreateLabel() {
         <ClassicNavbar activeMenu="stock-control" />
       </div>
 
-      {/* Main Content */}
+      {/* Mode Switcher */}
+      <div className="lbl-mode-bar no-print">
+        <button
+          type="button"
+          className={`lbl-mode-btn ${labelMode === 'grn' ? 'active' : ''}`}
+          onClick={() => {
+            setLabelMode('grn');
+            setNotification(null);
+          }}
+        >
+          GRN → A4 Barcode Sheet
+        </button>
+        <button
+          type="button"
+          className={`lbl-mode-btn ${labelMode === 'single' ? 'active' : ''}`}
+          onClick={() => {
+            setLabelMode('single');
+            setNotification(null);
+          }}
+        >
+          Single Item Label
+        </button>
+      </div>
+
+      {/* GRN -> A4 Barcode Sheet Mode */}
+      {labelMode === 'grn' && (
+        <div className="lbl-main-content no-print" style={{ gridTemplateColumns: '1.1fr 0.9fr' }}>
+          <div className="lbl-left-col">
+            {notification && (
+              <div className={`lbl-notification ${notification.type}`}>{notification.message}</div>
+            )}
+
+            {/* 1. GRN Selection Card */}
+            <div className="lbl-card">
+              <div className="lbl-card-title">
+                <span>1. Select GRN Number</span>
+                <span style={{ fontSize: '11px', fontWeight: 400 }}>
+                  Generates A4 barcode sheet using Item Code
+                </span>
+              </div>
+              <div className="lbl-card-body">
+                <div className="lbl-grid-2">
+                  <div className="lbl-field">
+                    <label htmlFor="lbl-grn-search">Filter GRN / Supplier</label>
+                    <input
+                      id="lbl-grn-search"
+                      type="text"
+                      className="lbl-input"
+                      placeholder="Search GRN No, Supplier, Invoice..."
+                      value={grnSearchText}
+                      onChange={(e) => setGrnSearchText(e.target.value)}
+                    />
+                  </div>
+                  <div className="lbl-field">
+                    <label htmlFor="lbl-grn-select">GRN Number</label>
+                    <select
+                      id="lbl-grn-select"
+                      className="lbl-select"
+                      value={selectedGrnId}
+                      onChange={(e) => handleSelectGrn(e.target.value)}
+                    >
+                      <option value="">-- Select GRN Number --</option>
+                      {filteredGrnOptions.map((g) => {
+                        const idVal = g._id || g.grnNumber;
+                        const num = g.grnNumber || g.no || '';
+                        const sup = g.supplierName || g.supplier || '';
+                        const dt = g.date ? new Date(g.date).toLocaleDateString('en-CA') : '';
+                        return (
+                          <option key={idVal} value={idVal}>
+                            GRN #{num} {sup ? `— ${sup}` : ''} {dt ? `(${dt})` : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                </div>
+
+                {selectedGrnInfo && (
+                  <div className="lbl-grid-3">
+                    <div className="lbl-field">
+                      <label>Selected GRN</label>
+                      <input type="text" className="lbl-input" value={selectedGrnInfo.grnNumber} readOnly />
+                    </div>
+                    <div className="lbl-field">
+                      <label>Supplier</label>
+                      <input
+                        type="text"
+                        className="lbl-input"
+                        value={`${selectedGrnInfo.supplierName}${selectedGrnInfo.supplierCode ? ` (${selectedGrnInfo.supplierCode})` : ''}`}
+                        readOnly
+                      />
+                    </div>
+                    <div className="lbl-field">
+                      <label>GRN Date</label>
+                      <input type="text" className="lbl-input" value={selectedGrnInfo.date || '-'} readOnly />
+                    </div>
+                  </div>
+                )}
+
+                <div className="lbl-grid-2">
+                  <div className="lbl-field">
+                    <label htmlFor="lbl-a4-grid">A4 Grid Layout</label>
+                    <select
+                      id="lbl-a4-grid"
+                      className="lbl-select"
+                      value={a4GridPreset}
+                      onChange={(e) => setA4GridPreset(e.target.value)}
+                    >
+                      {A4_GRID_PRESETS.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="lbl-field">
+                    <label htmlFor="lbl-grn-barcode-type">Barcode Type</label>
+                    <select
+                      id="lbl-grn-barcode-type"
+                      className="lbl-select"
+                      value={barcodeType}
+                      onChange={(e) => setBarcodeType(e.target.value)}
+                    >
+                      <option value="CODE128">Code 128</option>
+                      <option value="EAN13">EAN-13</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="lbl-field">
+                  <label>Display Options</label>
+                  <div className="lbl-checkbox-row">
+                    <label className="lbl-checkbox-label">
+                      <input type="checkbox" checked={showDescription} onChange={(e) => setShowDescription(e.target.checked)} />
+                      Description
+                    </label>
+                    <label className="lbl-checkbox-label">
+                      <input type="checkbox" checked={showSupplierCode} onChange={(e) => setShowSupplierCode(e.target.checked)} />
+                      Supplier Code (Secret)
+                    </label>
+                    <label className="lbl-checkbox-label">
+                      <input type="checkbox" checked={showSellingPrice} onChange={(e) => setShowSellingPrice(e.target.checked)} />
+                      Selling Price (Secret)
+                    </label>
+                    <label className="lbl-checkbox-label">
+                      <input type="checkbox" checked={showDiscount} onChange={(e) => setShowDiscount(e.target.checked)} />
+                      Discount (Secret)
+                    </label>
+                    <label className="lbl-checkbox-label">
+                      <input type="checkbox" checked={showPurchasePrice} onChange={(e) => setShowPurchasePrice(e.target.checked)} />
+                      Purchase Price (Secret)
+                    </label>
+                    <label className="lbl-checkbox-label">
+                      <input type="checkbox" checked={showCode} onChange={(e) => setShowCode(e.target.checked)} />
+                      Item Code
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 2. GRN Items Table */}
+            <div className="lbl-card" style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+              <div className="lbl-card-title">
+                <span>2. GRN Items ({grnItems.length})</span>
+                <span style={{ fontSize: '11px', fontWeight: 400 }}>
+                  Total Labels: {expandedGrnLabels.length}
+                </span>
+              </div>
+              <div className="lbl-card-body" style={{ flex: 1, minHeight: 0 }}>
+                <div style={{ maxHeight: '280px', overflow: 'auto', border: '1px solid #cbd5e1' }}>
+                  <table className="lbl-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: '32px', textAlign: 'center' }}>
+                          <input
+                            type="checkbox"
+                            checked={grnItems.length > 0 && grnItems.every((i) => i.selected)}
+                            onChange={(e) =>
+                              setGrnItems((prev) => prev.map((it) => ({ ...it, selected: e.target.checked })))
+                            }
+                          />
+                        </th>
+                        <th>Item Code</th>
+                        <th>Description</th>
+                        <th style={{ textAlign: 'right' }}>GRN Qty</th>
+                        <th style={{ textAlign: 'right', width: '90px' }}>Labels</th>
+                        <th>Secret Codes</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {grnLoading ? (
+                        <tr>
+                          <td colSpan={6} style={{ textAlign: 'center', padding: '18px', color: '#64748b' }}>
+                            Loading GRN items...
+                          </td>
+                        </tr>
+                      ) : grnItems.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} style={{ textAlign: 'center', padding: '18px', color: '#64748b' }}>
+                            Select a GRN Number above to load items.
+                          </td>
+                        </tr>
+                      ) : (
+                        grnItems.map((it) => (
+                          <tr key={it.rowKey}>
+                            <td style={{ textAlign: 'center' }}>
+                              <input
+                                type="checkbox"
+                                checked={it.selected}
+                                onChange={(e) =>
+                                  setGrnItems((prev) =>
+                                    prev.map((row) =>
+                                      row.rowKey === it.rowKey ? { ...row, selected: e.target.checked } : row
+                                    )
+                                  )
+                                }
+                              />
+                            </td>
+                            <td style={{ fontWeight: 700, fontFamily: 'Consolas, monospace' }}>{it.code}</td>
+                            <td>{it.description}</td>
+                            <td style={{ textAlign: 'right' }}>{it.grnQty}</td>
+                            <td style={{ textAlign: 'right' }}>
+                              <input
+                                type="number"
+                                min="0"
+                                max="500"
+                                className="lbl-grn-qty-input"
+                                value={it.labelCount}
+                                onChange={(e) =>
+                                  setGrnItems((prev) =>
+                                    prev.map((row) =>
+                                      row.rowKey === it.rowKey ? { ...row, labelCount: e.target.value } : row
+                                    )
+                                  )
+                                }
+                              />
+                            </td>
+                            <td style={{ fontFamily: 'Consolas, monospace', fontSize: '10.5px' }}>
+                              {[it.secretSupplierCode, it.secretSellingPrice, it.secretDiscount, it.secretPurchasePrice].join(' / ')}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="lbl-actions-row">
+                  <button
+                    type="button"
+                    className="lbl-btn lbl-btn-success"
+                    disabled={expandedGrnLabels.length === 0}
+                    onClick={handlePrintGrnA4}
+                  >
+                    Print A4 Barcode Sheet ({expandedGrnLabels.length} Labels)
+                  </button>
+                  <button type="button" className="lbl-btn" onClick={handleClearGrn}>
+                    Clear
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: A4 Sheet Preview */}
+          <div className="lbl-right-col">
+            <div className="lbl-card" style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+              <div className="lbl-card-title">
+                <span>3. A4 Barcode Sheet Preview</span>
+                <span style={{ fontSize: '11px', fontWeight: 400 }}>
+                  A4 Portrait | {activeA4Grid.cols} Columns | {expandedGrnLabels.length} Label(s)
+                </span>
+              </div>
+              <div className="lbl-card-body" style={{ flex: 1, overflow: 'auto' }}>
+                <div className="lbl-preview-stage" style={{ justifyContent: 'flex-start', overflowY: 'auto' }}>
+                  {expandedGrnLabels.length > 0 ? (
+                    <>
+                      <div
+                        className="lbl-a4-preview-page"
+                        style={{ gridTemplateColumns: `repeat(${activeA4Grid.cols}, minmax(0, 1fr))` }}
+                      >
+                        {expandedGrnLabels.slice(0, 60).map((it, idx) => (
+                          <div key={`${it.rowKey}-${idx}`} className="lbl-a4-label-cell">
+                            {renderGrnLabelContent(it)}
+                          </div>
+                        ))}
+                      </div>
+                      {expandedGrnLabels.length > 60 && (
+                        <div style={{ fontSize: '11.5px', color: '#475569' }}>
+                          Showing first 60 of <strong>{expandedGrnLabels.length}</strong> labels in preview. All{' '}
+                          <strong>{expandedGrnLabels.length}</strong> will print on A4.
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div style={{ textAlign: 'center', color: '#64748b', fontSize: '12.5px', marginTop: '40px' }}>
+                      Select a GRN Number on the left to preview the A4 barcode sheet.
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* A4 Print Sheet for GRN Mode */}
+      {labelMode === 'grn' && expandedGrnLabels.length > 0 && (
+        <div
+          className="lbl-a4-print-sheet"
+          style={{ gridTemplateColumns: `repeat(${activeA4Grid.cols}, minmax(0, 1fr))` }}
+        >
+          {expandedGrnLabels.map((it, idx) => (
+            <div
+              key={`${it.rowKey}-p-${idx}`}
+              className="lbl-a4-print-cell"
+              style={{ height: `${activeA4Grid.heightMm}mm` }}
+            >
+              {renderGrnLabelContent(it)}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Single Item Mode (Existing Thermal Label Form) */}
+      {labelMode === 'single' && (
       <div className="lbl-main-content no-print">
         {/* Left Column: Item Selection + Label Settings */}
         <div className="lbl-left-col">
@@ -771,9 +1305,10 @@ function CreateLabel() {
           </div>
         </div>
       </div>
+      )}
 
-      {/* Dedicated Print Sheet: Exact Number of Copies */}
-      {selectedItem && barcodeValidation.valid && (
+      {/* Dedicated Print Sheet: Exact Number of Copies (Single Item Mode) */}
+      {labelMode === 'single' && selectedItem && barcodeValidation.valid && (
         <div className="lbl-print-sheet">
           {Array.from({ length: parsedCopies }).map((_, idx) => (
             <div

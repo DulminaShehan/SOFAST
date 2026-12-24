@@ -296,9 +296,11 @@ function ItemMaster() {
     try {
       const res = await api.get('/items/next-code');
       if (res.data && res.data.success && res.data.nextCode) {
+        barcodeAutoRef.current = true;
         setFormData((prev) => ({
           ...prev,
           code: res.data.nextCode,
+          barcode: res.data.nextCode,
         }));
       }
     } catch (e) {
@@ -326,7 +328,6 @@ function ItemMaster() {
     fetchItems();
     fetchLookupData();
     fetchNextCode();
-    fetchNextBarcode();
   }, []);
 
   // Close top menu, color palette, and item code dropdown on outside click
@@ -438,6 +439,7 @@ function ItemMaster() {
     setFormData((prev) => ({
       ...prev,
       [name]: type === 'checkbox' ? checked : value,
+      ...(name === 'code' ? { barcode: value } : {}),
     }));
 
     // Show similar items in the list as the user types/enters an Item Code
@@ -577,7 +579,6 @@ function ItemMaster() {
     });
 
     await fetchNextCode();
-    await fetchNextBarcode();
     setSuggestedItems([]);
     setCodeDropdownOpen(false);
     setSearchTerm('');
@@ -652,10 +653,9 @@ function ItemMaster() {
       maxStockLevel: formData.maxStockLevel !== '' ? Math.max(0, Number(formData.maxStockLevel) || 0) : 0,
       isBulkItem: Boolean(formData.isBulkItem),
       sellingPrice: formData.sellingPrice !== '' ? Number(formData.sellingPrice) || 0 : 0,
-      // Auto barcode preview is never sent for new items: the server generates a
-      // fresh unique one at save time, so two items can never share a barcode.
-      barcode: !selectedId && barcodeAutoRef.current ? '' : (formData.barcode ? formData.barcode.trim() : ''),
-      barCode: !selectedId && barcodeAutoRef.current ? '' : (formData.barcode ? formData.barcode.trim() : ''),
+      // Bar Code is always equal to Item Code
+      barcode: formData.code.trim(),
+      barCode: formData.code.trim(),
       lastGrnPrice: formData.lastGrnPrice !== '' ? Number(formData.lastGrnPrice) || 0 : 0,
       lastGrnDate: formData.lastGrnDate ? formData.lastGrnDate.trim() : '',
       lastGrn: formData.lastGrnDate ? formData.lastGrnDate.trim() : '',
@@ -1427,7 +1427,7 @@ function ItemMaster() {
       maxStockLevel: item.maxStockLevel !== undefined ? item.maxStockLevel : '',
       isBulkItem: Boolean(item.isBulkItem),
       sellingPrice: item.sellingPrice !== undefined ? item.sellingPrice : '',
-      barcode: item.barcode || item.barCode || '', // preserve existing item barcode
+      barcode: item.code || '', // Bar Code is always equal to Item Code
       lastGrnPrice: item.lastGrnPrice !== undefined ? item.lastGrnPrice : '',
       lastGrnDate: item.lastGrnDate || item.lastGrn || '',
       supplierId: suppId,
@@ -2065,8 +2065,10 @@ function ItemMaster() {
                   name="barcode"
                   type="text"
                   className="input-classic input-barcode"
-                  value={formData.barcode}
-                  onChange={handleInputChange}
+                  value={formData.code || ''}
+                  readOnly
+                  title="Bar Code is automatically equal to Item Code"
+                  style={{ backgroundColor: '#f1f5f9', cursor: 'not-allowed' }}
                   autoComplete="off"
                 />
 
@@ -3064,7 +3066,7 @@ function ItemMaster() {
                               {(Number(item.costPrice) || 0) > 0 ? `Rs. ${(Number(item.costPrice) || 0).toFixed(2)}` : '-'}
                             </td>
                             <td style={{ fontFamily: 'Consolas, monospace', fontSize: '10px' }}>
-                              {item.barcode || item.barCode || '-'}
+                              {item.code || '-'}
                             </td>
                             <td style={{ textAlign: 'center' }}>
                               <button

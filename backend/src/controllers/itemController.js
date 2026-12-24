@@ -681,64 +681,8 @@ export const createItem = async (req, res, next) => {
       isRoundOff
     );
 
-    let cleanBarcode = (barcode || barCode || '').trim();
-    if (cleanBarcode) {
-      const dupBarcode = await Item.findOne({
-        $or: [{ barcode: cleanBarcode }, { barCode: cleanBarcode }],
-      });
-      // A stale auto-generated preview (200xxxxxxxxx) that is already taken is
-      // replaced with a fresh unique barcode instead of being duplicated/rejected.
-      if (dupBarcode && /^200\d{9}$/.test(cleanBarcode)) {
-        cleanBarcode = '';
-      }
-    }
-    if (cleanBarcode) {
-      const dupBarcode = await Item.findOne({
-        $or: [{ barcode: cleanBarcode }, { barCode: cleanBarcode }],
-      });
-      if (dupBarcode) {
-        return res.status(400).json({
-          success: false,
-          message: `Item with barcode '${cleanBarcode}' already exists (${dupBarcode.code} - ${dupBarcode.description})`,
-        });
-      }
-    } else {
-      // Auto-generate unique Code 128 compliant barcode if not provided
-      const items = await Item.find(
-        {
-          $or: [
-            { barcode: { $regex: /^200\d{9}$/ } },
-            { barCode: { $regex: /^200\d{9}$/ } },
-          ],
-        },
-        { barcode: 1, barCode: 1 }
-      ).lean();
-
-      let maxNum = 0;
-      for (const itm of items) {
-        const bc = String(itm.barcode || itm.barCode || '').trim();
-        const match = bc.match(/^200(\d{9})$/);
-        if (match) {
-          const num = parseInt(match[1], 10);
-          if (num > maxNum) maxNum = num;
-        }
-      }
-
-      let candidateSeq = maxNum + 1;
-      let isUnique = false;
-      while (!isUnique) {
-        const candidate = `200${String(candidateSeq).padStart(9, '0')}`;
-        const exists = await Item.findOne({
-          $or: [{ barcode: candidate }, { barCode: candidate }],
-        });
-        if (!exists) {
-          cleanBarcode = candidate;
-          isUnique = true;
-        } else {
-          candidateSeq++;
-        }
-      }
-    }
+    // Bar Code is always equal to Item Code
+    const cleanBarcode = cleanCode;
 
     const cleanSuppCode = (supplierCode || suppCode || '').trim();
     const cleanSupplier = (supplier || '').trim();
@@ -862,24 +806,9 @@ export const updateItem = async (req, res, next) => {
     if (updateData.maxStockLevel !== undefined) item.maxStockLevel = Math.max(0, Number(updateData.maxStockLevel) || 0);
     if (updateData.isBulkItem !== undefined) item.isBulkItem = Boolean(updateData.isBulkItem);
 
-    if (updateData.barcode !== undefined || updateData.barCode !== undefined) {
-      const newBc = (updateData.barcode || updateData.barCode || '').trim();
-      const existingBc = (item.barcode || item.barCode || '').trim();
-      if (newBc && newBc.toLowerCase() !== existingBc.toLowerCase()) {
-        const dupBarcode = await Item.findOne({
-          _id: { $ne: item._id },
-          $or: [{ barcode: newBc }, { barCode: newBc }],
-        });
-        if (dupBarcode) {
-          return res.status(400).json({
-            success: false,
-            message: `Item with barcode '${newBc}' already exists (${dupBarcode.code} - ${dupBarcode.description})`,
-          });
-        }
-      }
-      item.barcode = newBc;
-      item.barCode = newBc;
-    }
+    // Bar Code is always equal to Item Code
+    item.barcode = item.code;
+    item.barCode = item.code;
 
     if (updateData.lastGrnPrice !== undefined) item.lastGrnPrice = Number(updateData.lastGrnPrice) || 0;
     if (updateData.lastGrnDate !== undefined || updateData.lastGrn !== undefined) {

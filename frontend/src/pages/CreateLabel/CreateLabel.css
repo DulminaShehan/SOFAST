@@ -456,8 +456,83 @@
   background: #e6f0fc;
 }
 
+/* Mode Switcher */
+.lbl-mode-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 0 10px;
+  background: var(--lbl-bg);
+  flex-shrink: 0;
+}
+
+.lbl-mode-btn {
+  height: 30px;
+  padding: 0 14px;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: inherit;
+  border: 1px solid #9db3cf;
+  border-radius: 3px;
+  background: #f8fafc;
+  color: var(--lbl-navy);
+  cursor: pointer;
+}
+
+.lbl-mode-btn:hover {
+  background: #e6effa;
+}
+
+.lbl-mode-btn.active {
+  background: linear-gradient(#2a6fc0, #1f5fae);
+  border-color: #174a8b;
+  color: #ffffff;
+}
+
+.lbl-grn-qty-input {
+  width: 64px;
+  height: 24px;
+  text-align: right;
+  font-weight: 700;
+  font-size: 12px;
+  border: 1px solid #9db3cf;
+  border-radius: 2px;
+  padding: 1px 5px;
+}
+
+/* A4 Preview Stage */
+.lbl-a4-preview-page {
+  width: 100%;
+  max-width: 560px;
+  background: #ffffff;
+  border: 1px solid #94a3b8;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
+  padding: 10px;
+  display: grid;
+  gap: 4px;
+  box-sizing: border-box;
+}
+
+.lbl-a4-label-cell {
+  border: 1px dashed #cbd5e1;
+  background: #ffffff;
+  padding: 4px 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  overflow: hidden;
+  min-height: 24mm;
+  color: #000000;
+}
+
 /* Print Container */
 .lbl-print-sheet {
+  display: none;
+}
+
+.lbl-a4-print-sheet {
   display: none;
 }
 
@@ -477,6 +552,29 @@
   }
   .lbl-print-sheet {
     display: block !important;
+  }
+  .lbl-a4-print-sheet {
+    display: grid !important;
+    width: 194mm !important;
+    margin: 0 auto !important;
+    gap: 2mm !important;
+    box-sizing: border-box !important;
+    background: #ffffff !important;
+  }
+  .lbl-a4-print-cell {
+    border: 0.25mm dashed #999999;
+    background: #ffffff;
+    padding: 1.8mm 2mm;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    overflow: hidden;
+    box-sizing: border-box;
+    page-break-inside: avoid;
+    break-inside: avoid;
+    color: #000000;
   }
   .lbl-print-label-page {
     display: flex;
