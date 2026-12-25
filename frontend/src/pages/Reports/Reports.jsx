@@ -7,6 +7,7 @@ import StockReportView from './StockReportView';
 import ManualStockReportView from './ManualStockReportView';
 import ReportsDashboardView from './ReportsDashboardView';
 import InvoiceReportView from './InvoiceReportView';
+import DailySalesBillsSection from './DailySalesBillsSection';
 import GrnGrenCombinedReportView from './GrnGrenCombinedReportView';
 import WarrantyClaimReportView from './WarrantyClaimReportView';
 import StockAdjustmentReportView from './StockAdjustmentReportView';
@@ -307,8 +308,8 @@ function Reports() {
   // ---------------------------------------------------------------------------
   const [dsLoading, setDsLoading] = useState(false);
   const [dsReportData, setDsReportData] = useState(null);
-  const [dsStartDate, setDsStartDate] = useState('2026-08-06');
-  const [dsEndDate, setDsEndDate] = useState('2026-08-06');
+  const [dsStartDate, setDsStartDate] = useState(() => new Date().toLocaleDateString('en-CA'));
+  const [dsEndDate, setDsEndDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [dsSelectedStaff, setDsSelectedStaff] = useState('All');
   const [dsSelectedSection, setDsSelectedSection] = useState('all');
   const [dsSearch, setDsSearch] = useState('');
@@ -4866,6 +4867,13 @@ function Reports() {
                 </div>
               </div>
             )}
+
+            <DailySalesBillsSection
+              startDate={dsStartDate}
+              endDate={dsEndDate}
+              search={dsSearch}
+              onOpenInvoiceReport={() => handleTabSwitch('invoices')}
+            />
 
             {dsLoading ? (
               <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>
