@@ -461,24 +461,49 @@
   display: none;
 }
 
-@page estimate-a4 {
-  size: A4 portrait;
-  margin: 12mm;
-}
-
 @media print {
-  .no-print {
+  .no-print,
+  .est-modal-overlay {
     display: none !important;
+    visibility: hidden !important;
+  }
+  html:has(.est-window-wrapper),
+  body:has(.est-window-wrapper),
+  body:has(.est-window-wrapper) #root {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
   }
   .est-window-wrapper {
+    display: block !important;
+    visibility: visible !important;
+    width: 100% !important;
     height: auto !important;
+    min-height: 0 !important;
     overflow: visible !important;
     background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .est-print-only,
+  .est-print-only * {
+    visibility: visible !important;
   }
   .est-print-only {
     display: block !important;
-    page: estimate-a4;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
     font-family: Tahoma, Arial, sans-serif;
-    color: #000000;
+    color: #000000 !important;
+    background: #ffffff !important;
   }
 }

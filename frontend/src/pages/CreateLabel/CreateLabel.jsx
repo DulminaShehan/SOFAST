@@ -210,8 +210,21 @@ function CreateLabel() {
         supplierInvoiceNo: grn.supplierInvoiceNo || grn.invoice || '',
       });
 
+      let masterList = itemsList;
+      if (!masterList || masterList.length === 0) {
+        try {
+          const itemsRes = await api.get('/items?limit=10000');
+          if (itemsRes.data?.success && Array.isArray(itemsRes.data.data)) {
+            masterList = itemsRes.data.data;
+            setItemsList(masterList);
+          }
+        } catch {
+          // fallback to empty list
+        }
+      }
+
       const itemsByCode = new Map();
-      itemsList.forEach((it) => {
+      masterList.forEach((it) => {
         if (it.code) itemsByCode.set(String(it.code).trim().toLowerCase(), it);
       });
 
@@ -237,6 +250,7 @@ function CreateLabel() {
           rowKey: `${codeVal}-${idx}`,
           selected: true,
           code: codeVal,
+          barcode: String(master?.barcode || master?.barCode || codeVal).trim(),
           description: li.description || master?.description || '',
           grnQty: Number(li.quantity ?? li.receivedQuantity ?? 0) || 0,
           labelCount: String(qtyVal),
@@ -288,9 +302,17 @@ function CreateLabel() {
       return;
     }
     setNotification(null);
-    setTimeout(() => {
-      window.print();
-    }, 120);
+    document.body.classList.add('print-a4-mode');
+    const cleanup = () => {
+      document.body.classList.remove('print-a4-mode');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup, { once: true });
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        window.print();
+      }, 120);
+    });
   };
 
   const handleClearGrn = () => {
@@ -310,6 +332,17 @@ function CreateLabel() {
     ].filter((v) => v !== null && v !== '');
 
     const cellWidthMm = activeA4Grid.cols === 4 ? 46 : activeA4Grid.cols === 2 ? 94 : 62;
+    let resolvedValue = it.code;
+    let resolvedFormat = barcodeType;
+    if (barcodeType === 'EAN13') {
+      if (validateBarcodeValue(it.code, 'EAN13').valid) {
+        resolvedValue = it.code;
+      } else if (it.barcode && validateBarcodeValue(it.barcode, 'EAN13').valid) {
+        resolvedValue = it.barcode;
+      } else {
+        resolvedFormat = 'CODE128';
+      }
+    }
 
     return (
       <>
@@ -319,8 +352,8 @@ function CreateLabel() {
           </div>
         )}
         <BarcodeSvg
-          value={it.code}
-          format={barcodeType}
+          value={resolvedValue}
+          format={resolvedFormat}
           widthMm={cellWidthMm}
           heightMm={activeA4Grid.heightMm - 7}
         />

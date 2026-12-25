@@ -2067,7 +2067,21 @@
    Exact multi-page replica matching the user's PDF scan
    ========================================================================== */
 @media print {
-  body * {
+  body:has(
+    #printable-closing-stock-report,
+    #printable-daily-sales-report,
+    #printable-invoice-returns-report,
+    #printable-grn-report,
+    #printable-single-grn,
+    #printable-settlements-report,
+    #printable-alt-report,
+    #printable-supplier-purchases-report,
+    #printable-top-selling-report,
+    #printable-non-moving-report,
+    #printable-gren-report,
+    #printable-single-gren,
+    #printable-grn-gren-report
+  ) * {
     visibility: hidden;
   }
   .no-print,

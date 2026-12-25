@@ -231,9 +231,12 @@ export const getInvoiceForReturn = async (req, res, next) => {
         canReturn: availableReturnQty > 0,
         unitPrice: lineUnitPrice,
         sellingPrice: lineUnitPrice,
+        rate: Number(li.rate !== undefined ? li.rate : lineUnitPrice),
         discountPercentage: Number(li.discountPercentage || 0),
         discountAmount: Number(li.discountAmount || 0),
         effectiveUnitPrice,
+        finalPrice,
+        value: finalPrice,
         currentStock: stockInfo ? (Number(stockInfo.quantity !== undefined ? stockInfo.quantity : stockInfo.stockInHand) || 0) : 0,
         location: li.location || (stockInfo ? stockInfo.location : 'Main Store'),
       };
@@ -297,21 +300,11 @@ export const getInvoiceForReturn = async (req, res, next) => {
  * - Returns receipt data ready for printing
  */
 export const processInvoiceReturn = async (req, res, next) => {
-  const session = await mongoose.startSession();
-  let useSession = false;
-  try {
-    session.startTransaction();
-    useSession = true;
-  } catch (sessionErr) {
-    useSession = false; // Graceful fallback if replica set transactions are disabled
-  }
-
   const appliedStockIncrements = [];
 
   try {
     const invoiceNumberParam = req.params.invoiceNumber || req.body.invoiceNumber;
     if (!invoiceNumberParam || !invoiceNumberParam.trim()) {
-      if (useSession) await session.abortTransaction();
       return res.status(400).json({ success: false, message: 'Invoice number is required' });
     }
 
@@ -332,12 +325,10 @@ export const processInvoiceReturn = async (req, res, next) => {
     // Find original invoice
     const invoice = await Invoice.findOne(query);
     if (!invoice) {
-      if (useSession) await session.abortTransaction();
       return res.status(404).json({ success: false, message: `Invoice '${cleanInv}' not found.` });
     }
 
     if (invoice.status === 'cancelled') {
-      if (useSession) await session.abortTransaction();
       return res.status(400).json({
         success: false,
         message: `Cannot process return for cancelled Invoice #${invoice.invoiceNumber || cleanInv}.`,
@@ -349,7 +340,6 @@ export const processInvoiceReturn = async (req, res, next) => {
       invoice.invoiceType === 'Manual' ||
       String(invoice.invoiceNumber || '').toUpperCase().startsWith('MAN-')
     ) {
-      if (useSession) await session.abortTransaction();
       return res.status(400).json({
         success: false,
         message: `Cannot process return for Manual Invoice #${invoice.invoiceNumber || cleanInv}. Manual invoices do not affect inventory.`,
@@ -366,7 +356,6 @@ export const processInvoiceReturn = async (req, res, next) => {
     } = req.body;
 
     if (!Array.isArray(rawItems) || rawItems.length === 0) {
-      if (useSession) await session.abortTransaction();
       return res.status(400).json({ success: false, message: 'At least one returned item is required.' });
     }
 
@@ -381,7 +370,6 @@ export const processInvoiceReturn = async (req, res, next) => {
       .filter((i) => i.itemCode && Number(i.returnedQuantity) > 0);
 
     if (itemsToProcess.length === 0) {
-      if (useSession) await session.abortTransaction();
       return res.status(400).json({ success: false, message: 'Please specify a return quantity greater than zero.' });
     }
 
@@ -436,7 +424,6 @@ export const processInvoiceReturn = async (req, res, next) => {
       const retQty = Number(retItem.returnedQuantity);
 
       if (isNaN(retQty) || retQty <= 0) {
-        if (useSession) await session.abortTransaction();
         return res.status(400).json({
           success: false,
           message: `Invalid return quantity (${retQty}) for item '${cleanCode}'`,
@@ -449,7 +436,6 @@ export const processInvoiceReturn = async (req, res, next) => {
       );
 
       if (!matchedLine) {
-        if (useSession) await session.abortTransaction();
         return res.status(400).json({
           success: false,
           message: `Item '${cleanCode}' does not exist on Invoice #${canonicalInvNum}.`,
@@ -461,7 +447,6 @@ export const processInvoiceReturn = async (req, res, next) => {
       const availableReturnQty = Math.max(0, Math.round((purchasedQty - alreadyReturned) * 100) / 100);
 
       if (retQty > availableReturnQty) {
-        if (useSession) await session.abortTransaction();
         return res.status(400).json({
           success: false,
           message: `Return quantity (${retQty}) for item '${cleanCode}' exceeds allowable limit (${availableReturnQty}). Purchased: ${purchasedQty}, Already returned: ${alreadyReturned}.`,
@@ -681,10 +666,6 @@ export const processInvoiceReturn = async (req, res, next) => {
       console.warn('CDR dual-save warning:', cdrErr.message);
     }
 
-    if (useSession) {
-      await session.commitTransaction();
-    }
-
     return res.status(200).json({
       success: true,
       message: `Return processed successfully for Invoice #${canonicalInvNum}. Return ID: ${returnNumber}`,
@@ -710,22 +691,14 @@ export const processInvoiceReturn = async (req, res, next) => {
       },
     });
   } catch (error) {
-    if (useSession) {
-      try {
-        await session.abortTransaction();
-      } catch (e) {}
-    } else {
-      // Manual compensation rollback for applied stock increments
-      for (const rolled of appliedStockIncrements) {
-        await Item.updateOne(
-          { _id: rolled.id },
-          { $inc: { quantity: -rolled.qty, stockInHand: -rolled.qty } }
-        );
-      }
+    // Manual compensation rollback for applied stock increments
+    for (const rolled of appliedStockIncrements) {
+      await Item.updateOne(
+        { _id: rolled.id },
+        { $inc: { quantity: -rolled.qty, stockInHand: -rolled.qty } }
+      );
     }
     next(error);
-  } finally {
-    session.endSession();
   }
 };
 

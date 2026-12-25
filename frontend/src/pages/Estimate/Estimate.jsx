@@ -460,6 +460,33 @@ function Estimate() {
     }
   };
 
+  const handlePrintEstimate = () => {
+    const pageStyleId = 'sofast-estimate-print-page-style';
+    let styleTag = document.getElementById(pageStyleId);
+    if (!styleTag) {
+      styleTag = document.createElement('style');
+      styleTag.id = pageStyleId;
+      document.head.appendChild(styleTag);
+    }
+    styleTag.innerHTML = `@page { size: A4 portrait; margin: 12mm; }`;
+    document.body.classList.add('print-a4-mode');
+
+    const cleanup = () => {
+      document.body.classList.remove('print-a4-mode');
+      if (styleTag && styleTag.parentNode) {
+        styleTag.parentNode.removeChild(styleTag);
+      }
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup, { once: true });
+
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        window.print();
+      }, 80);
+    });
+  };
+
   const loadEstimateRecord = (rec, printAfter = false) => {
     setEstimateId(rec._id);
     setEstimateNumber(rec.estimateNumber);
@@ -477,7 +504,7 @@ function Estimate() {
     setActiveTab('entry');
     clearEntry();
     if (printAfter) {
-      setTimeout(() => window.print(), 180);
+      setTimeout(() => handlePrintEstimate(), 180);
     }
   };
 
@@ -911,7 +938,7 @@ function Estimate() {
                   type="button"
                   className="est-btn"
                   disabled={lineItems.length === 0}
-                  onClick={() => window.print()}
+                  onClick={handlePrintEstimate}
                 >
                   Print Estimate
                 </button>

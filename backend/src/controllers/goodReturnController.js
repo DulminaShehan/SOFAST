@@ -3,6 +3,7 @@ import SupplierReturn from '../models/SupplierReturn.js';
 import Grn from '../models/Grn.js';
 import Item from '../models/Item.js';
 import Supplier from '../models/Supplier.js';
+import { runWithOptionalTransaction, sessionOpts } from '../utils/mongoTransaction.js';
 
 const isDbConnected = () => mongoose.connection.readyState === 1;
 
@@ -392,9 +393,6 @@ export const validateGoodReturn = async (req, res, next) => {
  * - Uses MongoDB transaction for atomic integrity
  */
 export const createGoodReturn = async (req, res, next) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
-
   try {
     const {
       grenNumber,
@@ -420,266 +418,252 @@ export const createGoodReturn = async (req, res, next) => {
         : ''
     ).trim();
     if (!rawGren) {
-      await session.abortTransaction();
-      session.endSession();
       return res.status(400).json({ success: false, message: 'Good Return Note (GREN) Number is required' });
     }
 
     const cleanGrn = String(grnNumber || grnReference || '').trim();
     if (!cleanGrn) {
-      await session.abortTransaction();
-      session.endSession();
       return res.status(400).json({ success: false, message: 'GRN selection is required' });
     }
 
-    // 1. Prevent duplicate submission / duplicate GREN number
-    // (deleted notes count too: returnNumber is unique in the collection)
-    const existingGREN = await SupplierReturn.findOne({
-      $or: [{ returnNumber: rawGren }, { grenNumber: rawGren }, ...(isNaN(Number(rawGren)) ? [] : [{ no: Number(rawGren) }])],
-    }).session(session);
-
-    if (existingGREN) {
-      // GREN numbers are auto-generated: if this one was taken meanwhile, use the next free number
-      rawGren = String(await computeNextGrenNumber(session));
-    }
-
-    // 2. Validate GRN
-    const grn = await Grn.findOne({
-      $or: [
-        { grnNumber: cleanGrn },
-        { grnNumber: new RegExp(`^${cleanGrn}$`, 'i') },
-        ...(isNaN(Number(cleanGrn)) ? [] : [{ no: Number(cleanGrn) }]),
-      ],
-    }).session(session);
-
-    if (!grn) {
-      await session.abortTransaction();
-      session.endSession();
-      return res.status(404).json({ success: false, message: `GRN '${cleanGrn}' not found` });
-    }
-
-    const canonicalGrnNumber = String(grn.grnNumber !== undefined ? grn.grnNumber : grn.no);
-
-    // 3. Filter line items with return quantity > 0
+    // Filter line items with return quantity > 0
     const itemsToReturn = lineItems.filter((li) => {
       const q = parseFloat(li.qtyReturn !== undefined ? li.qtyReturn : li.returnQuantity);
       return !isNaN(q) && q > 0;
     });
 
     if (itemsToReturn.length === 0) {
-      await session.abortTransaction();
-      session.endSession();
       return res.status(400).json({
         success: false,
         message: 'Please enter a valid return quantity (QTY RETURN > 0) for at least one item',
       });
     }
 
-    // 4. Calculate already returned quantities from past GRENs
-    const pastReturns = await SupplierReturn.find({
-      status: { $ne: 'deleted' },
-      $or: [{ grnReference: canonicalGrnNumber }, { grnNumber: canonicalGrnNumber }],
-    }).session(session).lean();
+    const result = await runWithOptionalTransaction(async (session) => {
+      let assignedGren = rawGren;
 
-    const alreadyReturnedMap = new Map();
-    pastReturns.forEach((ret) => {
-      (ret.lineItems || []).forEach((li) => {
-        const itmCode = String(li.itemCode || li.code || '').trim().toLowerCase();
-        if (!itmCode) return;
-        const qRet = Number(li.qtyReturn !== undefined ? li.qtyReturn : li.returnQuantity) || 0;
-        const prev = alreadyReturnedMap.get(itmCode) || 0;
-        alreadyReturnedMap.set(itmCode, prev + qRet);
+      // 1. Prevent duplicate submission / duplicate GREN number
+      // (deleted notes count too: returnNumber is unique in the collection)
+      const existingGREN = await SupplierReturn.findOne({
+        $or: [{ returnNumber: assignedGren }, { grenNumber: assignedGren }, ...(isNaN(Number(assignedGren)) ? [] : [{ no: Number(assignedGren) }])],
+      }).session(session);
+
+      if (existingGREN) {
+        // GREN numbers are auto-generated: if this one was taken meanwhile, use the next free number
+        assignedGren = String(await computeNextGrenNumber(session));
+      }
+
+      // 2. Validate GRN
+      const grn = await Grn.findOne({
+        $or: [
+          { grnNumber: cleanGrn },
+          { grnNumber: new RegExp(`^${cleanGrn}$`, 'i') },
+          ...(isNaN(Number(cleanGrn)) ? [] : [{ no: Number(cleanGrn) }]),
+        ],
+      }).session(session);
+
+      if (!grn) {
+        const err = new Error(`GRN '${cleanGrn}' not found`);
+        err.statusCode = 404;
+        throw err;
+      }
+
+      const canonicalGrnNumber = String(grn.grnNumber !== undefined ? grn.grnNumber : grn.no);
+
+      // 4. Calculate already returned quantities from past GRENs
+      const pastReturns = await SupplierReturn.find({
+        status: { $ne: 'deleted' },
+        $or: [{ grnReference: canonicalGrnNumber }, { grnNumber: canonicalGrnNumber }],
+      }).session(session).lean();
+
+      const alreadyReturnedMap = new Map();
+      pastReturns.forEach((ret) => {
+        (ret.lineItems || []).forEach((li) => {
+          const itmCode = String(li.itemCode || li.code || '').trim().toLowerCase();
+          if (!itmCode) return;
+          const qRet = Number(li.qtyReturn !== undefined ? li.qtyReturn : li.returnQuantity) || 0;
+          const prev = alreadyReturnedMap.get(itmCode) || 0;
+          alreadyReturnedMap.set(itmCode, prev + qRet);
+        });
       });
-    });
 
-    // 5. Validate stock and compute return lines
-    const validatedLines = [];
-    let calculatedReturnTotal = 0;
+      // 5. Validate stock and compute return lines
+      const validatedLines = [];
+      let calculatedReturnTotal = 0;
 
-    for (let i = 0; i < itemsToReturn.length; i++) {
-      const row = itemsToReturn[i];
-      const code = String(row.code || row.itemCode || '').trim();
-      const returnQty = parseFloat(row.qtyReturn !== undefined ? row.qtyReturn : row.returnQuantity);
+      for (let i = 0; i < itemsToReturn.length; i++) {
+        const row = itemsToReturn[i];
+        const code = String(row.code || row.itemCode || '').trim();
+        const returnQty = parseFloat(row.qtyReturn !== undefined ? row.qtyReturn : row.returnQuantity);
 
-      // Match item in original GRN
-      const grnLine = (grn.lineItems || []).find(
-        (li) => String(li.code || li.itemCode || '').trim().toLowerCase() === code.toLowerCase()
-      );
+        // Match item in original GRN
+        const grnLine = (grn.lineItems || []).find(
+          (li) => String(li.code || li.itemCode || '').trim().toLowerCase() === code.toLowerCase()
+        );
 
-      if (!grnLine) {
-        await session.abortTransaction();
-        session.endSession();
-        return res.status(400).json({
-          success: false,
-          message: `Line #${i + 1}: Item '${code}' is not part of GRN '${canonicalGrnNumber}'`,
+        if (!grnLine) {
+          const err = new Error(`Line #${i + 1}: Item '${code}' is not part of GRN '${canonicalGrnNumber}'`);
+          err.statusCode = 400;
+          throw err;
+        }
+
+        const originalQty = Number(grnLine.quantity !== undefined ? grnLine.quantity : grnLine.qty || 0);
+        const alreadyReturned = alreadyReturnedMap.get(code.toLowerCase()) || 0;
+        const eligibleQty = Math.max(0, Math.round((originalQty - alreadyReturned) * 100) / 100);
+
+        if (returnQty > eligibleQty) {
+          const err = new Error(`Item '${code}': Return quantity (${returnQty}) exceeds eligible return quantity (${eligibleQty}) for GRN ${canonicalGrnNumber}`);
+          err.statusCode = 400;
+          throw err;
+        }
+
+        // Check current sellable stock in Item Master
+        const itemRecord = await Item.findOne({ code: new RegExp(`^${code}$`, 'i') }).session(session);
+        if (!itemRecord) {
+          const err = new Error(`Item '${code}' does not exist in Item Master`);
+          err.statusCode = 404;
+          throw err;
+        }
+
+        const availableStock = Math.max(0, Number(itemRecord.quantity !== undefined ? itemRecord.quantity : itemRecord.stockInHand || 0));
+        if (availableStock < returnQty) {
+          const err = new Error(`Item '${code}': Insufficient current sellable inventory. Stock in hand: ${availableStock}, Requested return: ${returnQty}`);
+          err.statusCode = 400;
+          throw err;
+        }
+
+        const unitPrice = Number(grnLine.unitPrice !== undefined ? grnLine.unitPrice : grnLine.rate || 0);
+        const discount = Number(grnLine.discount || 0);
+        const lineReturnValue = Math.round(returnQty * unitPrice * (1 - discount / 100) * 100) / 100;
+        calculatedReturnTotal += lineReturnValue;
+
+        validatedLines.push({
+          no: i + 1,
+          itemCode: itemRecord.code,
+          code: itemRecord.code,
+          description: row.description || grnLine.description || itemRecord.description || '',
+          quantity: originalQty,
+          qty: originalQty,
+          unitPrice,
+          price: unitPrice,
+          rate: unitPrice,
+          discount,
+          qtyReturn: returnQty,
+          returnQuantity: returnQty,
+          totalValue: lineReturnValue,
+          value: lineReturnValue,
+          returnValue: lineReturnValue,
+          locationCode: grnLine.locationCode || 'MAIN',
+          itemDocId: itemRecord._id,
         });
       }
 
-      const originalQty = Number(grnLine.quantity !== undefined ? grnLine.quantity : grnLine.qty || 0);
-      const alreadyReturned = alreadyReturnedMap.get(code.toLowerCase()) || 0;
-      const eligibleQty = Math.max(0, Math.round((originalQty - alreadyReturned) * 100) / 100);
-
-      if (returnQty > eligibleQty) {
-        await session.abortTransaction();
-        session.endSession();
-        return res.status(400).json({
-          success: false,
-          message: `Item '${code}': Return quantity (${returnQty}) exceeds eligible return quantity (${eligibleQty}) for GRN ${canonicalGrnNumber}`,
-        });
+      // 6. Reduce sellable stock exactly once for each returned item
+      for (const line of validatedLines) {
+        await Item.updateOne(
+          { _id: line.itemDocId },
+          {
+            $inc: {
+              quantity: -line.qtyReturn,
+              stockInHand: -line.qtyReturn,
+            },
+          },
+          sessionOpts(session)
+        );
       }
 
-      // Check current sellable stock in Item Master
-      const itemRecord = await Item.findOne({ code: new RegExp(`^${code}$`, 'i') }).session(session);
-      if (!itemRecord) {
-        await session.abortTransaction();
-        session.endSession();
-        return res.status(404).json({
-          success: false,
-          message: `Item '${code}' does not exist in Item Master`,
-        });
+      // 7. Record stock movement entry in 'stockadjustments' collection
+      const db = mongoose.connection.db;
+      try {
+        await db.collection('stockadjustments').insertOne(
+          {
+            adjustmentNumber: `ADJ-GREN-${assignedGren}`,
+            adjType: 'SUPPLIER_RETURN',
+            referenceType: 'GREN',
+            referenceNumber: assignedGren,
+            grnReference: canonicalGrnNumber,
+            supplierCode: supplierCode || grn.supplierCode || '',
+            lineItems: validatedLines.map((vl) => ({
+              itemCode: vl.itemCode,
+              returnedQty: vl.qtyReturn,
+              unitValue: vl.unitPrice,
+              lineValue: vl.totalValue,
+            })),
+            totalVarianceValue: -Math.round(calculatedReturnTotal * 100) / 100,
+            date: date ? new Date(date) : new Date(),
+            isPosted: true,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+          sessionOpts(session)
+        );
+      } catch (e) {
+        console.warn('Could not record stockadjustment audit:', e.message);
       }
 
-      const availableStock = Math.max(0, Number(itemRecord.quantity !== undefined ? itemRecord.quantity : itemRecord.stockInHand || 0));
-      if (availableStock < returnQty) {
-        await session.abortTransaction();
-        session.endSession();
-        return res.status(400).json({
-          success: false,
-          message: `Item '${code}': Insufficient current sellable inventory. Stock in hand: ${availableStock}, Requested return: ${returnQty}`,
-        });
-      }
-
-      const unitPrice = Number(grnLine.unitPrice !== undefined ? grnLine.unitPrice : grnLine.rate || 0);
-      const discount = Number(grnLine.discount || 0);
-      const lineReturnValue = Math.round(returnQty * unitPrice * (1 - discount / 100) * 100) / 100;
-      calculatedReturnTotal += lineReturnValue;
-
-      validatedLines.push({
-        no: i + 1,
-        itemCode: itemRecord.code,
-        code: itemRecord.code,
-        description: row.description || grnLine.description || itemRecord.description || '',
-        quantity: originalQty,
-        qty: originalQty,
-        unitPrice,
-        price: unitPrice,
-        rate: unitPrice,
-        discount,
-        qtyReturn: returnQty,
-        returnQuantity: returnQty,
-        totalValue: lineReturnValue,
-        value: lineReturnValue,
-        returnValue: lineReturnValue,
-        locationCode: grnLine.locationCode || 'MAIN',
-        itemDocId: itemRecord._id,
-      });
-    }
-
-    // 6. Reduce sellable stock exactly once for each returned item
-    for (const line of validatedLines) {
-      await Item.updateOne(
-        { _id: line.itemDocId },
+      // 8. Update GRN return total
+      await Grn.updateOne(
+        { _id: grn._id },
         {
           $inc: {
-            quantity: -line.qtyReturn,
-            stockInHand: -line.qtyReturn,
+            returnValue: Math.round(calculatedReturnTotal * 100) / 100,
           },
         },
-        { session }
+        sessionOpts(session)
       );
-    }
 
-    // 7. Record stock movement entry in 'stockadjustments' collection
-    const db = mongoose.connection.db;
-    try {
-      await db.collection('stockadjustments').insertOne(
-        {
-          adjustmentNumber: `ADJ-GREN-${rawGren}`,
-          adjType: 'SUPPLIER_RETURN',
-          referenceType: 'GREN',
-          referenceNumber: rawGren,
-          grnReference: canonicalGrnNumber,
-          supplierCode: supplierCode || grn.supplierCode || '',
-          lineItems: validatedLines.map((vl) => ({
-            itemCode: vl.itemCode,
-            returnedQty: vl.qtyReturn,
-            unitValue: vl.unitPrice,
-            lineValue: vl.totalValue,
-          })),
-          totalVarianceValue: -Math.round(calculatedReturnTotal * 100) / 100,
-          date: date ? new Date(date) : new Date(),
-          isPosted: true,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        },
-        { session }
-      );
-    } catch (e) {
-      console.warn('Could not record stockadjustment audit:', e.message);
-    }
+      // 9. Save new SupplierReturn document in 'supplierreturns'
+      const numericNo = !isNaN(Number(assignedGren)) ? Number(assignedGren) : validatedLines[0]?.no || 0;
+      const finalSupplierCode = supplierCode || grn.supplierCode || '';
+      const finalSupplierName = supplierName || grn.supplierName || grn.supplier || '';
 
-    // 8. Update GRN return total
-    await Grn.updateOne(
-      { _id: grn._id },
-      {
-        $inc: {
-          returnValue: Math.round(calculatedReturnTotal * 100) / 100,
-        },
-      },
-      { session }
-    );
+      const newReturn = new SupplierReturn({
+        no: numericNo,
+        returnNumber: assignedGren,
+        grenNumber: assignedGren,
+        grnReference: canonicalGrnNumber,
+        grnNumber: canonicalGrnNumber,
+        grnId: grn._id,
+        supplierCode: finalSupplierCode,
+        supplierName: finalSupplierName,
+        date: date ? new Date(date) : new Date(),
+        time: new Date().toLocaleTimeString(),
+        userCode: req.body.userCode || 'PC004',
+        lineItems: validatedLines,
+        returnTotal: Math.round(calculatedReturnTotal * 100) / 100,
+        totalReturnValue: Math.round(calculatedReturnTotal * 100) / 100,
+        isPosted: true,
+        status: 'active',
+        stockDeducted: true,
+        remarks: remarks || note || '',
+        note: note || remarks || '',
+      });
 
-    // 9. Save new SupplierReturn document in 'supplierreturns'
-    const numericNo = !isNaN(Number(rawGren)) ? Number(rawGren) : validatedLines[0]?.no || 0;
-    const finalSupplierCode = supplierCode || grn.supplierCode || '';
-    const finalSupplierName = supplierName || grn.supplierName || grn.supplier || '';
+      await newReturn.save(sessionOpts(session));
 
-    const newReturn = new SupplierReturn({
-      no: numericNo,
-      returnNumber: rawGren,
-      grenNumber: rawGren,
-      grnReference: canonicalGrnNumber,
-      grnNumber: canonicalGrnNumber,
-      grnId: grn._id,
-      supplierCode: finalSupplierCode,
-      supplierName: finalSupplierName,
-      date: date ? new Date(date) : new Date(),
-      time: new Date().toLocaleTimeString(),
-      userCode: req.body.userCode || 'PC004',
-      lineItems: validatedLines,
-      returnTotal: Math.round(calculatedReturnTotal * 100) / 100,
-      totalReturnValue: Math.round(calculatedReturnTotal * 100) / 100,
-      isPosted: true,
-      status: 'active',
-      stockDeducted: true,
-      remarks: remarks || note || '',
-      note: note || remarks || '',
+      // 10. Update docnumbers sequence for SUP_RTN or GREN
+      try {
+        await db.collection('docnumbers').updateOne(
+          { docType: { $in: ['SUP_RTN', 'GREN'] } },
+          { $max: { currentNumber: numericNo + 1 } },
+          sessionOpts(session)
+        );
+      } catch (err) {
+        // non-fatal
+      }
+
+      return { assignedGren, newReturn };
     });
-
-    await newReturn.save({ session });
-
-    // 10. Update docnumbers sequence for SUP_RTN or GREN
-    try {
-      await db.collection('docnumbers').updateOne(
-        { docType: { $in: ['SUP_RTN', 'GREN'] } },
-        { $max: { currentNumber: numericNo + 1 } },
-        { session }
-      );
-    } catch (err) {
-      // non-fatal
-    }
-
-    await session.commitTransaction();
-    session.endSession();
 
     return res.status(201).json({
       success: true,
-      message: `Good Return Note '${rawGren}' saved successfully and stock deducted`,
-      data: newReturn,
+      message: `Good Return Note '${result.assignedGren}' saved successfully and stock deducted`,
+      data: result.newReturn,
     });
   } catch (error) {
-    await session.abortTransaction();
-    session.endSession();
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
     next(error);
   }
 };
@@ -691,58 +675,10 @@ export const createGoodReturn = async (req, res, next) => {
  * - Updates GRN return totals
  */
 export const updateGoodReturn = async (req, res, next) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
-
   try {
     const { grenNumber } = req.params;
     const { date, lineItems = [], remarks = '', note = '' } = req.body;
-
     const cleanGren = String(grenNumber).trim();
-    const existing = await SupplierReturn.findOne({
-      status: { $ne: 'deleted' },
-      $or: [{ returnNumber: cleanGren }, { grenNumber: cleanGren }, ...(isNaN(Number(cleanGren)) ? [] : [{ no: Number(cleanGren) }])],
-    }).session(session);
-
-    if (!existing) {
-      await session.abortTransaction();
-      session.endSession();
-      return res.status(404).json({ success: false, message: `Good Return Note '${cleanGren}' not found` });
-    }
-
-    const canonicalGrnNumber = String(existing.grnReference || existing.grnNumber || '');
-    const grn = await Grn.findOne({
-      $or: [
-        { grnNumber: canonicalGrnNumber },
-        { grnNumber: new RegExp(`^${canonicalGrnNumber}$`, 'i') },
-        ...(isNaN(Number(canonicalGrnNumber)) ? [] : [{ no: Number(canonicalGrnNumber) }]),
-      ],
-    }).session(session);
-
-    // Map old returned quantities by item code
-    const oldQtyMap = new Map();
-    (existing.lineItems || []).forEach((li) => {
-      const code = String(li.itemCode || li.code || '').trim().toLowerCase();
-      oldQtyMap.set(code, Number(li.qtyReturn !== undefined ? li.qtyReturn : li.returnQuantity) || 0);
-    });
-
-    // Query other GRENs for eligible quantity calculation
-    const otherReturns = await SupplierReturn.find({
-      status: { $ne: 'deleted' },
-      _id: { $ne: existing._id },
-      $or: [{ grnReference: canonicalGrnNumber }, { grnNumber: canonicalGrnNumber }],
-    }).session(session).lean();
-
-    const otherReturnedMap = new Map();
-    otherReturns.forEach((ret) => {
-      (ret.lineItems || []).forEach((li) => {
-        const itmCode = String(li.itemCode || li.code || '').trim().toLowerCase();
-        if (!itmCode) return;
-        const qRet = Number(li.qtyReturn !== undefined ? li.qtyReturn : li.returnQuantity) || 0;
-        const prev = otherReturnedMap.get(itmCode) || 0;
-        otherReturnedMap.set(itmCode, prev + qRet);
-      });
-    });
 
     const itemsToReturn = lineItems.filter((li) => {
       const q = parseFloat(li.qtyReturn !== undefined ? li.qtyReturn : li.returnQuantity);
@@ -750,157 +686,195 @@ export const updateGoodReturn = async (req, res, next) => {
     });
 
     if (itemsToReturn.length === 0) {
-      await session.abortTransaction();
-      session.endSession();
       return res.status(400).json({
         success: false,
         message: 'A Good Return Note must have at least one returned item',
       });
     }
 
-    let updatedReturnTotal = 0;
-    const updatedLines = [];
-    const stockDeltas = [];
+    const updatedDoc = await runWithOptionalTransaction(async (session) => {
+      const existing = await SupplierReturn.findOne({
+        status: { $ne: 'deleted' },
+        $or: [{ returnNumber: cleanGren }, { grenNumber: cleanGren }, ...(isNaN(Number(cleanGren)) ? [] : [{ no: Number(cleanGren) }])],
+      }).session(session);
 
-    for (let i = 0; i < itemsToReturn.length; i++) {
-      const row = itemsToReturn[i];
-      const code = String(row.code || row.itemCode || '').trim();
-      const newReturnQty = parseFloat(row.qtyReturn !== undefined ? row.qtyReturn : row.returnQuantity);
-      const codeKey = code.toLowerCase();
-      const oldReturnQty = oldQtyMap.get(codeKey) || 0;
-      const delta = Math.round((newReturnQty - oldReturnQty) * 100) / 100;
-
-      // Find original GRN line
-      const grnLine = (grn?.lineItems || []).find(
-        (li) => String(li.code || li.itemCode || '').trim().toLowerCase() === codeKey
-      );
-
-      if (grn && grnLine) {
-        const originalQty = Number(grnLine.quantity !== undefined ? grnLine.quantity : grnLine.qty || 0);
-        const otherReturned = otherReturnedMap.get(codeKey) || 0;
-        const eligibleQty = Math.max(0, Math.round((originalQty - otherReturned) * 100) / 100);
-
-        if (newReturnQty > eligibleQty) {
-          await session.abortTransaction();
-          session.endSession();
-          return res.status(400).json({
-            success: false,
-            message: `Item '${code}': Return quantity (${newReturnQty}) exceeds eligible return quantity (${eligibleQty}) for GRN ${canonicalGrnNumber}`,
-          });
-        }
+      if (!existing) {
+        const err = new Error(`Good Return Note '${cleanGren}' not found`);
+        err.statusCode = 404;
+        throw err;
       }
 
-      // Check Item Master
-      const itemRecord = await Item.findOne({ code: new RegExp(`^${code}$`, 'i') }).session(session);
-      if (!itemRecord) {
-        await session.abortTransaction();
-        session.endSession();
-        return res.status(404).json({ success: false, message: `Item '${code}' not found in Item Master` });
-      }
+      const canonicalGrnNumber = String(existing.grnReference || existing.grnNumber || '');
+      const grn = await Grn.findOne({
+        $or: [
+          { grnNumber: canonicalGrnNumber },
+          { grnNumber: new RegExp(`^${canonicalGrnNumber}$`, 'i') },
+          ...(isNaN(Number(canonicalGrnNumber)) ? [] : [{ no: Number(canonicalGrnNumber) }]),
+        ],
+      }).session(session);
 
-      // If return quantity increased (delta > 0), verify additional stock is available
-      if (delta > 0) {
-        const availableStock = Math.max(0, Number(itemRecord.quantity !== undefined ? itemRecord.quantity : itemRecord.stockInHand || 0));
-        if (availableStock < delta) {
-          await session.abortTransaction();
-          session.endSession();
-          return res.status(400).json({
-            success: false,
-            message: `Item '${code}': Cannot increase return by ${delta}. Insufficient stock in inventory (available: ${availableStock})`,
-          });
-        }
-      }
-
-      const unitPrice = Number(row.unitPrice !== undefined ? row.unitPrice : (grnLine?.unitPrice || row.price || 0));
-      const discount = Number(row.discount !== undefined ? row.discount : (grnLine?.discount || 0));
-      const lineReturnValue = Math.round(newReturnQty * unitPrice * (1 - discount / 100) * 100) / 100;
-      updatedReturnTotal += lineReturnValue;
-
-      updatedLines.push({
-        no: i + 1,
-        itemCode: itemRecord.code,
-        code: itemRecord.code,
-        description: row.description || grnLine?.description || itemRecord.description || '',
-        quantity: grnLine ? Number(grnLine.quantity || grnLine.qty || 0) : row.quantity || 0,
-        qty: grnLine ? Number(grnLine.quantity || grnLine.qty || 0) : row.quantity || 0,
-        unitPrice,
-        price: unitPrice,
-        rate: unitPrice,
-        discount,
-        qtyReturn: newReturnQty,
-        returnQuantity: newReturnQty,
-        totalValue: lineReturnValue,
-        value: lineReturnValue,
-        returnValue: lineReturnValue,
-        locationCode: grnLine?.locationCode || 'MAIN',
+      // Map old returned quantities by item code
+      const oldQtyMap = new Map();
+      (existing.lineItems || []).forEach((li) => {
+        const code = String(li.itemCode || li.code || '').trim().toLowerCase();
+        oldQtyMap.set(code, Number(li.qtyReturn !== undefined ? li.qtyReturn : li.returnQuantity) || 0);
       });
 
-      if (delta !== 0) {
-        stockDeltas.push({ itemDocId: itemRecord._id, delta });
-      }
-    }
+      // Query other GRENs for eligible quantity calculation
+      const otherReturns = await SupplierReturn.find({
+        status: { $ne: 'deleted' },
+        _id: { $ne: existing._id },
+        $or: [{ grnReference: canonicalGrnNumber }, { grnNumber: canonicalGrnNumber }],
+      }).session(session).lean();
 
-    // Check items that were previously returned but now omitted (return quantity reduced to 0)
-    for (const [codeKey, oldQty] of oldQtyMap.entries()) {
-      const stillReturned = itemsToReturn.some((r) => String(r.code || r.itemCode || '').trim().toLowerCase() === codeKey);
-      if (!stillReturned && oldQty > 0) {
-        const itemRecord = await Item.findOne({ code: new RegExp(`^${codeKey}$`, 'i') }).session(session);
-        if (itemRecord) {
-          stockDeltas.push({ itemDocId: itemRecord._id, delta: -oldQty });
+      const otherReturnedMap = new Map();
+      otherReturns.forEach((ret) => {
+        (ret.lineItems || []).forEach((li) => {
+          const itmCode = String(li.itemCode || li.code || '').trim().toLowerCase();
+          if (!itmCode) return;
+          const qRet = Number(li.qtyReturn !== undefined ? li.qtyReturn : li.returnQuantity) || 0;
+          const prev = otherReturnedMap.get(itmCode) || 0;
+          otherReturnedMap.set(itmCode, prev + qRet);
+        });
+      });
+
+      let updatedReturnTotal = 0;
+      const updatedLines = [];
+      const stockDeltas = [];
+
+      for (let i = 0; i < itemsToReturn.length; i++) {
+        const row = itemsToReturn[i];
+        const code = String(row.code || row.itemCode || '').trim();
+        const newReturnQty = parseFloat(row.qtyReturn !== undefined ? row.qtyReturn : row.returnQuantity);
+        const codeKey = code.toLowerCase();
+        const oldReturnQty = oldQtyMap.get(codeKey) || 0;
+        const delta = Math.round((newReturnQty - oldReturnQty) * 100) / 100;
+
+        // Find original GRN line
+        const grnLine = (grn?.lineItems || []).find(
+          (li) => String(li.code || li.itemCode || '').trim().toLowerCase() === codeKey
+        );
+
+        if (grn && grnLine) {
+          const originalQty = Number(grnLine.quantity !== undefined ? grnLine.quantity : grnLine.qty || 0);
+          const otherReturned = otherReturnedMap.get(codeKey) || 0;
+          const eligibleQty = Math.max(0, Math.round((originalQty - otherReturned) * 100) / 100);
+
+          if (newReturnQty > eligibleQty) {
+            const err = new Error(`Item '${code}': Return quantity (${newReturnQty}) exceeds eligible return quantity (${eligibleQty}) for GRN ${canonicalGrnNumber}`);
+            err.statusCode = 400;
+            throw err;
+          }
+        }
+
+        // Check Item Master
+        const itemRecord = await Item.findOne({ code: new RegExp(`^${code}$`, 'i') }).session(session);
+        if (!itemRecord) {
+          const err = new Error(`Item '${code}' not found in Item Master`);
+          err.statusCode = 404;
+          throw err;
+        }
+
+        // If return quantity increased (delta > 0), verify additional stock is available
+        if (delta > 0) {
+          const availableStock = Math.max(0, Number(itemRecord.quantity !== undefined ? itemRecord.quantity : itemRecord.stockInHand || 0));
+          if (availableStock < delta) {
+            const err = new Error(`Item '${code}': Cannot increase return by ${delta}. Insufficient stock in inventory (available: ${availableStock})`);
+            err.statusCode = 400;
+            throw err;
+          }
+        }
+
+        const unitPrice = Number(row.unitPrice !== undefined ? row.unitPrice : (grnLine?.unitPrice || row.price || 0));
+        const discount = Number(row.discount !== undefined ? row.discount : (grnLine?.discount || 0));
+        const lineReturnValue = Math.round(newReturnQty * unitPrice * (1 - discount / 100) * 100) / 100;
+        updatedReturnTotal += lineReturnValue;
+
+        updatedLines.push({
+          no: i + 1,
+          itemCode: itemRecord.code,
+          code: itemRecord.code,
+          description: row.description || grnLine?.description || itemRecord.description || '',
+          quantity: grnLine ? Number(grnLine.quantity || grnLine.qty || 0) : row.quantity || 0,
+          qty: grnLine ? Number(grnLine.quantity || grnLine.qty || 0) : row.quantity || 0,
+          unitPrice,
+          price: unitPrice,
+          rate: unitPrice,
+          discount,
+          qtyReturn: newReturnQty,
+          returnQuantity: newReturnQty,
+          totalValue: lineReturnValue,
+          value: lineReturnValue,
+          returnValue: lineReturnValue,
+          locationCode: grnLine?.locationCode || 'MAIN',
+        });
+
+        if (delta !== 0) {
+          stockDeltas.push({ itemDocId: itemRecord._id, delta });
         }
       }
-    }
 
-    // Apply stock deltas
-    for (const { itemDocId, delta } of stockDeltas) {
-      await Item.updateOne(
-        { _id: itemDocId },
-        {
-          $inc: {
-            quantity: -delta,
-            stockInHand: -delta,
+      // Check items that were previously returned but now omitted (return quantity reduced to 0)
+      for (const [codeKey, oldQty] of oldQtyMap.entries()) {
+        const stillReturned = itemsToReturn.some((r) => String(r.code || r.itemCode || '').trim().toLowerCase() === codeKey);
+        if (!stillReturned && oldQty > 0) {
+          const itemRecord = await Item.findOne({ code: new RegExp(`^${codeKey}$`, 'i') }).session(session);
+          if (itemRecord) {
+            stockDeltas.push({ itemDocId: itemRecord._id, delta: -oldQty });
+          }
+        }
+      }
+
+      // Apply stock deltas
+      for (const { itemDocId, delta } of stockDeltas) {
+        await Item.updateOne(
+          { _id: itemDocId },
+          {
+            $inc: {
+              quantity: -delta,
+              stockInHand: -delta,
+            },
           },
-        },
-        { session }
-      );
-    }
+          sessionOpts(session)
+        );
+      }
 
-    // Update GRN return total delta
-    const oldReturnTotal = Number(existing.returnTotal || existing.totalReturnValue || 0);
-    const returnTotalDelta = Math.round((updatedReturnTotal - oldReturnTotal) * 100) / 100;
+      // Update GRN return total delta
+      const oldReturnTotal = Number(existing.returnTotal || existing.totalReturnValue || 0);
+      const returnTotalDelta = Math.round((updatedReturnTotal - oldReturnTotal) * 100) / 100;
 
-    if (grn && returnTotalDelta !== 0) {
-      await Grn.updateOne(
-        { _id: grn._id },
-        { $inc: { returnValue: returnTotalDelta } },
-        { session }
-      );
-    }
+      if (grn && returnTotalDelta !== 0) {
+        await Grn.updateOne(
+          { _id: grn._id },
+          { $inc: { returnValue: returnTotalDelta } },
+          sessionOpts(session)
+        );
+      }
 
-    // Update SupplierReturn document
-    existing.lineItems = updatedLines;
-    existing.returnTotal = Math.round(updatedReturnTotal * 100) / 100;
-    existing.totalReturnValue = Math.round(updatedReturnTotal * 100) / 100;
-    if (date) existing.date = new Date(date);
-    if (req.body.remarks !== undefined || req.body.note !== undefined) {
-      const updatedNote = note !== '' ? note : remarks;
-      existing.remarks = updatedNote;
-      existing.note = updatedNote;
-    }
+      // Update SupplierReturn document
+      existing.lineItems = updatedLines;
+      existing.returnTotal = Math.round(updatedReturnTotal * 100) / 100;
+      existing.totalReturnValue = Math.round(updatedReturnTotal * 100) / 100;
+      if (date) existing.date = new Date(date);
+      if (req.body.remarks !== undefined || req.body.note !== undefined) {
+        const updatedNote = note !== '' ? note : remarks;
+        existing.remarks = updatedNote;
+        existing.note = updatedNote;
+      }
 
-    await existing.save({ session });
-
-    await session.commitTransaction();
-    session.endSession();
+      await existing.save(sessionOpts(session));
+      return existing;
+    });
 
     return res.status(200).json({
       success: true,
       message: `Good Return Note '${cleanGren}' updated successfully`,
-      data: existing,
+      data: updatedDoc,
     });
   } catch (error) {
-    await session.abortTransaction();
-    session.endSession();
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
     next(error);
   }
 };
@@ -912,77 +886,74 @@ export const updateGoodReturn = async (req, res, next) => {
  * - Marks status as 'deleted' or removes record
  */
 export const deleteGoodReturn = async (req, res, next) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
-
   try {
     const { grenNumber } = req.params;
     const cleanGren = String(grenNumber).trim();
 
-    const existing = await SupplierReturn.findOne({
-      status: { $ne: 'deleted' },
-      $or: [{ returnNumber: cleanGren }, { grenNumber: cleanGren }, ...(isNaN(Number(cleanGren)) ? [] : [{ no: Number(cleanGren) }])],
-    }).session(session);
+    await runWithOptionalTransaction(async (session) => {
+      const existing = await SupplierReturn.findOne({
+        status: { $ne: 'deleted' },
+        $or: [{ returnNumber: cleanGren }, { grenNumber: cleanGren }, ...(isNaN(Number(cleanGren)) ? [] : [{ no: Number(cleanGren) }])],
+      }).session(session);
 
-    if (!existing) {
-      await session.abortTransaction();
-      session.endSession();
-      return res.status(404).json({ success: false, message: `Good Return Note '${cleanGren}' not found` });
-    }
+      if (!existing) {
+        const err = new Error(`Good Return Note '${cleanGren}' not found`);
+        err.statusCode = 404;
+        throw err;
+      }
 
-    // Reverse stock deduction for each returned item
-    const rawLines = Array.isArray(existing.lineItems) ? existing.lineItems : [];
-    for (const line of rawLines) {
-      const code = String(line.itemCode || line.code || '').trim();
-      const returnQty = Number(line.qtyReturn !== undefined ? line.qtyReturn : line.returnQuantity || 0);
+      // Reverse stock deduction for each returned item
+      const rawLines = Array.isArray(existing.lineItems) ? existing.lineItems : [];
+      for (const line of rawLines) {
+        const code = String(line.itemCode || line.code || '').trim();
+        const returnQty = Number(line.qtyReturn !== undefined ? line.qtyReturn : line.returnQuantity || 0);
 
-      if (code && returnQty > 0) {
-        await Item.updateOne(
-          { code: new RegExp(`^${code}$`, 'i') },
-          {
-            $inc: {
-              quantity: returnQty,
-              stockInHand: returnQty,
+        if (code && returnQty > 0) {
+          await Item.updateOne(
+            { code: new RegExp(`^${code}$`, 'i') },
+            {
+              $inc: {
+                quantity: returnQty,
+                stockInHand: returnQty,
+              },
             },
+            sessionOpts(session)
+          );
+        }
+      }
+
+      // Revert GRN return total
+      const canonicalGrnNumber = String(existing.grnReference || existing.grnNumber || '');
+      const returnTotal = Number(existing.returnTotal || existing.totalReturnValue || 0);
+
+      if (canonicalGrnNumber && returnTotal > 0) {
+        await Grn.updateOne(
+          {
+            $or: [
+              { grnNumber: canonicalGrnNumber },
+              { grnNumber: new RegExp(`^${canonicalGrnNumber}$`, 'i') },
+              ...(isNaN(Number(canonicalGrnNumber)) ? [] : [{ no: Number(canonicalGrnNumber) }]),
+            ],
           },
-          { session }
+          { $inc: { returnValue: -returnTotal } },
+          sessionOpts(session)
         );
       }
-    }
 
-    // Revert GRN return total
-    const canonicalGrnNumber = String(existing.grnReference || existing.grnNumber || '');
-    const returnTotal = Number(existing.returnTotal || existing.totalReturnValue || 0);
-
-    if (canonicalGrnNumber && returnTotal > 0) {
-      await Grn.updateOne(
-        {
-          $or: [
-            { grnNumber: canonicalGrnNumber },
-            { grnNumber: new RegExp(`^${canonicalGrnNumber}$`, 'i') },
-            ...(isNaN(Number(canonicalGrnNumber)) ? [] : [{ no: Number(canonicalGrnNumber) }]),
-          ],
-        },
-        { $inc: { returnValue: -returnTotal } },
-        { session }
-      );
-    }
-
-    // Mark as deleted in supplierreturns
-    existing.status = 'deleted';
-    existing.stockDeducted = false;
-    await existing.save({ session });
-
-    await session.commitTransaction();
-    session.endSession();
+      // Mark as deleted in supplierreturns
+      existing.status = 'deleted';
+      existing.stockDeducted = false;
+      await existing.save(sessionOpts(session));
+    });
 
     return res.status(200).json({
       success: true,
       message: `Good Return Note '${cleanGren}' deleted successfully and returned stock restored to inventory`,
     });
   } catch (error) {
-    await session.abortTransaction();
-    session.endSession();
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
     next(error);
   }
 };

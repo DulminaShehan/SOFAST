@@ -711,7 +711,7 @@
    PRINT MEDIA STYLING - High Fidelity Paper Output
    ========================================================================== */
 @media print {
-  body * {
+  body:has(.pv-paper-container) * {
     visibility: hidden;
   }
 

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Gtn from '../models/Gtn.js';
 import Item from '../models/Item.js';
 import { getItemLocationStocks, transferItemLocationStock } from '../utils/locationStock.js';
+import { runWithOptionalTransaction, sessionOpts } from '../utils/mongoTransaction.js';
 
 const isDbConnected = () => mongoose.connection.readyState === 1;
 const escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -225,11 +226,10 @@ export const createGtn = async (req, res, next) => {
     }
   }
 
-  const session = await mongoose.startSession();
   let createdGtn = null;
 
   try {
-    await session.withTransaction(async () => {
+    await runWithOptionalTransaction(async (session) => {
       const nextNo = await computeNextGtnNo();
       const finalGtnNo = String(gtnNumber || '').trim() || `GTN-${String(nextNo).padStart(4, '0')}`;
 
@@ -299,26 +299,22 @@ export const createGtn = async (req, res, next) => {
 
       // Persist all modified Item documents inside the transaction
       for (const itemDoc of itemCache.values()) {
-        await itemDoc.save({ session });
+        await itemDoc.save(sessionOpts(session));
       }
 
-      const [savedDoc] = await Gtn.create(
-        [
-          {
-            no: noVal,
-            gtnNumber: finalGtnNo,
-            date: String(date).trim(),
-            referenceNumber: String(referenceNumber || '').trim(),
-            remarks: String(remarks || '').trim(),
-            lineItems: processedLines,
-            totalItems: processedLines.length,
-            totalTransferQuantity,
-            status: 'Posted',
-            createdBy: req.headers['x-username'] || 'admin',
-          },
-        ],
-        { session }
-      );
+      const newGtn = new Gtn({
+        no: noVal,
+        gtnNumber: finalGtnNo,
+        date: String(date).trim(),
+        referenceNumber: String(referenceNumber || '').trim(),
+        remarks: String(remarks || '').trim(),
+        lineItems: processedLines,
+        totalItems: processedLines.length,
+        totalTransferQuantity,
+        status: 'Posted',
+        createdBy: req.headers['x-username'] || 'admin',
+      });
+      const savedDoc = await newGtn.save(sessionOpts(session));
 
       createdGtn = savedDoc;
 
@@ -327,7 +323,7 @@ export const createGtn = async (req, res, next) => {
         .updateOne(
           { docType: 'GTN' },
           { $max: { currentNumber: noVal } },
-          { upsert: true, session }
+          sessionOpts(session, { upsert: true })
         );
     });
 
@@ -350,8 +346,6 @@ export const createGtn = async (req, res, next) => {
       });
     }
     next(error);
-  } finally {
-    await session.endSession();
   }
 };
 
@@ -365,11 +359,10 @@ export const deleteGtn = async (req, res, next) => {
   }
 
   const { id } = req.params;
-  const session = await mongoose.startSession();
   let deletedGtn = null;
 
   try {
-    await session.withTransaction(async () => {
+    await runWithOptionalTransaction(async (session) => {
       const gtnDoc = await Gtn.findById(id).session(session);
       if (!gtnDoc || gtnDoc.status === 'Deleted') {
         const err = new Error('GTN record not found or already deleted');
@@ -398,11 +391,11 @@ export const deleteGtn = async (req, res, next) => {
       }
 
       for (const itemDoc of itemCache.values()) {
-        await itemDoc.save({ session });
+        await itemDoc.save(sessionOpts(session));
       }
 
       gtnDoc.status = 'Deleted';
-      await gtnDoc.save({ session });
+      await gtnDoc.save(sessionOpts(session));
       deletedGtn = gtnDoc;
     });
 
@@ -416,7 +409,5 @@ export const deleteGtn = async (req, res, next) => {
       return res.status(error.statusCode).json({ success: false, message: error.message });
     }
     next(error);
-  } finally {
-    await session.endSession();
   }
 };

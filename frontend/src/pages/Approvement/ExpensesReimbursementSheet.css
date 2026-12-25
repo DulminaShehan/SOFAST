@@ -955,7 +955,7 @@
    Print Styles
    ========================================================================== */
 @media print {
-  body * {
+  body:has(#printable-erf-sheet) * {
     visibility: hidden;
   }
   .no-print,

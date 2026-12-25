@@ -657,7 +657,7 @@
 }
 
 @media print {
-  body * {
+  body:has(.cdr-print-container) * {
     visibility: hidden;
   }
   #thermal-receipt-print-area,

@@ -537,18 +537,31 @@
 }
 
 @media print {
-  .no-print {
+  .no-print,
+  .lbl-modal-overlay {
     display: none !important;
+    visibility: hidden !important;
   }
-  html,
-  body,
+  html:has(.lbl-window-wrapper),
+  body:has(.lbl-window-wrapper),
+  body:has(.lbl-window-wrapper) #root,
   .lbl-window-wrapper {
+    display: block !important;
     width: auto !important;
+    max-width: none !important;
     height: auto !important;
+    min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
     overflow: visible !important;
+  }
+  .lbl-window-wrapper,
+  .lbl-print-sheet,
+  .lbl-print-sheet *,
+  .lbl-a4-print-sheet,
+  .lbl-a4-print-sheet * {
+    visibility: visible !important;
   }
   .lbl-print-sheet {
     display: block !important;

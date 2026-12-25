@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Item from '../models/Item.js';
 import PriceUpdateBatch from '../models/PriceUpdateBatch.js';
 import { computeItemPricing } from './itemController.js';
+import { runWithOptionalTransaction, sessionOpts } from '../utils/mongoTransaction.js';
 
 const isDbConnected = () => mongoose.connection.readyState === 1;
 const round2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -300,11 +301,10 @@ export const confirmPriceUpdate = async (req, res, next) => {
     });
   }
 
-  const session = await mongoose.startSession();
   let createdBatch = null;
 
   try {
-    await session.withTransaction(async () => {
+    await runWithOptionalTransaction(async (session) => {
       const latest = await PriceUpdateBatch.findOne({ no: { $exists: true } })
         .sort({ no: -1 })
         .session(session)
@@ -370,7 +370,7 @@ export const confirmPriceUpdate = async (req, res, next) => {
           itemDoc.finalSellingPrice = pricing.finalSellingPrice;
         }
 
-        await itemDoc.save({ session });
+        await itemDoc.save(sessionOpts(session));
 
         auditItems.push({
           itemId: itemDoc._id,
@@ -386,36 +386,32 @@ export const confirmPriceUpdate = async (req, res, next) => {
         });
       }
 
-      const [saved] = await PriceUpdateBatch.create(
-        [
-          {
-            no: nextNo,
-            batchId,
-            uploadHash,
-            date: dateStr,
-            supplierCode: String(supplierCode || '').trim(),
-            supplierName: String(supplierName || '').trim(),
-            fileName: String(fileName || '').trim(),
-            updatedFields: {
-              purchasePrice: Boolean(updateFields.purchasePrice),
-              sellingPrice: Boolean(updateFields.sellingPrice),
-              discount: Boolean(updateFields.discount),
-            },
-            summary: {
-              totalRecords: Number(summary.totalRecords || previewRows.length),
-              matchedItems: Number(summary.matchedItems || 0),
-              pricesUpdated: auditItems.length,
-              noChange: Number(summary.noChange || 0),
-              itemsNotFound: Number(summary.itemsNotFound || 0),
-              duplicateRecords: Number(summary.duplicateRecords || 0),
-              invalidRecords: Number(summary.invalidRecords || 0),
-            },
-            items: auditItems,
-            updatedBy: req.headers['x-username'] || 'admin',
-          },
-        ],
-        { session }
-      );
+      const batchDoc = new PriceUpdateBatch({
+        no: nextNo,
+        batchId,
+        uploadHash,
+        date: dateStr,
+        supplierCode: String(supplierCode || '').trim(),
+        supplierName: String(supplierName || '').trim(),
+        fileName: String(fileName || '').trim(),
+        updatedFields: {
+          purchasePrice: Boolean(updateFields.purchasePrice),
+          sellingPrice: Boolean(updateFields.sellingPrice),
+          discount: Boolean(updateFields.discount),
+        },
+        summary: {
+          totalRecords: Number(summary.totalRecords || previewRows.length),
+          matchedItems: Number(summary.matchedItems || 0),
+          pricesUpdated: auditItems.length,
+          noChange: Number(summary.noChange || 0),
+          itemsNotFound: Number(summary.itemsNotFound || 0),
+          duplicateRecords: Number(summary.duplicateRecords || 0),
+          invalidRecords: Number(summary.invalidRecords || 0),
+        },
+        items: auditItems,
+        updatedBy: req.headers['x-username'] || 'admin',
+      });
+      const saved = await batchDoc.save(sessionOpts(session));
 
       createdBatch = saved;
     });
@@ -427,8 +423,6 @@ export const confirmPriceUpdate = async (req, res, next) => {
     });
   } catch (error) {
     next(error);
-  } finally {
-    await session.endSession();
   }
 };
 

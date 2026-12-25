@@ -534,16 +534,39 @@
 @media print {
   .no-print {
     display: none !important;
+    visibility: hidden !important;
+  }
+  html:has(.gtn-window-wrapper),
+  body:has(.gtn-window-wrapper),
+  body:has(.gtn-window-wrapper) #root {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
   }
   .gtn-window-wrapper {
+    display: block !important;
+    visibility: visible !important;
+    width: 100% !important;
     height: auto !important;
     overflow: visible !important;
     background: #ffffff !important;
   }
+  .gtn-print-only,
+  .gtn-print-only * {
+    visibility: visible !important;
+  }
   .gtn-print-only {
     display: block !important;
+    width: 100% !important;
     padding: 16px;
     font-family: Tahoma, Arial, sans-serif;
-    color: #000000;
+    color: #000000 !important;
+    background: #ffffff !important;
   }
 }

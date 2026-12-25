@@ -601,13 +601,24 @@ function Invoice() {
       const unitPrice = Number(li.sellingPrice !== undefined ? li.sellingPrice : (li.price || li.unitPrice || unitRate));
       const discPct = Number(li.discountPercentage || 0);
       const discAmt = Number(li.discountAmount || 0);
+      const effectiveUnit = li.effectiveUnitPrice !== undefined && li.effectiveUnitPrice !== null
+        ? Number(li.effectiveUnitPrice)
+        : (origQty > 0 && li.finalPrice !== undefined
+            ? Number(li.finalPrice) / origQty
+            : (origQty > 0 && li.value !== undefined
+                ? Number(li.value) / origQty
+                : unitPrice * (1 - discPct / 100)));
 
       let activeLineValue = 0;
       if (!isFullyReturned) {
         if (retQty > 0) {
-          activeLineValue = Math.round(unitPrice * activeQty * 100) / 100;
+          activeLineValue = Math.round(effectiveUnit * activeQty * 100) / 100;
         } else {
-          activeLineValue = Number(li.finalPrice !== undefined ? li.finalPrice : (li.value || (unitPrice * origQty)));
+          activeLineValue = Number(
+            li.finalPrice !== undefined
+              ? li.finalPrice
+              : (li.value !== undefined ? li.value : Math.round(effectiveUnit * origQty * 100) / 100)
+          );
         }
       }
 
@@ -1303,7 +1314,7 @@ function Invoice() {
   };
 
   // Activate Invoice Return Mode directly in the Sales Invoice screen
-  const handleActivateReturnMode = async (targetInvNum = null, cachedData = null) => {
+  const handleActivateReturnMode = async (targetInvNum = null, cachedData = null, focusItemCode = null) => {
     const rawNum = targetInvNum !== null ? targetInvNum : invoiceHeader.invoiceNumber;
     const queryNum = String(rawNum || '').trim();
     if (!queryNum) {
@@ -1416,7 +1427,15 @@ function Invoice() {
 
     setReturnItems(mappedItems);
     setIsReturnMode(true);
-    setSelectedReturnItemIndex(mappedItems.findIndex((it) => it.canReturn));
+    const targetIdx = focusItemCode
+      ? mappedItems.findIndex(
+          (it) =>
+            it.canReturn &&
+            String(it.itemCode || '').trim().toUpperCase() === String(focusItemCode).trim().toUpperCase()
+        )
+      : -1;
+    const initialFocusIdx = targetIdx !== -1 ? targetIdx : mappedItems.findIndex((it) => it.canReturn);
+    setSelectedReturnItemIndex(initialFocusIdx);
     setInvoiceSearchState({
       status: 'matched',
       matchedInvoiceNumber: canonicalNum,
@@ -1426,6 +1445,11 @@ function Invoice() {
     const allFullyReturned = mappedItems.length > 0 && mappedItems.every((it) => it.availableReturnQuantity === 0);
     if (allFullyReturned) {
       showNotification('This invoice has already been fully returned.', 'warning');
+    } else if (focusItemCode && targetIdx !== -1) {
+      showNotification(
+        `Return Mode opened for Invoice #${canonicalNum}. Enter the partial or full return quantity for '${focusItemCode}' below.`,
+        'success'
+      );
     } else {
       showNotification(
         `Invoice Return Mode activated for Invoice #${canonicalNum}. Enter return quantities in the table below.`,
@@ -1434,9 +1458,14 @@ function Invoice() {
     }
 
     setTimeout(() => {
-      const firstEditableInput = document.querySelector('.sofast-return-table-qty-input:not([disabled])');
-      firstEditableInput?.focus();
-      firstEditableInput?.select();
+      if (initialFocusIdx !== -1 && returnQtyInputsRef.current[initialFocusIdx]) {
+        returnQtyInputsRef.current[initialFocusIdx].focus();
+        returnQtyInputsRef.current[initialFocusIdx].select();
+      } else {
+        const firstEditableInput = document.querySelector('.sofast-return-table-qty-input:not([disabled])');
+        firstEditableInput?.focus();
+        firstEditableInput?.select();
+      }
     }, 120);
   };
 
@@ -2987,9 +3016,20 @@ function Invoice() {
     }
   };
 
-  // Remove line item
+  // Remove line item (only allowed on unsaved draft bills; saved bills use Return Mode for partial/full returns)
   const handleRemoveLineItem = (index, e) => {
     if (e) e.stopPropagation();
+    if (activeInvoiceId) {
+      const targetItem = lineItems[index];
+      if (targetItem && !targetItem.isFullyReturned) {
+        handleActivateReturnMode(
+          invoiceHeader.invoiceNumber,
+          null,
+          targetItem.code
+        );
+      }
+      return;
+    }
     const updated = lineItems.filter((_, i) => i !== index);
     setLineItems(updated);
     if (selectedLineIndex === index) {
@@ -5685,9 +5725,19 @@ function Invoice() {
                                 setSelectedReturnItemIndex(index);
                                 returnQtyInputsRef.current[index]?.focus();
                               }}
+                              onDoubleClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedReturnItemIndex(index);
+                                returnQtyInputsRef.current[index]?.focus();
+                                returnQtyInputsRef.current[index]?.select();
+                              }}
+                              title={isFullyReturned ? 'Item already fully returned' : 'Click or double-click to enter partial or full return quantity'}
                             >
                               <td className="sofast-cell-code" style={{ fontWeight: 'bold' }}>{item.itemCode}</td>
                               <td>{item.description}</td>
+                              <td style={{ textAlign: 'right' }}>
+                                {Number(item.sellingPrice || 0).toFixed(2)}
+                              </td>
                               <td style={{ textAlign: 'right' }}>{item.originalSoldQuantity}</td>
                               <td style={{ textAlign: 'right', color: item.previouslyReturnedQuantity > 0 ? '#b91c1c' : '#555' }}>
                                 {item.previouslyReturnedQuantity}
@@ -5710,9 +5760,6 @@ function Invoice() {
                                   onKeyDown={(e) => handleReturnQtyKeyDown(e, index)}
                                   onFocus={() => setSelectedReturnItemIndex(index)}
                                 />
-                              </td>
-                              <td style={{ textAlign: 'right' }}>
-                                {Number(item.sellingPrice || 0).toFixed(2)}
                               </td>
                               <td style={{ textAlign: 'center' }}>
                                 {item.discountPercentage ? `${item.discountPercentage}%` : (item.discountAmount > 0 ? `${item.discountAmount.toFixed(2)}` : '0%')}
@@ -5772,7 +5819,13 @@ function Invoice() {
                               className={`${selectedLineIndex === index ? 'selected-row' : ''} ${isRet ? 'returned-item-row' : ''}`}
                               style={isRet ? { opacity: 0.65, backgroundColor: '#f9fafb' } : {}}
                               onClick={() => handleRowClick(index)}
-                              title={isRet ? 'Item has been fully returned' : 'Click to edit, Double click to remove'}
+                              title={
+                                isRet
+                                  ? 'Item has been fully returned'
+                                  : activeInvoiceId
+                                  ? 'Click to view item, Double click to enter Return Mode and specify return quantity'
+                                  : 'Click to edit, Double click to remove'
+                              }
                               onDoubleClick={(e) => !isRet && handleRemoveLineItem(index, e)}
                             >
                               <td className="sofast-cell-code" style={{ fontWeight: 'bold' }}>{item.code}</td>

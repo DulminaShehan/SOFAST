@@ -1616,19 +1616,9 @@ export const updateReturnSupplierClaimAndResolution = async (req, res, next) => 
  * - Returns return summary
  */
 export const processInvoiceReturn = async (req, res, next) => {
-  const session = await mongoose.startSession();
-  let useSession = false;
-  try {
-    session.startTransaction();
-    useSession = true;
-  } catch (err) {
-    useSession = false;
-  }
-
   try {
     const invoiceNumberParam = req.params.invoiceNumber || req.body.invoiceNumber;
     if (!invoiceNumberParam || !invoiceNumberParam.trim()) {
-      if (useSession) await session.abortTransaction();
       return res.status(400).json({ success: false, message: 'Invoice number is required' });
     }
 
@@ -1648,17 +1638,14 @@ export const processInvoiceReturn = async (req, res, next) => {
 
     const invoice = await Invoice.findOne(query);
     if (!invoice) {
-      if (useSession) await session.abortTransaction();
       return res.status(404).json({ success: false, message: `Invoice '${cleanInv}' not found` });
     }
 
     if (invoice.status === 'cancelled') {
-      if (useSession) await session.abortTransaction();
       return res.status(400).json({ success: false, message: `Cannot process return for cancelled invoice '${invoice.invoiceNumber || cleanInv}'` });
     }
 
     if (invoice.isManualInvoice || invoice.invoiceType === 'Manual' || /^MAN-/i.test(invoice.invoiceNumber || '')) {
-      if (useSession) await session.abortTransaction();
       return res.status(400).json({
         success: false,
         message: `Cannot process return for Manual Invoice '${invoice.invoiceNumber || cleanInv}'. Manual invoices do not affect inventory stock.`,
@@ -1674,7 +1661,6 @@ export const processInvoiceReturn = async (req, res, next) => {
     } = req.body;
 
     if (!Array.isArray(rawItems) || rawItems.length === 0) {
-      if (useSession) await session.abortTransaction();
       return res.status(400).json({ success: false, message: 'At least one returned item is required' });
     }
 
@@ -1688,7 +1674,6 @@ export const processInvoiceReturn = async (req, res, next) => {
       .filter((i) => Number(i.returnedQuantity) > 0);
 
     if (itemsToProcess.length === 0) {
-      if (useSession) await session.abortTransaction();
       return res.status(400).json({ success: false, message: 'Returned quantity must be greater than zero' });
     }
 
@@ -1720,7 +1705,6 @@ export const processInvoiceReturn = async (req, res, next) => {
       const retQty = Number(retItem.returnedQuantity);
 
       if (isNaN(retQty) || retQty <= 0) {
-        if (useSession) await session.abortTransaction();
         return res.status(400).json({
           success: false,
           message: `Invalid return quantity (${retQty}) for item '${cleanCode}'`,
@@ -1732,7 +1716,6 @@ export const processInvoiceReturn = async (req, res, next) => {
         (li) => String(li.code || li.itemCode || '').trim().toUpperCase() === codeUpper
       );
       if (!matchedLine) {
-        if (useSession) await session.abortTransaction();
         return res.status(400).json({
           success: false,
           message: `Item '${cleanCode}' was not found on Invoice '${invNum}'`,
@@ -1744,7 +1727,6 @@ export const processInvoiceReturn = async (req, res, next) => {
       const availableReturnQty = Math.max(0, Math.round((purchasedQty - alreadyReturned) * 100) / 100);
 
       if (retQty > availableReturnQty) {
-        if (useSession) await session.abortTransaction();
         return res.status(400).json({
           success: false,
           message: `Return quantity (${retQty}) for item '${cleanCode}' exceeds allowable return quantity (${availableReturnQty}). Purchased: ${purchasedQty}, Already returned: ${alreadyReturned}.`,
@@ -1922,10 +1904,6 @@ export const processInvoiceReturn = async (req, res, next) => {
       }
     }
 
-    if (useSession) {
-      await session.commitTransaction();
-    }
-
     const firstReturnNumber = savedReturnRecords[0]?.returnNumber || `CDR-${String(nextNo).padStart(4, '0')}`;
 
     return res.status(200).json({
@@ -1948,13 +1926,6 @@ export const processInvoiceReturn = async (req, res, next) => {
       },
     });
   } catch (error) {
-    if (useSession) {
-      try {
-        await session.abortTransaction();
-      } catch (e) {}
-    }
     next(error);
-  } finally {
-    session.endSession();
   }
 };

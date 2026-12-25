@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Grn from '../models/Grn.js';
 import Supplier from '../models/Supplier.js';
 import SupplierPayment from '../models/SupplierPayment.js';
+import { runWithOptionalTransaction, sessionOpts } from '../utils/mongoTransaction.js';
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -459,7 +460,6 @@ export const getSupplierPaymentHistory = async (req, res, next) => {
  * Never modifies stock quantities or GRN line items.
  */
 export const recordSupplierPayment = async (req, res, next) => {
-  const session = await mongoose.startSession();
   try {
     const {
       grnNumber,
@@ -512,7 +512,7 @@ export const recordSupplierPayment = async (req, res, next) => {
     let createdPayment = null;
     let updatedBalance = null;
 
-    await session.withTransaction(async () => {
+    await runWithOptionalTransaction(async (session) => {
       const grn = await Grn.findOne({
         grnNumber: String(grnNumber).trim(),
         status: { $ne: 'cancelled' },
@@ -555,7 +555,7 @@ export const recordSupplierPayment = async (req, res, next) => {
       const docSeq = await db.collection('docnumbers').findOneAndUpdate(
         { docType: 'SUPPLIER_PAYMENT' },
         { $inc: { currentNumber: 1 } },
-        { upsert: true, returnDocument: 'after', session }
+        sessionOpts(session, { upsert: true, returnDocument: 'after' })
       );
       let nextNo = Number(docSeq?.currentNumber || docSeq?.value?.currentNumber || 1);
       if (isNaN(nextNo) || nextNo < 1) nextNo = 1;
@@ -568,31 +568,27 @@ export const recordSupplierPayment = async (req, res, next) => {
       const recordedBy =
         req.user?.username || req.user?.fullName || req.user?.name || 'Admin';
 
-      const [doc] = await SupplierPayment.create(
-        [
-          {
-            paymentNumber,
-            no: nextNo,
-            grnId: grn._id,
-            grnNumber: grn.grnNumber,
-            supplierCode: grn.supplierCode || grn.supplier || '',
-            supplierName: grn.supplierName || '',
-            supplierInvoiceNo: grn.supplierInvoiceNo || grn.invoice || '',
-            paymentDate: isNaN(parsedPayDate.getTime()) ? new Date() : parsedPayDate,
-            amount: parsedAmount,
-            paymentMethod,
-            chequeNumber: paymentMethod === 'Cheque' ? String(chequeNumber).trim() : '',
-            chequeDate: parsedChequeDate && !isNaN(parsedChequeDate.getTime()) ? parsedChequeDate : null,
-            bankName: bankName ? String(bankName).trim() : '',
-            paymentReference: paymentReference ? String(paymentReference).trim() : '',
-            remarks: remarks ? String(remarks).trim() : '',
-            recordedBy,
-            ...(cleanIdempotencyKey ? { idempotencyKey: cleanIdempotencyKey } : {}),
-            status: 'active',
-          },
-        ],
-        { session }
-      );
+      const paymentDoc = new SupplierPayment({
+        paymentNumber,
+        no: nextNo,
+        grnId: grn._id,
+        grnNumber: grn.grnNumber,
+        supplierCode: grn.supplierCode || grn.supplier || '',
+        supplierName: grn.supplierName || '',
+        supplierInvoiceNo: grn.supplierInvoiceNo || grn.invoice || '',
+        paymentDate: isNaN(parsedPayDate.getTime()) ? new Date() : parsedPayDate,
+        amount: parsedAmount,
+        paymentMethod,
+        chequeNumber: paymentMethod === 'Cheque' ? String(chequeNumber).trim() : '',
+        chequeDate: parsedChequeDate && !isNaN(parsedChequeDate.getTime()) ? parsedChequeDate : null,
+        bankName: bankName ? String(bankName).trim() : '',
+        paymentReference: paymentReference ? String(paymentReference).trim() : '',
+        remarks: remarks ? String(remarks).trim() : '',
+        recordedBy,
+        ...(cleanIdempotencyKey ? { idempotencyKey: cleanIdempotencyKey } : {}),
+        status: 'active',
+      });
+      const doc = await paymentDoc.save(sessionOpts(session));
 
       const newAmountPaid = round2(alreadyPaid + parsedAmount);
       const todayStr = new Date().toISOString().split('T')[0];
@@ -600,7 +596,7 @@ export const recordSupplierPayment = async (req, res, next) => {
 
       grn.amountPaid = newAmountPaid;
       grn.paymentStatus = postCalc.remainingAmount <= 0 ? 'paid' : 'partial';
-      await grn.save({ session });
+      await grn.save(sessionOpts(session));
 
       createdPayment = doc;
       updatedBalance = {
@@ -626,7 +622,5 @@ export const recordSupplierPayment = async (req, res, next) => {
       });
     }
     next(error);
-  } finally {
-    await session.endSession();
   }
 };

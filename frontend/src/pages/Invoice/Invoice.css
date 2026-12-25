@@ -1602,8 +1602,10 @@
 
 /* ========================================================= */
 /* PRINT MEDIA CSS: DUAL FORMAT PRINTING (80mm vs A4)        */
+/* Note: Invoice.jsx dynamically injects @page rules via     */
+/* #sofast-dynamic-print-page-style so other pages keep A4.  */
 /* ========================================================= */
-@page {
+@page invoice-80mm {
   size: 80mm auto;
   margin: 0mm !important;
 }
@@ -1631,10 +1633,10 @@
     visibility: hidden !important;
   }
 
-  /* 80mm Print Mode (Default or when body has .print-80mm-mode) */
-  html:has(body:not(.print-a4-mode)),
-  body:not(.print-a4-mode),
-  body:not(.print-a4-mode) #root {
+  /* 80mm Print Mode (Scoped strictly to Invoice page so other pages print full width) */
+  html:has(.invoice-container):has(body:not(.print-a4-mode)),
+  body:has(.invoice-container):not(.print-a4-mode),
+  body:has(.invoice-container):not(.print-a4-mode) #root {
     width: 80mm !important;
     max-width: 80mm !important;
     min-width: 0 !important;

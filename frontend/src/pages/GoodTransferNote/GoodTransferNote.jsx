@@ -486,6 +486,33 @@ function GoodTransferNote() {
     }
   };
 
+  const handlePrintGtn = () => {
+    const pageStyleId = 'sofast-gtn-print-page-style';
+    let styleTag = document.getElementById(pageStyleId);
+    if (!styleTag) {
+      styleTag = document.createElement('style');
+      styleTag.id = pageStyleId;
+      document.head.appendChild(styleTag);
+    }
+    styleTag.innerHTML = `@page { size: A4 portrait; margin: 12mm; }`;
+    document.body.classList.add('print-a4-mode');
+
+    const cleanup = () => {
+      document.body.classList.remove('print-a4-mode');
+      if (styleTag && styleTag.parentNode) {
+        styleTag.parentNode.removeChild(styleTag);
+      }
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup, { once: true });
+
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        window.print();
+      }, 100);
+    });
+  };
+
   const loadSavedGtn = (rec, printAfterLoad = false) => {
     setGtnId(rec._id);
     setGtnNumber(rec.gtnNumber);
@@ -497,7 +524,7 @@ function GoodTransferNote() {
     setIsSavedRecord(true);
     setShowHistoryModal(false);
     if (printAfterLoad) {
-      setTimeout(() => window.print(), 150);
+      setTimeout(() => handlePrintGtn(), 150);
     }
   };
 
@@ -953,7 +980,7 @@ function GoodTransferNote() {
               type="button"
               className="gtn-btn"
               disabled={lineItems.length === 0}
-              onClick={() => window.print()}
+              onClick={handlePrintGtn}
             >
               Print
             </button>

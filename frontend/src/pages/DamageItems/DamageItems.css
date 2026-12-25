@@ -631,7 +631,7 @@
 
 /* Print Styles */
 @media print {
-  body * {
+  body:has(.di-print-sheet) * {
     visibility: hidden;
   }
   #thermal-receipt-print-area,

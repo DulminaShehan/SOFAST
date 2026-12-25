@@ -742,7 +742,7 @@
 
 /* Printable Voucher styles */
 @media print {
-  body * {
+  body:has(.dc-print-sheet) * {
     visibility: hidden;
   }
   #thermal-receipt-print-area,
