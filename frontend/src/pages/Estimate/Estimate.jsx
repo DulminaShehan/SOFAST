@@ -69,6 +69,7 @@ function Estimate() {
 
   // Line Items Table
   const [lineItems, setLineItems] = useState([]);
+  const [withDiscount, setWithDiscount] = useState(true);
   const [saving, setSaving] = useState(false);
 
   // History State
@@ -366,14 +367,19 @@ function Estimate() {
   const summaryTotals = useMemo(() => {
     return lineItems.reduce(
       (acc, li) => {
-        acc.subtotal = round2(acc.subtotal + round2(Number(li.sellingPrice || 0) * Number(li.quantity || 0)));
-        acc.totalDiscount = round2(acc.totalDiscount + round2(Number(li.discountAmount || 0) * Number(li.quantity || 0)));
-        acc.grandTotal = round2(acc.grandTotal + Number(li.totalValue || 0));
+        const lineGross = round2(Number(li.sellingPrice || 0) * Number(li.quantity || 0));
+        acc.subtotal = round2(acc.subtotal + lineGross);
+        if (withDiscount) {
+          acc.totalDiscount = round2(acc.totalDiscount + round2(Number(li.discountAmount || 0) * Number(li.quantity || 0)));
+          acc.grandTotal = round2(acc.grandTotal + Number(li.totalValue || 0));
+        } else {
+          acc.grandTotal = round2(acc.grandTotal + lineGross);
+        }
         return acc;
       },
       { subtotal: 0, totalDiscount: 0, grandTotal: 0 }
     );
-  }, [lineItems]);
+  }, [lineItems, withDiscount]);
 
   const handleNewEstimate = () => {
     setEstimateId(null);
@@ -852,8 +858,26 @@ function Estimate() {
 
             {/* Item Table */}
             <div className="est-card est-table-card">
-              <div className="est-card-title">
+              <div className="est-card-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
                 <span>Estimate Items ({lineItems.length})</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', fontSize: '12px', fontWeight: 600 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer', color: '#ffffff' }}>
+                    <input
+                      type="checkbox"
+                      checked={withDiscount}
+                      onChange={() => setWithDiscount(true)}
+                    />
+                    With Discount
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer', color: '#ffffff' }}>
+                    <input
+                      type="checkbox"
+                      checked={!withDiscount}
+                      onChange={() => setWithDiscount(false)}
+                    />
+                    Without Discount
+                  </label>
+                </div>
               </div>
               <div className="est-table-scroll">
                 <table className="est-table">
@@ -863,9 +887,9 @@ function Estimate() {
                       <th>Description</th>
                       <th className="num">Quantity</th>
                       <th className="num">Selling Price</th>
-                      <th className="num">Discount (%)</th>
-                      <th className="num">Discount Amount</th>
-                      <th className="num">Final Unit Price</th>
+                      {withDiscount && <th className="num">Discount (%)</th>}
+                      {withDiscount && <th className="num">Discount Amount</th>}
+                      {withDiscount && <th className="num">Final Unit Price</th>}
                       <th className="num">Total Value</th>
                       <th style={{ textAlign: 'center', width: '110px' }}>Action</th>
                     </tr>
@@ -873,31 +897,35 @@ function Estimate() {
                   <tbody>
                     {lineItems.length === 0 ? (
                       <tr>
-                        <td colSpan={9} style={{ textAlign: 'center', padding: '32px', color: '#64748b' }}>
+                        <td colSpan={withDiscount ? 9 : 6} style={{ textAlign: 'center', padding: '32px', color: '#64748b' }}>
                           No items added yet. Search an Item Code above and click &quot;+ Add Item&quot;.
                         </td>
                       </tr>
                     ) : (
-                      lineItems.map((li, idx) => (
-                        <tr key={`${li.code}-${idx}`}>
-                          <td style={{ fontWeight: 700 }}>{li.code}</td>
-                          <td>{li.description}</td>
-                          <td className="num">{li.quantity}</td>
-                          <td className="num">{fmtMoney(li.sellingPrice)}</td>
-                          <td className="num">{Number(li.discountPercentage || 0).toFixed(2)}%</td>
-                          <td className="num">{fmtMoney(li.discountAmount)}</td>
-                          <td className="num">{fmtMoney(li.finalUnitPrice)}</td>
-                          <td className="num" style={{ fontWeight: 700 }}>{fmtMoney(li.totalValue)}</td>
-                          <td style={{ textAlign: 'center' }}>
-                            <button type="button" className="est-row-btn" onClick={() => handleEditLine(idx)}>
-                              Edit
-                            </button>
-                            <button type="button" className="est-row-btn del" onClick={() => handleDeleteLine(idx)}>
-                              Delete
-                            </button>
-                          </td>
-                        </tr>
-                      ))
+                      lineItems.map((li, idx) => {
+                        const rowGross = round2(Number(li.sellingPrice || 0) * Number(li.quantity || 0));
+                        const displayTotal = withDiscount ? li.totalValue : rowGross;
+                        return (
+                          <tr key={`${li.code}-${idx}`}>
+                            <td style={{ fontWeight: 700 }}>{li.code}</td>
+                            <td>{li.description}</td>
+                            <td className="num">{li.quantity}</td>
+                            <td className="num">{fmtMoney(li.sellingPrice)}</td>
+                            {withDiscount && <td className="num">{Number(li.discountPercentage || 0).toFixed(2)}%</td>}
+                            {withDiscount && <td className="num">{fmtMoney(li.discountAmount)}</td>}
+                            {withDiscount && <td className="num">{fmtMoney(li.finalUnitPrice)}</td>}
+                            <td className="num" style={{ fontWeight: 700 }}>{fmtMoney(displayTotal)}</td>
+                            <td style={{ textAlign: 'center' }}>
+                              <button type="button" className="est-row-btn" onClick={() => handleEditLine(idx)}>
+                                Edit
+                              </button>
+                              <button type="button" className="est-row-btn del" onClick={() => handleDeleteLine(idx)}>
+                                Delete
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -951,9 +979,11 @@ function Estimate() {
                 <div className="est-total-pill">
                   Subtotal: <strong>Rs. {fmtMoney(summaryTotals.subtotal)}</strong>
                 </div>
-                <div className="est-total-pill">
-                  Total Discount: <strong>Rs. {fmtMoney(summaryTotals.totalDiscount)}</strong>
-                </div>
+                {withDiscount && (
+                  <div className="est-total-pill">
+                    Total Discount: <strong>Rs. {fmtMoney(summaryTotals.totalDiscount)}</strong>
+                  </div>
+                )}
                 <div className="est-total-pill grand">
                   Grand Total: <strong>Rs. {fmtMoney(summaryTotals.grandTotal)}</strong>
                 </div>
@@ -1082,27 +1112,39 @@ function Estimate() {
               <th style={{ border: '1px solid #000', padding: '5px', textAlign: 'left' }}>Description</th>
               <th style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>Quantity</th>
               <th style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>Selling Price</th>
-              <th style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>Discount</th>
-              <th style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>Final Price</th>
+              {withDiscount && (
+                <th style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>Discount</th>
+              )}
+              {withDiscount && (
+                <th style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>Final Price</th>
+              )}
               <th style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>Total Value</th>
             </tr>
           </thead>
           <tbody>
-            {lineItems.map((li, idx) => (
-              <tr key={`${li.code}-${idx}`}>
-                <td style={{ border: '1px solid #000', padding: '5px', fontWeight: 700 }}>{li.code}</td>
-                <td style={{ border: '1px solid #000', padding: '5px' }}>{li.description}</td>
-                <td style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>{li.quantity}</td>
-                <td style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>{fmtMoney(li.sellingPrice)}</td>
-                <td style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>
-                  {Number(li.discountPercentage || 0)}% ({fmtMoney(li.discountAmount)})
-                </td>
-                <td style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>{fmtMoney(li.finalUnitPrice)}</td>
-                <td style={{ border: '1px solid #000', padding: '5px', textAlign: 'right', fontWeight: 700 }}>
-                  {fmtMoney(li.totalValue)}
-                </td>
-              </tr>
-            ))}
+            {lineItems.map((li, idx) => {
+              const rowGross = round2(Number(li.sellingPrice || 0) * Number(li.quantity || 0));
+              const displayTotal = withDiscount ? li.totalValue : rowGross;
+              return (
+                <tr key={`${li.code}-${idx}`}>
+                  <td style={{ border: '1px solid #000', padding: '5px', fontWeight: 700 }}>{li.code}</td>
+                  <td style={{ border: '1px solid #000', padding: '5px' }}>{li.description}</td>
+                  <td style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>{li.quantity}</td>
+                  <td style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>{fmtMoney(li.sellingPrice)}</td>
+                  {withDiscount && (
+                    <td style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>
+                      {Number(li.discountPercentage || 0)}% ({fmtMoney(li.discountAmount)})
+                    </td>
+                  )}
+                  {withDiscount && (
+                    <td style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>{fmtMoney(li.finalUnitPrice)}</td>
+                  )}
+                  <td style={{ border: '1px solid #000', padding: '5px', textAlign: 'right', fontWeight: 700 }}>
+                    {fmtMoney(displayTotal)}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
 
@@ -1115,10 +1157,12 @@ function Estimate() {
               <span>Subtotal:</span>
               <span>Rs. {fmtMoney(summaryTotals.subtotal)}</span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px' }}>
-              <span>Total Discount:</span>
-              <span>Rs. {fmtMoney(summaryTotals.totalDiscount)}</span>
-            </div>
+            {withDiscount && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px' }}>
+                <span>Total Discount:</span>
+                <span>Rs. {fmtMoney(summaryTotals.totalDiscount)}</span>
+              </div>
+            )}
             <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #000', paddingTop: '4px', fontWeight: 700, fontSize: '13px' }}>
               <span>Grand Total:</span>
               <span>Rs. {fmtMoney(summaryTotals.grandTotal)}</span>

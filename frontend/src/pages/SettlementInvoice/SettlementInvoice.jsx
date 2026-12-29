@@ -285,12 +285,32 @@ function SettlementInvoice({
   const signedBalanceBefore = selectedInvoice ? round2(-currentBalance) : 0;
   const signedBalanceAfter = selectedInvoice ? round2(amountReceivedVal - currentBalance) : 0;
 
+  // Inject zero-margin 80mm @page rule so browsers suppress URL/date/title/page headers & footers
+  const injectThermalPageStyle = () => {
+    const pageStyleId = 'sofast-dynamic-print-page-style';
+    let styleTag = document.getElementById(pageStyleId);
+    if (!styleTag) {
+      styleTag = document.createElement('style');
+      styleTag.id = pageStyleId;
+      document.head.appendChild(styleTag);
+    }
+    styleTag.innerHTML = `@page { size: 80mm auto; margin: 0mm !important; }`;
+    return styleTag;
+  };
+
   // Print Bill / Thermal Receipt handler
   const handlePrintBill = () => {
     if (!selectedInvoiceNumber && (!selectedInvoice || !selectedInvoice.invoiceNumber)) {
       showNotification('Please select an Invoice first before printing the bill', 'error');
       return;
     }
+
+    const styleTag = injectThermalPageStyle();
+    const cleanup = () => {
+      window.removeEventListener('afterprint', cleanup);
+      if (styleTag && styleTag.parentNode) styleTag.parentNode.removeChild(styleTag);
+    };
+    window.addEventListener('afterprint', cleanup, { once: true });
 
     setCurrentTime(
       new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
@@ -299,6 +319,7 @@ function SettlementInvoice({
     requestAnimationFrame(() => {
       setTimeout(() => {
         window.print();
+        setTimeout(cleanup, 300);
       }, 50);
     });
   };
@@ -308,11 +329,13 @@ function SettlementInvoice({
   // Opened from Invoice > Create Invoice: Save Payment prints the bill and goes back to a new invoice
   const returnToInvoice = location.state?.returnTo === '/invoice';
   const printBillAndReturnToInvoice = () => {
+    const styleTag = injectThermalPageStyle();
     let done = false;
     const goBack = () => {
       if (done) return;
       done = true;
       window.removeEventListener('afterprint', goBack);
+      if (styleTag && styleTag.parentNode) styleTag.parentNode.removeChild(styleTag);
       navigate('/invoice', { replace: true });
     };
     setCurrentTime(

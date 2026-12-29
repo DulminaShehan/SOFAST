@@ -1608,6 +1608,12 @@
 @page invoice-80mm {
   size: 80mm auto;
   margin: 0mm !important;
+  @top-left { content: none; }
+  @top-center { content: none; }
+  @top-right { content: none; }
+  @bottom-left { content: none; }
+  @bottom-center { content: none; }
+  @bottom-right { content: none; }
 }
 
 @media print {
@@ -1623,6 +1629,14 @@
   .invoice-main-canvas,
   .invoice-modal-overlay,
   .invoice-modal-overlay *,
+  .csx-popup-overlay,
+  .csx-popup-overlay *,
+  .csx-popup-window,
+  .csx-popup-window *,
+  .settlement-page-wrapper.csx-modal-mode,
+  .settlement-page-wrapper.csx-modal-mode *,
+  .csx-modal-overlay,
+  .csx-modal-overlay *,
   body:not(.print-a4-mode) .invoice-modal-overlay .thermal-receipt,
   body:not(.print-a4-mode) .invoice-modal-overlay .thermal-receipt *,
   .invoice-notification,
@@ -1663,6 +1677,7 @@
   }
 
   body:not(.print-a4-mode) #thermal-receipt-print-area {
+    page: invoice-80mm;
     display: block !important;
     visibility: visible !important;
     position: static !important;
