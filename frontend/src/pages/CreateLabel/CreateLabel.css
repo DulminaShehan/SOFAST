@@ -354,14 +354,15 @@
   justify-content: space-between;
   gap: 2mm;
   width: 100%;
-  height: 8mm;
-  min-height: 7mm;
+  /* Short barcode, as on the client's label: about 22mm x 5mm on a 4cm x 3cm label */
+  height: 5.2mm;
+  min-height: 5mm;
   flex-shrink: 0;
 }
 
 .lbl-4x3-barcode-wrap {
-  flex: 1 1 70%;
-  max-width: 72%;
+  flex: 0 1 58%;
+  max-width: 58%;
   height: 100%;
   min-width: 0;
   overflow: hidden;
@@ -404,6 +405,10 @@
   text-align: right;
   white-space: nowrap;
   color: #000000;
+  /* Underlined like the client's label: purchase price written over the discount */
+  text-decoration: underline;
+  text-decoration-thickness: 0.6px;
+  text-underline-offset: 1.2px;
 }
 
 .lbl-4x3-bottom-row {
@@ -449,7 +454,7 @@
 }
 
 .lbl-4x3-layout.compact .lbl-4x3-mid-row {
-  height: 7.6mm;
+  height: 5.2mm;
 }
 
 .lbl-4x3-layout.compact .lbl-4x3-partno,
@@ -817,9 +822,10 @@
   }
   .lbl-a4-print-sheet {
     display: grid !important;
-    width: 194mm !important;
+    /* Set per layout from the page (4cm x 3cm sheet: 200mm wide, no gap) */
+    width: var(--lbl-sheet-w, 194mm) !important;
     margin: 0 auto !important;
-    gap: 2mm !important;
+    gap: var(--lbl-sheet-gap, 2mm) !important;
     box-sizing: border-box !important;
     background: #ffffff !important;
   }

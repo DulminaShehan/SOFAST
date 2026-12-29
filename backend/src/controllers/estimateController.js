@@ -29,7 +29,9 @@ const computeNextEstimateNo = async () => {
   return Math.max(docCurrent, latestCurrent, maxSuffix) + 1;
 };
 
-const computeLinesAndTotals = (rawLines = []) => {
+// withDiscount=false keeps each line's discount on record (so it can be switched back on)
+// but the estimate totals are the full selling price: no total discount.
+const computeLinesAndTotals = (rawLines = [], withDiscount = true) => {
   let subtotal = 0;
   let totalDiscount = 0;
   let grandTotal = 0;
@@ -64,8 +66,9 @@ const computeLinesAndTotals = (rawLines = []) => {
     lineItems: processed,
     totalItems: processed.length,
     subtotal,
-    totalDiscount,
-    grandTotal,
+    totalDiscount: withDiscount ? totalDiscount : 0,
+    grandTotal: withDiscount ? grandTotal : subtotal,
+    withDiscount,
   };
 };
 
@@ -176,6 +179,7 @@ export const createEstimate = async (req, res, next) => {
       insuranceCompany = '',
       remarks = '',
       lineItems = [],
+      withDiscount = true,
     } = req.body;
 
     if (!String(customerName).trim()) {
@@ -195,7 +199,7 @@ export const createEstimate = async (req, res, next) => {
 
     const m = finalEstNo.match(/^EST-(\d+)$/i);
     const noVal = m ? parseInt(m[1], 10) : nextNo;
-    const computed = computeLinesAndTotals(lineItems);
+    const computed = computeLinesAndTotals(lineItems, withDiscount !== false);
 
     const created = await Estimate.create({
       no: noVal,
@@ -256,6 +260,7 @@ export const updateEstimate = async (req, res, next) => {
       insuranceCompany,
       remarks,
       lineItems,
+      withDiscount,
     } = req.body;
 
     if (!String(customerName || '').trim()) {
@@ -265,7 +270,8 @@ export const updateEstimate = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'At least one item is required' });
     }
 
-    const computed = computeLinesAndTotals(lineItems);
+    const keepDiscount = withDiscount !== undefined ? withDiscount !== false : existing.withDiscount !== false;
+    const computed = computeLinesAndTotals(lineItems, keepDiscount);
 
     existing.date = String(date || existing.date).trim();
     existing.customerId = customerId !== undefined ? customerId : existing.customerId;
@@ -281,6 +287,7 @@ export const updateEstimate = async (req, res, next) => {
     existing.subtotal = computed.subtotal;
     existing.totalDiscount = computed.totalDiscount;
     existing.grandTotal = computed.grandTotal;
+    existing.withDiscount = computed.withDiscount;
 
     await existing.save();
 

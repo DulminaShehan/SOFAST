@@ -46,6 +46,8 @@ const estimateSchema = new mongoose.Schema(
     subtotal: { type: Number, default: 0 },
     totalDiscount: { type: Number, default: 0 },
     grandTotal: { type: Number, default: 0 },
+    // Show/print the estimate with item discounts (true) or at full selling price (false)
+    withDiscount: { type: Boolean, default: true },
     status: {
       type: String,
       enum: ['Active', 'Deleted'],

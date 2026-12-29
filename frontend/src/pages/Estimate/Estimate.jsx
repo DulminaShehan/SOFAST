@@ -394,6 +394,7 @@ function Estimate() {
     setInsuranceCompany('');
     setRemarks('');
     setLineItems([]);
+    setWithDiscount(true);
     clearEntry();
     fetchNextEstimateNumber();
     setNotification(null);
@@ -423,6 +424,7 @@ function Estimate() {
         insuranceCompany,
         remarks,
         lineItems,
+        withDiscount,
       };
 
       const res =
@@ -474,7 +476,9 @@ function Estimate() {
       styleTag.id = pageStyleId;
       document.head.appendChild(styleTag);
     }
-    styleTag.innerHTML = `@page { size: A4 portrait; margin: 12mm; }`;
+    // Margin 0 leaves Chrome no room for its own header/footer (date, title, URL, page no.);
+    // the 12mm white border is padding on the printed estimate instead (see Estimate.css)
+    styleTag.innerHTML = `@page { size: A4 portrait; margin: 0; }`;
     document.body.classList.add('print-a4-mode');
 
     const cleanup = () => {
@@ -506,6 +510,8 @@ function Estimate() {
     setInsuranceCompany(rec.insuranceCompany || '');
     setRemarks(rec.remarks || '');
     setLineItems(rec.lineItems || []);
+    // Older estimates have no saved choice: they were saved with discount
+    setWithDiscount(rec.withDiscount !== false);
     setIsSavedRecord(true);
     setActiveTab('entry');
     clearEntry();
@@ -842,7 +848,20 @@ function Estimate() {
                     />
                   </div>
 
-                  <div />
+                  {/* Same style as "Use Selling Price": ticked = With Discount, unticked = Without Discount */}
+                  <div className="est-field" style={{ justifyContent: 'flex-end', height: '100%' }}>
+                    <label
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer', height: '27px' }}
+                      title="Untick to show, save and print this estimate without discount"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={withDiscount}
+                        onChange={(e) => setWithDiscount(e.target.checked)}
+                      />
+                      With Discount
+                    </label>
+                  </div>
 
                   <div style={{ display: 'flex', gap: '6px' }}>
                     <button type="button" className="est-btn" onClick={clearEntry}>
@@ -860,24 +879,6 @@ function Estimate() {
             <div className="est-card est-table-card">
               <div className="est-card-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
                 <span>Estimate Items ({lineItems.length})</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', fontSize: '12px', fontWeight: 600 }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer', color: '#ffffff' }}>
-                    <input
-                      type="checkbox"
-                      checked={withDiscount}
-                      onChange={() => setWithDiscount(true)}
-                    />
-                    With Discount
-                  </label>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer', color: '#ffffff' }}>
-                    <input
-                      type="checkbox"
-                      checked={!withDiscount}
-                      onChange={() => setWithDiscount(false)}
-                    />
-                    Without Discount
-                  </label>
-                </div>
               </div>
               <div className="est-table-scroll">
                 <table className="est-table">
@@ -1039,6 +1040,7 @@ function Estimate() {
                       <th>Vehicle Number</th>
                       <th>Insurance Company</th>
                       <th className="num">Total Items</th>
+                      <th>Discount</th>
                       <th className="num">Grand Total</th>
                       <th>Status</th>
                       <th style={{ textAlign: 'center' }}>Actions</th>
@@ -1047,7 +1049,7 @@ function Estimate() {
                   <tbody>
                     {historyList.length === 0 ? (
                       <tr>
-                        <td colSpan={9} style={{ textAlign: 'center', padding: '32px', color: '#64748b' }}>
+                        <td colSpan={10} style={{ textAlign: 'center', padding: '32px', color: '#64748b' }}>
                           No saved estimates found.
                         </td>
                       </tr>
@@ -1060,6 +1062,7 @@ function Estimate() {
                           <td>{h.vehicleNumber || '-'}</td>
                           <td>{h.insuranceCompany || '-'}</td>
                           <td className="num">{h.totalItems || (h.lineItems || []).length}</td>
+                          <td>{h.withDiscount === false ? 'Without' : 'With'}</td>
                           <td className="num" style={{ fontWeight: 700 }}>Rs. {fmtMoney(h.grandTotal)}</td>
                           <td>{h.status || 'Active'}</td>
                           <td style={{ textAlign: 'center' }}>

@@ -22,11 +22,14 @@ const formatGrnDate = (raw) => {
   if (Number.isNaN(d.getTime())) return 'N/A';
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const yy = String(d.getFullYear()).slice(-2);
-  return `${dd}/${mm}/${yy}`;
+  const yyyy = String(d.getFullYear());
+  return `${dd}/${mm}/${yyyy}`;
 };
 
+// A4 sheet of 4cm x 3cm labels: 5 x 40mm = 200mm fits A4 (210mm) with the 5mm page margin.
+
 const A4_GRID_PRESETS = [
+  { id: '5x9-40x30', label: 'A4 — 4cm × 3cm Labels, 5 Columns × 9 Rows (45 labels/page)', cols: 5, widthMm: 40, heightMm: 30, gapMm: 0 },
   { id: '3x10', label: 'A4 — 3 Columns × 10 Rows (30 labels/page)', cols: 3, heightMm: 26 },
   { id: '3x8', label: 'A4 — 3 Columns × 8 Rows (24 labels/page)', cols: 3, heightMm: 33 },
   { id: '4x10', label: 'A4 — 4 Columns × 10 Rows (40 labels/page)', cols: 4, heightMm: 26 },
@@ -143,7 +146,7 @@ function CreateLabel() {
   const [selectedGrnInfo, setSelectedGrnInfo] = useState(null);
   const [grnItems, setGrnItems] = useState([]);
   const [grnLoading, setGrnLoading] = useState(false);
-  const [a4GridPreset, setA4GridPreset] = useState('3x10');
+  const [a4GridPreset, setA4GridPreset] = useState('5x9-40x30');
 
   // Selected Item (read-only from Item Master)
   const [selectedItem, setSelectedItem] = useState(null);
@@ -153,6 +156,8 @@ function CreateLabel() {
   const [customWidth, setCustomWidth] = useState('40');
   const [customHeight, setCustomHeight] = useState('30');
   const [copies, setCopies] = useState('1');
+  // Single item mode: print the copies on an A4 sheet (45 labels per page) or on the label roll
+  const [printPaper, setPrintPaper] = useState('a4');
   const [barcodeType, setBarcodeType] = useState('CODE128');
 
   // Display Options
@@ -287,6 +292,7 @@ function CreateLabel() {
           sellingPrice: sellingPriceVal,
           discount: discountVal,
           purchasePrice: purchasePriceVal,
+          grnDate: formatGrnDate(grn.date || grn.createdAt),
           secretSupplierCode: supplierCodeVal ? encodeMotherland(supplierCodeVal) : '-',
           secretSellingPrice: encodeMotherlandNumber(sellingPriceVal),
           secretDiscount: encodeMotherlandNumber(discountVal),
@@ -366,6 +372,13 @@ function CreateLabel() {
     heightMm,
   }) => {
     const isCompact = widthMm <= 42;
+    // Missing values (e.g. no GRN yet) leave the spot blank instead of printing "N/A"
+    const shown = (v) => (v === 'N/A' || v === '-' ? '' : v);
+    supplierSecret = shown(supplierSecret);
+    sellingSecret = shown(sellingSecret);
+    grnDate = shown(grnDate);
+    purchaseSecret = shown(purchaseSecret);
+    discountSecret = shown(discountSecret);
     return (
       <div className={`lbl-4x3-layout ${isCompact ? 'compact' : ''}`}>
         {/* 1. Part Description (top, left-aligned, up to 2 lines) */}
@@ -381,7 +394,7 @@ function CreateLabel() {
             <BarcodeSvg
               value={barcodeValue}
               format={resolvedFormat}
-              widthMm={Math.round(widthMm * 0.72)}
+              widthMm={Math.round(widthMm * 0.55)}
               heightMm={Math.max(14, Math.round(heightMm * 0.42))}
               displayValue={false}
             />
@@ -519,7 +532,11 @@ function CreateLabel() {
     }
 
     if (grnHistRes.status === 'fulfilled' && grnHistRes.value.data?.success) {
-      const historyList = grnHistRes.value.data.data || grnHistRes.value.data.history || [];
+      // API shape: { data: { history: [...] } } (older shape: { data: [...] } or { history: [...] })
+      const payload = grnHistRes.value.data;
+      const historyList = Array.isArray(payload.data)
+        ? payload.data
+        : payload.data?.history || payload.history || [];
       if (Array.isArray(historyList) && historyList.length > 0) {
         latestGrn = historyList[0];
       } else if (grnHistRes.value.data.latestRecord) {
@@ -530,7 +547,7 @@ function CreateLabel() {
     // Barcode strictly encodes actual Item Code (Part Number)
     const partNumber = String(item.code || '').trim();
     const hasGrn = Boolean(latestGrn);
-    const grnDateFormatted = hasGrn ? formatGrnDate(latestGrn.date) : fmtLabelDate(item.lastGrnDate || '');
+    const grnDateFormatted = hasGrn ? formatGrnDate(latestGrn.date) : formatGrnDate(item.lastGrnDate || '');
     const grnNumberVal = hasGrn ? String(latestGrn.grnNumber || '') : 'N/A';
 
     const supplierCodeVal = String(
@@ -717,18 +734,29 @@ function CreateLabel() {
       heightMm: activeDimensions.height,
     });
 
+  const isA4Print = labelMode === 'grn' || printPaper === 'a4';
+  const grnGapMm = activeA4Grid.gapMm ?? 2;
+  const grnSheetVars = activeA4Grid.widthMm
+    ? {
+        '--lbl-sheet-w': `${activeA4Grid.cols * activeA4Grid.widthMm + (activeA4Grid.cols - 1) * grnGapMm}mm`,
+        '--lbl-sheet-gap': `${grnGapMm}mm`,
+      }
+    : {};
+  // Single item on A4: as many label columns as fit in 200mm (5 for 4cm labels)
+  const singleA4Cols = Math.max(1, Math.floor(200 / Math.max(1, activeDimensions.width)));
+
   return (
     <div className="lbl-window-wrapper">
-      {/* Dynamic @page rule: A4 portrait for GRN mode, thermal size for single-item mode */}
+      {/* Dynamic @page rule: A4 portrait for GRN mode and for A4 sheets, label size for the label roll */}
       <style>{`
         @media print {
           @page {
             size: ${
-              labelMode === 'grn'
+              isA4Print
                 ? 'A4 portrait'
                 : `${activeDimensions.width}mm ${activeDimensions.height}mm`
             };
-            margin: ${labelMode === 'grn' ? '8mm' : '0'};
+            margin: ${isA4Print ? '5mm' : '0'};
           }
         }
       `}</style>
@@ -1034,6 +1062,7 @@ function CreateLabel() {
                       <div
                         className="lbl-a4-preview-page"
                         style={{
+                          ...(activeA4Grid.gapMm !== undefined ? { gap: `${activeA4Grid.gapMm}mm` } : {}),
                           gridTemplateColumns: activeA4Grid.widthMm
                             ? `repeat(${activeA4Grid.cols}, ${activeA4Grid.widthMm}mm)`
                             : `repeat(${activeA4Grid.cols}, minmax(0, 1fr))`,
@@ -1078,6 +1107,7 @@ function CreateLabel() {
         <div
           className="lbl-a4-print-sheet"
           style={{
+            ...grnSheetVars,
             gridTemplateColumns: activeA4Grid.widthMm
               ? `repeat(${activeA4Grid.cols}, ${activeA4Grid.widthMm}mm)`
               : `repeat(${activeA4Grid.cols}, minmax(0, 1fr))`,
@@ -1323,6 +1353,21 @@ function CreateLabel() {
                     <option value="EAN13">EAN-13</option>
                   </select>
                 </div>
+
+                <div className="lbl-field">
+                  <label htmlFor="lbl-print-paper">Print On</label>
+                  <select
+                    id="lbl-print-paper"
+                    className="lbl-select"
+                    value={printPaper}
+                    onChange={(e) => setPrintPaper(e.target.value)}
+                  >
+                    <option value="a4">
+                      A4 Sheet ({singleA4Cols * Math.max(1, Math.floor(287 / Math.max(1, activeDimensions.height)))} labels/page)
+                    </option>
+                    <option value="roll">Label Printer Roll (one label per page)</option>
+                  </select>
+                </div>
               </div>
 
               {sizePreset === 'custom' && (
@@ -1486,7 +1531,29 @@ function CreateLabel() {
       )}
 
       {/* Dedicated Print Sheet: Exact Number of Copies (Single Item Mode) */}
-      {labelMode === 'single' && selectedItem && barcodeValidation.valid && (
+      {labelMode === 'single' && selectedItem && barcodeValidation.valid && printPaper === 'a4' && (
+        <div
+          className="lbl-a4-print-sheet"
+          style={{
+            '--lbl-sheet-w': `${singleA4Cols * activeDimensions.width}mm`,
+            '--lbl-sheet-gap': '0mm',
+            gridTemplateColumns: `repeat(${singleA4Cols}, ${activeDimensions.width}mm)`,
+            justifyContent: 'center',
+          }}
+        >
+          {Array.from({ length: parsedCopies }).map((_, idx) => (
+            <div
+              key={idx}
+              className="lbl-a4-print-cell"
+              style={{ width: `${activeDimensions.width}mm`, height: `${activeDimensions.height}mm` }}
+            >
+              {renderLabelCardContent()}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {labelMode === 'single' && selectedItem && barcodeValidation.valid && printPaper !== 'a4' && (
         <div className="lbl-print-sheet">
           {Array.from({ length: parsedCopies }).map((_, idx) => (
             <div
