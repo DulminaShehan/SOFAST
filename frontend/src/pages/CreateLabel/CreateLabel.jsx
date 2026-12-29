@@ -93,8 +93,8 @@ function BarcodeSvg({ value, format, widthMm, heightMm, displayValue = false }) 
   useEffect(() => {
     if (!svgRef.current || !value) return;
     try {
-      const barHeight = Math.max(18, Math.min(34, Math.round(heightMm * 0.9)));
-      const barWidth = widthMm <= 42 ? 1.05 : widthMm <= 55 ? 1.3 : 1.55;
+      const barHeight = Math.max(26, Math.min(44, Math.round(heightMm * 2.2)));
+      const barWidth = widthMm <= 42 ? 1.25 : widthMm <= 55 ? 1.4 : 1.6;
       const fontSize = widthMm <= 42 ? 8 : 10;
 
       JsBarcode(svgRef.current, value, {
@@ -107,6 +107,8 @@ function BarcodeSvg({ value, format, widthMm, heightMm, displayValue = false }) 
         background: '#ffffff',
         lineColor: '#000000',
       });
+      // Ensure SVG stretches crisply to exact container width & height without squishing bars
+      svgRef.current.setAttribute('preserveAspectRatio', 'none');
     } catch {
       // handled by validation state
     }
@@ -115,7 +117,8 @@ function BarcodeSvg({ value, format, widthMm, heightMm, displayValue = false }) 
   return (
     <svg
       ref={svgRef}
-      style={{ width: '100%', maxWidth: '100%', height: 'auto', display: 'block' }}
+      className="lbl-barcode-svg"
+      style={{ width: '100%', height: '100%', display: 'block' }}
     />
   );
 }
@@ -252,14 +255,22 @@ function CreateLabel() {
         const codeVal = String(li.code || li.itemCode || '').trim();
         const master = itemsByCode.get(codeVal.toLowerCase()) || null;
         const supplierCodeVal = String(
-          master?.supplierCode || master?.suppCode || grn.supplierCode || ''
+          grn.supplierCode || master?.supplierCode || master?.suppCode || ''
         ).trim();
         const sellingPriceVal = Number(
-          master?.sellingPrice ?? master?.finalSellingPrice ?? li.sellingPrice ?? li.unitPrice ?? 0
+          (Number(li.sellingPrice) > 0 ? li.sellingPrice : null) ??
+          master?.sellingPrice ??
+          master?.finalSellingPrice ??
+          li.unitPrice ??
+          0
         );
-        const discountVal = Number(
-          master?.discountPercentage ?? li.discount ?? li.discountPercentage ?? 0
-        );
+        const rawGrnDiscount =
+          li.discount !== undefined && li.discount !== null && li.discount !== ''
+            ? li.discount
+            : li.discountPercentage !== undefined && li.discountPercentage !== null && li.discountPercentage !== ''
+              ? li.discountPercentage
+              : master?.discountPercentage ?? 0;
+        const discountVal = Number(rawGrnDiscount) || 0;
         const purchasePriceVal = Number(
           li.unitPrice ?? li.purchasePrice ?? master?.costPrice ?? master?.lastGrnPrice ?? 0
         );
@@ -270,7 +281,7 @@ function CreateLabel() {
           rowKey: `${codeVal}-${idx}`,
           selected: true,
           code: codeVal,
-          barcode: String(master?.barcode || master?.barCode || codeVal).trim(),
+          barcode: String(codeVal || master?.barcode || master?.barCode || '').trim(),
           description: li.description || master?.description || '',
           grnQty: Number(li.quantity ?? li.receivedQuantity ?? 0) || 0,
           grnDate: grnDateStr,
@@ -391,13 +402,15 @@ function CreateLabel() {
           </div>
         </div>
 
-        {/* Bottom Row: 4. Selling Price (left) + 5. GRN Date (center) + 6b. Discount % (right) */}
+        {/* Bottom Row: 4. Selling Price (left) + 5. GRN Date (next to selling price) + 6b. Discount % (right) */}
         <div className="lbl-4x3-bottom-row">
-          <div className="lbl-4x3-selling">
-            {showSellingPrice ? sellingSecret : ''}
-          </div>
-          <div className="lbl-4x3-date">
-            {showGrnDate ? grnDate || '' : ''}
+          <div className="lbl-4x3-bottom-left">
+            <span className="lbl-4x3-selling">
+              {showSellingPrice ? sellingSecret : ''}
+            </span>
+            <span className="lbl-4x3-date">
+              {showGrnDate ? grnDate || '' : ''}
+            </span>
           </div>
           <div className="lbl-4x3-discount">
             {showDiscount ? discountSecret : ''}
@@ -506,7 +519,8 @@ function CreateLabel() {
       // use local item fallback
     }
 
-    const barcodeVal = String(item.barcode || item.barCode || item.code || '').trim();
+    // Encode Part Number (item.code) in barcode by default ("2. Part No Barcode")
+    const barcodeVal = String(item.code || item.barcode || item.barCode || '').trim();
     const supplierCodeVal = String(item.supplierCode || item.suppCode || '').trim();
     const discountVal = Number(item.discountPercentage ?? 0);
     const purchasePriceVal = Number(item.costPrice ?? item.lastGrnPrice ?? item.averageCost ?? 0);
@@ -988,10 +1002,23 @@ function CreateLabel() {
                     <>
                       <div
                         className="lbl-a4-preview-page"
-                        style={{ gridTemplateColumns: `repeat(${activeA4Grid.cols}, minmax(0, 1fr))` }}
+                        style={{
+                          gridTemplateColumns: activeA4Grid.widthMm
+                            ? `repeat(${activeA4Grid.cols}, ${activeA4Grid.widthMm}mm)`
+                            : `repeat(${activeA4Grid.cols}, minmax(0, 1fr))`,
+                          justifyContent: activeA4Grid.widthMm ? 'center' : 'stretch',
+                        }}
                       >
                         {expandedGrnLabels.slice(0, 60).map((it, idx) => (
-                          <div key={`${it.rowKey}-${idx}`} className="lbl-a4-label-cell">
+                          <div
+                            key={`${it.rowKey}-${idx}`}
+                            className="lbl-a4-label-cell"
+                            style={
+                              activeA4Grid.widthMm
+                                ? { width: `${activeA4Grid.widthMm}mm`, height: `${activeA4Grid.heightMm}mm` }
+                                : { minHeight: `${activeA4Grid.heightMm}mm` }
+                            }
+                          >
                             {renderGrnLabelContent(it)}
                           </div>
                         ))}
@@ -1019,13 +1046,21 @@ function CreateLabel() {
       {labelMode === 'grn' && expandedGrnLabels.length > 0 && (
         <div
           className="lbl-a4-print-sheet"
-          style={{ gridTemplateColumns: `repeat(${activeA4Grid.cols}, minmax(0, 1fr))` }}
+          style={{
+            gridTemplateColumns: activeA4Grid.widthMm
+              ? `repeat(${activeA4Grid.cols}, ${activeA4Grid.widthMm}mm)`
+              : `repeat(${activeA4Grid.cols}, minmax(0, 1fr))`,
+            justifyContent: activeA4Grid.widthMm ? 'center' : 'stretch',
+          }}
         >
           {expandedGrnLabels.map((it, idx) => (
             <div
               key={`${it.rowKey}-p-${idx}`}
               className="lbl-a4-print-cell"
-              style={{ height: `${activeA4Grid.heightMm}mm` }}
+              style={{
+                width: activeA4Grid.widthMm ? `${activeA4Grid.widthMm}mm` : undefined,
+                height: `${activeA4Grid.heightMm}mm`,
+              }}
             >
               {renderGrnLabelContent(it)}
             </div>
