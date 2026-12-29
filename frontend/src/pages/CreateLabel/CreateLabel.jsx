@@ -7,15 +7,17 @@ import { encodeMotherland, encodeMotherlandNumber } from '../../utils/motherland
 import './CreateLabel.css';
 
 const LABEL_SIZE_PRESETS = [
-  { id: '38x25', label: '38mm × 25mm (Standard Thermal)', width: 38, height: 25 },
+  { id: '40x30', label: '40mm × 30mm (4cm × 3cm Standard)', width: 40, height: 30 },
+  { id: '38x25', label: '38mm × 25mm (Small Thermal)', width: 38, height: 25 },
   { id: '50x25', label: '50mm × 25mm (Medium Thermal)', width: 50, height: 25 },
   { id: '50x30', label: '50mm × 30mm (Retail Sticker)', width: 50, height: 30 },
   { id: '60x40', label: '60mm × 40mm (Shelf / Box Label)', width: 60, height: 40 },
   { id: '70x35', label: '70mm × 35mm (Wide Shelf Label)', width: 70, height: 35 },
-  { id: 'custom', label: 'Custom Dimensions (mm)', width: 50, height: 30 },
+  { id: 'custom', label: 'Custom Dimensions (mm)', width: 40, height: 30 },
 ];
 
 const A4_GRID_PRESETS = [
+  { id: '4x9', label: 'A4 — 4 Columns × 9 Rows (4cm × 3cm, 36 labels/page)', cols: 4, widthMm: 40, heightMm: 30 },
   { id: '3x10', label: 'A4 — 3 Columns × 10 Rows (30 labels/page)', cols: 3, heightMm: 26 },
   { id: '3x8', label: 'A4 — 3 Columns × 8 Rows (24 labels/page)', cols: 3, heightMm: 33 },
   { id: '4x10', label: 'A4 — 4 Columns × 10 Rows (40 labels/page)', cols: 4, heightMm: 26 },
@@ -24,6 +26,22 @@ const A4_GRID_PRESETS = [
 
 const fmtMoney = (n) =>
   Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Format a date string or Date object as DD/MM/YYYY for label printing (e.g. 24/12/2026)
+ */
+const fmtLabelDate = (rawDate) => {
+  if (!rawDate) return '';
+  if (typeof rawDate === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(rawDate.trim())) {
+    return rawDate.trim();
+  }
+  const d = new Date(rawDate);
+  if (Number.isNaN(d.getTime())) return String(rawDate).trim();
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+};
 
 /**
  * Validate barcode value against selected format (CODE128 or EAN13).
@@ -69,35 +87,35 @@ export function validateBarcodeValue(value, format) {
 /**
  * SVG Barcode renderer powered by JsBarcode
  */
-function BarcodeSvg({ value, format, widthMm, heightMm }) {
+function BarcodeSvg({ value, format, widthMm, heightMm, displayValue = false }) {
   const svgRef = useRef(null);
 
   useEffect(() => {
     if (!svgRef.current || !value) return;
     try {
-      const barHeight = Math.max(20, Math.min(48, Math.round(heightMm * 1.05)));
-      const barWidth = widthMm <= 40 ? 1.2 : widthMm <= 55 ? 1.45 : 1.7;
-      const fontSize = widthMm <= 40 ? 9 : 11;
+      const barHeight = Math.max(18, Math.min(34, Math.round(heightMm * 0.9)));
+      const barWidth = widthMm <= 42 ? 1.05 : widthMm <= 55 ? 1.3 : 1.55;
+      const fontSize = widthMm <= 42 ? 8 : 10;
 
       JsBarcode(svgRef.current, value, {
         format: format === 'EAN13' ? 'EAN13' : 'CODE128',
         width: barWidth,
         height: barHeight,
-        displayValue: true,
+        displayValue,
         fontSize,
-        margin: 1,
+        margin: 0,
         background: '#ffffff',
         lineColor: '#000000',
       });
     } catch {
       // handled by validation state
     }
-  }, [value, format, widthMm, heightMm]);
+  }, [value, format, widthMm, heightMm, displayValue]);
 
   return (
     <svg
       ref={svgRef}
-      style={{ maxWidth: '100%', height: 'auto', display: 'block' }}
+      style={{ width: '100%', maxWidth: '100%', height: 'auto', display: 'block' }}
     />
   );
 }
@@ -123,14 +141,14 @@ function CreateLabel() {
   const [selectedGrnInfo, setSelectedGrnInfo] = useState(null);
   const [grnItems, setGrnItems] = useState([]);
   const [grnLoading, setGrnLoading] = useState(false);
-  const [a4GridPreset, setA4GridPreset] = useState('3x10');
+  const [a4GridPreset, setA4GridPreset] = useState('4x9');
 
   // Selected Item (read-only from Item Master)
   const [selectedItem, setSelectedItem] = useState(null);
 
   // Label Settings
-  const [sizePreset, setSizePreset] = useState('50x30');
-  const [customWidth, setCustomWidth] = useState('50');
+  const [sizePreset, setSizePreset] = useState('40x30');
+  const [customWidth, setCustomWidth] = useState('40');
   const [customHeight, setCustomHeight] = useState('30');
   const [copies, setCopies] = useState('1');
   const [barcodeType, setBarcodeType] = useState('CODE128');
@@ -140,6 +158,7 @@ function CreateLabel() {
   const [showDescription, setShowDescription] = useState(true);
   const [showSupplierCode, setShowSupplierCode] = useState(true);
   const [showSellingPrice, setShowSellingPrice] = useState(true);
+  const [showGrnDate, setShowGrnDate] = useState(true);
   const [showDiscount, setShowDiscount] = useState(true);
   const [showPurchasePrice, setShowPurchasePrice] = useState(true);
 
@@ -245,6 +264,7 @@ function CreateLabel() {
           li.unitPrice ?? li.purchasePrice ?? master?.costPrice ?? master?.lastGrnPrice ?? 0
         );
         const qtyVal = Math.max(1, Math.round(Number(li.quantity ?? li.receivedQuantity ?? 1) || 1));
+        const grnDateStr = fmtLabelDate(grn.date || master?.lastGrnDate || new Date());
 
         return {
           rowKey: `${codeVal}-${idx}`,
@@ -253,6 +273,7 @@ function CreateLabel() {
           barcode: String(master?.barcode || master?.barCode || codeVal).trim(),
           description: li.description || master?.description || '',
           grnQty: Number(li.quantity ?? li.receivedQuantity ?? 0) || 0,
+          grnDate: grnDateStr,
           labelCount: String(qtyVal),
           supplierCode: supplierCodeVal,
           sellingPrice: sellingPriceVal,
@@ -323,15 +344,71 @@ function CreateLabel() {
     setNotification(null);
   };
 
-  const renderGrnLabelContent = (it) => {
-    const secretParts = [
-      showSupplierCode ? it.secretSupplierCode : null,
-      showSellingPrice ? it.secretSellingPrice : null,
-      showDiscount ? it.secretDiscount : null,
-      showPurchasePrice ? it.secretPurchasePrice : null,
-    ].filter((v) => v !== null && v !== '');
+  const renderStructuredLabel = ({
+    description,
+    barcodeValue,
+    resolvedFormat,
+    code,
+    supplierSecret,
+    sellingSecret,
+    grnDate,
+    purchaseSecret,
+    discountSecret,
+    widthMm,
+    heightMm,
+  }) => {
+    const isCompact = widthMm <= 42;
+    return (
+      <div className={`lbl-4x3-layout ${isCompact ? 'compact' : ''}`}>
+        {/* 1. Part Description (top, left-aligned, up to 2 lines) */}
+        {showDescription && (
+          <div className="lbl-4x3-desc" title={description}>
+            {description}
+          </div>
+        )}
 
-    const cellWidthMm = activeA4Grid.cols === 4 ? 46 : activeA4Grid.cols === 2 ? 94 : 62;
+        {/* Middle Row: 2. Part No Barcode (left) + 7. Supplier Code (right) */}
+        <div className="lbl-4x3-mid-row">
+          <div className="lbl-4x3-barcode-wrap">
+            <BarcodeSvg
+              value={barcodeValue}
+              format={resolvedFormat}
+              widthMm={Math.round(widthMm * 0.72)}
+              heightMm={Math.max(14, Math.round(heightMm * 0.42))}
+              displayValue={false}
+            />
+          </div>
+          {showSupplierCode && (
+            <div className="lbl-4x3-supplier">{supplierSecret || ''}</div>
+          )}
+        </div>
+
+        {/* Lower Row: 3. Part Number (left) + 6a. Purchasing Price (right) */}
+        <div className="lbl-4x3-code-row">
+          <div className="lbl-4x3-partno">{showCode ? code : ''}</div>
+          <div className="lbl-4x3-purchase">
+            {showPurchasePrice ? purchaseSecret : ''}
+          </div>
+        </div>
+
+        {/* Bottom Row: 4. Selling Price (left) + 5. GRN Date (center) + 6b. Discount % (right) */}
+        <div className="lbl-4x3-bottom-row">
+          <div className="lbl-4x3-selling">
+            {showSellingPrice ? sellingSecret : ''}
+          </div>
+          <div className="lbl-4x3-date">
+            {showGrnDate ? grnDate || '' : ''}
+          </div>
+          <div className="lbl-4x3-discount">
+            {showDiscount ? discountSecret : ''}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderGrnLabelContent = (it) => {
+    const cellWidthMm = activeA4Grid.widthMm || (activeA4Grid.cols === 4 ? 40 : activeA4Grid.cols === 2 ? 94 : 62);
     let resolvedValue = it.code;
     let resolvedFormat = barcodeType;
     if (barcodeType === 'EAN13') {
@@ -344,31 +421,19 @@ function CreateLabel() {
       }
     }
 
-    return (
-      <>
-        {showDescription && (
-          <div className="lbl-sticker-desc" style={{ fontSize: activeA4Grid.cols === 4 ? '7px' : '8.2px' }}>
-            {it.description}
-          </div>
-        )}
-        <BarcodeSvg
-          value={resolvedValue}
-          format={resolvedFormat}
-          widthMm={cellWidthMm}
-          heightMm={activeA4Grid.heightMm - 7}
-        />
-        {secretParts.length > 0 && (
-          <div className="lbl-sticker-secrets" style={{ fontSize: activeA4Grid.cols === 4 ? '6.5px' : '7.5px' }}>
-            {secretParts.join(' / ')}
-          </div>
-        )}
-        {showCode && (
-          <div className="lbl-sticker-code" style={{ fontSize: activeA4Grid.cols === 4 ? '6.8px' : '7.8px' }}>
-            {it.code}
-          </div>
-        )}
-      </>
-    );
+    return renderStructuredLabel({
+      description: it.description,
+      barcodeValue: resolvedValue,
+      resolvedFormat,
+      code: it.code,
+      supplierSecret: it.secretSupplierCode,
+      sellingSecret: it.secretSellingPrice,
+      grnDate: it.grnDate,
+      purchaseSecret: it.secretPurchasePrice,
+      discountSecret: it.secretDiscount,
+      widthMm: cellWidthMm,
+      heightMm: activeA4Grid.heightMm,
+    });
   };
 
   useEffect(() => {
@@ -446,6 +511,7 @@ function CreateLabel() {
     const discountVal = Number(item.discountPercentage ?? 0);
     const purchasePriceVal = Number(item.costPrice ?? item.lastGrnPrice ?? item.averageCost ?? 0);
     const sellingPriceVal = Number(item.sellingPrice ?? item.finalSellingPrice ?? 0);
+    const grnDateStr = fmtLabelDate(item.lastGrnDate || new Date());
 
     setSelectedItem({
       code: item.code || '',
@@ -455,6 +521,7 @@ function CreateLabel() {
       discount: discountVal,
       purchasePrice: purchasePriceVal,
       sellingPrice: sellingPriceVal,
+      grnDate: grnDateStr,
       location: item.location || item.rackBin || 'Main Store',
       // Pre-computed MOTHERLAND secret-coded strings
       secretSupplierCode: supplierCodeVal ? encodeMotherland(supplierCodeVal) : '-',
@@ -573,11 +640,12 @@ function CreateLabel() {
     setSearchCode('');
     setCopies('1');
     setBarcodeType('CODE128');
-    setSizePreset('50x30');
+    setSizePreset('40x30');
     setShowCode(true);
     setShowDescription(true);
     setShowSupplierCode(true);
     setShowSellingPrice(true);
+    setShowGrnDate(true);
     setShowDiscount(true);
     setShowPurchasePrice(true);
     setPreviewGenerated(false);
@@ -585,44 +653,20 @@ function CreateLabel() {
     setTimeout(() => codeInputRef.current?.focus(), 40);
   };
 
-  const descFontSize = activeDimensions.width <= 40 ? '8px' : '9.5px';
-  const metaFontSize = activeDimensions.width <= 40 ? '7px' : '8.2px';
-  const codeFontSize = activeDimensions.width <= 40 ? '7.5px' : '8.5px';
-
-  const renderLabelCardContent = () => {
-    const secretParts = [
-      showSupplierCode ? selectedItem.secretSupplierCode : null,
-      showSellingPrice ? selectedItem.secretSellingPrice : null,
-      showDiscount ? selectedItem.secretDiscount : null,
-      showPurchasePrice ? selectedItem.secretPurchasePrice : null,
-    ].filter((v) => v !== null && v !== '');
-
-    return (
-      <>
-        {showDescription && (
-          <div className="lbl-sticker-desc" style={{ fontSize: descFontSize }}>
-            {selectedItem.description}
-          </div>
-        )}
-        <BarcodeSvg
-          value={barcodeValidation.value}
-          format={barcodeType}
-          widthMm={activeDimensions.width}
-          heightMm={Math.max(18, activeDimensions.height - 9)}
-        />
-        {secretParts.length > 0 && (
-          <div className="lbl-sticker-secrets" style={{ fontSize: metaFontSize }}>
-            {secretParts.join(' / ')}
-          </div>
-        )}
-        {showCode && (
-          <div className="lbl-sticker-code" style={{ fontSize: codeFontSize }}>
-            {selectedItem.code}
-          </div>
-        )}
-      </>
-    );
-  };
+  const renderLabelCardContent = () =>
+    renderStructuredLabel({
+      description: selectedItem.description,
+      barcodeValue: barcodeValidation.value,
+      resolvedFormat: barcodeType,
+      code: selectedItem.code,
+      supplierSecret: selectedItem.secretSupplierCode,
+      sellingSecret: selectedItem.secretSellingPrice,
+      grnDate: selectedItem.grnDate,
+      purchaseSecret: selectedItem.secretPurchasePrice,
+      discountSecret: selectedItem.secretDiscount,
+      widthMm: activeDimensions.width,
+      heightMm: activeDimensions.height,
+    });
 
   return (
     <div className="lbl-window-wrapper">
@@ -803,6 +847,10 @@ function CreateLabel() {
                     <label className="lbl-checkbox-label">
                       <input type="checkbox" checked={showSellingPrice} onChange={(e) => setShowSellingPrice(e.target.checked)} />
                       Selling Price (Secret)
+                    </label>
+                    <label className="lbl-checkbox-label">
+                      <input type="checkbox" checked={showGrnDate} onChange={(e) => setShowGrnDate(e.target.checked)} />
+                      GRN Date
                     </label>
                     <label className="lbl-checkbox-label">
                       <input type="checkbox" checked={showDiscount} onChange={(e) => setShowDiscount(e.target.checked)} />
@@ -1243,6 +1291,14 @@ function CreateLabel() {
                       onChange={(e) => setShowSellingPrice(e.target.checked)}
                     />
                     Selling Price (Secret)
+                  </label>
+                  <label className="lbl-checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={showGrnDate}
+                      onChange={(e) => setShowGrnDate(e.target.checked)}
+                    />
+                    GRN Date
                   </label>
                   <label className="lbl-checkbox-label">
                     <input
