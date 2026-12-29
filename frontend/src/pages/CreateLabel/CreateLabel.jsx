@@ -7,13 +7,24 @@ import { encodeMotherland, encodeMotherlandNumber } from '../../utils/motherland
 import './CreateLabel.css';
 
 const LABEL_SIZE_PRESETS = [
+  { id: '40x30', label: '40mm × 30mm (4cm × 3cm Landscape)', width: 40, height: 30 },
   { id: '38x25', label: '38mm × 25mm (Standard Thermal)', width: 38, height: 25 },
   { id: '50x25', label: '50mm × 25mm (Medium Thermal)', width: 50, height: 25 },
   { id: '50x30', label: '50mm × 30mm (Retail Sticker)', width: 50, height: 30 },
   { id: '60x40', label: '60mm × 40mm (Shelf / Box Label)', width: 60, height: 40 },
   { id: '70x35', label: '70mm × 35mm (Wide Shelf Label)', width: 70, height: 35 },
-  { id: 'custom', label: 'Custom Dimensions (mm)', width: 50, height: 30 },
+  { id: 'custom', label: 'Custom Dimensions (mm)', width: 40, height: 30 },
 ];
+
+const formatGrnDate = (raw) => {
+  if (!raw) return 'N/A';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return 'N/A';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yy = String(d.getFullYear()).slice(-2);
+  return `${dd}/${mm}/${yy}`;
+};
 
 const A4_GRID_PRESETS = [
   { id: '3x10', label: 'A4 — 3 Columns × 10 Rows (30 labels/page)', cols: 3, heightMm: 26 },
@@ -69,35 +80,37 @@ export function validateBarcodeValue(value, format) {
 /**
  * SVG Barcode renderer powered by JsBarcode
  */
-function BarcodeSvg({ value, format, widthMm, heightMm }) {
+function BarcodeSvg({ value, format, widthMm, heightMm, displayValue = true }) {
   const svgRef = useRef(null);
 
   useEffect(() => {
     if (!svgRef.current || !value) return;
     try {
-      const barHeight = Math.max(20, Math.min(48, Math.round(heightMm * 1.05)));
-      const barWidth = widthMm <= 40 ? 1.2 : widthMm <= 55 ? 1.45 : 1.7;
+      const barHeight = displayValue
+        ? Math.max(20, Math.min(48, Math.round(heightMm * 1.05)))
+        : Math.max(22, Math.min(44, Math.round(heightMm * 2.1)));
+      const barWidth = widthMm <= 42 ? 1.15 : widthMm <= 55 ? 1.4 : 1.65;
       const fontSize = widthMm <= 40 ? 9 : 11;
 
       JsBarcode(svgRef.current, value, {
         format: format === 'EAN13' ? 'EAN13' : 'CODE128',
         width: barWidth,
         height: barHeight,
-        displayValue: true,
+        displayValue,
         fontSize,
-        margin: 1,
+        margin: 0,
         background: '#ffffff',
         lineColor: '#000000',
       });
     } catch {
       // handled by validation state
     }
-  }, [value, format, widthMm, heightMm]);
+  }, [value, format, widthMm, heightMm, displayValue]);
 
   return (
     <svg
       ref={svgRef}
-      style={{ maxWidth: '100%', height: 'auto', display: 'block' }}
+      style={{ maxWidth: '100%', maxHeight: '100%', height: 'auto', display: 'block' }}
     />
   );
 }
@@ -105,8 +118,8 @@ function BarcodeSvg({ value, format, widthMm, heightMm }) {
 function CreateLabel() {
   const navigate = useNavigate();
 
-  // Mode: 'grn' (A4 Sheet from GRN) or 'single' (Single Item)
-  const [labelMode, setLabelMode] = useState('grn');
+  // Mode: 'single' (40mm x 30mm Product Label) or 'grn' (A4 Sheet from GRN)
+  const [labelMode, setLabelMode] = useState('single');
 
   // Master Data
   const [itemsList, setItemsList] = useState([]);
@@ -129,8 +142,8 @@ function CreateLabel() {
   const [selectedItem, setSelectedItem] = useState(null);
 
   // Label Settings
-  const [sizePreset, setSizePreset] = useState('50x30');
-  const [customWidth, setCustomWidth] = useState('50');
+  const [sizePreset, setSizePreset] = useState('40x30');
+  const [customWidth, setCustomWidth] = useState('40');
   const [customHeight, setCustomHeight] = useState('30');
   const [copies, setCopies] = useState('1');
   const [barcodeType, setBarcodeType] = useState('CODE128');
@@ -138,6 +151,7 @@ function CreateLabel() {
   // Display Options
   const [showCode, setShowCode] = useState(true);
   const [showDescription, setShowDescription] = useState(true);
+  const [showGrnDate, setShowGrnDate] = useState(true);
   const [showSupplierCode, setShowSupplierCode] = useState(true);
   const [showSellingPrice, setShowSellingPrice] = useState(true);
   const [showDiscount, setShowDiscount] = useState(true);
@@ -432,37 +446,60 @@ function CreateLabel() {
   const selectItem = async (rawItem) => {
     if (!rawItem) return;
     let item = rawItem;
-    try {
-      const res = await api.get(`/items/${encodeURIComponent(rawItem.code)}?silent=true`);
-      if (res.data?.success && res.data?.data) {
-        item = res.data.data;
-      }
-    } catch {
-      // use local item fallback
+    let latestGrn = null;
+
+    const [itemRes, grnHistRes] = await Promise.allSettled([
+      api.get(`/items/${encodeURIComponent(rawItem.code)}?silent=true`),
+      api.get(`/grns/item-history/${encodeURIComponent(rawItem.code)}`),
+    ]);
+
+    if (itemRes.status === 'fulfilled' && itemRes.value.data?.success && itemRes.value.data?.data) {
+      item = itemRes.value.data.data;
     }
 
-    const barcodeVal = String(item.barcode || item.barCode || item.code || '').trim();
-    const supplierCodeVal = String(item.supplierCode || item.suppCode || '').trim();
-    const discountVal = Number(item.discountPercentage ?? 0);
-    const purchasePriceVal = Number(item.costPrice ?? item.lastGrnPrice ?? item.averageCost ?? 0);
+    if (grnHistRes.status === 'fulfilled' && grnHistRes.value.data?.success) {
+      const historyList = grnHistRes.value.data.data || grnHistRes.value.data.history || [];
+      if (Array.isArray(historyList) && historyList.length > 0) {
+        latestGrn = historyList[0];
+      } else if (grnHistRes.value.data.latestRecord) {
+        latestGrn = grnHistRes.value.data.latestRecord;
+      }
+    }
+
+    // Barcode strictly encodes actual Item Code (Part Number)
+    const partNumber = String(item.code || '').trim();
+    const hasGrn = Boolean(latestGrn);
+    const grnDateFormatted = hasGrn ? formatGrnDate(latestGrn.date) : 'N/A';
+    const grnNumberVal = hasGrn ? String(latestGrn.grnNumber || '') : 'N/A';
+
+    const supplierCodeVal = String(
+      (hasGrn && latestGrn.supplierCode) || item.supplierCode || item.suppCode || ''
+    ).trim();
     const sellingPriceVal = Number(item.sellingPrice ?? item.finalSellingPrice ?? 0);
+    const hasPurchasePrice = hasGrn && latestGrn.purchasePrice !== undefined && latestGrn.purchasePrice !== null;
+    const purchasePriceVal = hasPurchasePrice ? Number(latestGrn.purchasePrice) : null;
+    const hasDiscount = hasGrn && latestGrn.discount !== undefined && latestGrn.discount !== null;
+    const discountVal = hasDiscount ? Number(latestGrn.discount) : null;
 
     setSelectedItem({
-      code: item.code || '',
+      code: partNumber,
       description: item.description || '',
-      barcode: barcodeVal,
+      barcode: partNumber,
       supplierCode: supplierCodeVal,
+      grnDate: grnDateFormatted,
+      grnNumber: grnNumberVal,
+      hasGrn,
       discount: discountVal,
       purchasePrice: purchasePriceVal,
       sellingPrice: sellingPriceVal,
       location: item.location || item.rackBin || 'Main Store',
-      // Pre-computed MOTHERLAND secret-coded strings
-      secretSupplierCode: supplierCodeVal ? encodeMotherland(supplierCodeVal) : '-',
+      // Pre-computed MOTHERLAND secret-coded strings (GRN Date & Part Number stay normal)
+      secretSupplierCode: supplierCodeVal ? encodeMotherland(supplierCodeVal) : 'N/A',
       secretSellingPrice: encodeMotherlandNumber(sellingPriceVal),
-      secretDiscount: encodeMotherlandNumber(discountVal),
-      secretPurchasePrice: encodeMotherlandNumber(purchasePriceVal),
+      secretDiscount: hasDiscount ? encodeMotherlandNumber(discountVal) : 'N/A',
+      secretPurchasePrice: hasPurchasePrice ? encodeMotherlandNumber(purchasePriceVal) : 'N/A',
     });
-    setSearchCode(item.code || '');
+    setSearchCode(partNumber);
     setSuggestionsOpen(false);
     setNotification(null);
     setPreviewGenerated(true);
@@ -563,8 +600,26 @@ function CreateLabel() {
     }
     setPreviewGenerated(true);
     setNotification(null);
-    setTimeout(() => {
-      window.print();
+    setTimeout(async () => {
+      try {
+        if (typeof window.electronAPI?.print === 'function') {
+          const res = await window.electronAPI.print({
+            silent: false,
+            printBackground: true,
+            margins: { marginType: 'none' },
+          });
+          if (res && res.success === false) {
+            setNotification({
+              type: 'error',
+              message: res.failureReason || 'Printer returned an error. Please check the label printer.',
+            });
+          }
+        } else {
+          window.print();
+        }
+      } catch (err) {
+        setNotification({ type: 'error', message: err?.message || 'Failed to print labels.' });
+      }
     }, 120);
   };
 
@@ -573,9 +628,10 @@ function CreateLabel() {
     setSearchCode('');
     setCopies('1');
     setBarcodeType('CODE128');
-    setSizePreset('50x30');
+    setSizePreset('40x30');
     setShowCode(true);
     setShowDescription(true);
+    setShowGrnDate(true);
     setShowSupplierCode(true);
     setShowSellingPrice(true);
     setShowDiscount(true);
@@ -585,42 +641,48 @@ function CreateLabel() {
     setTimeout(() => codeInputRef.current?.focus(), 40);
   };
 
-  const descFontSize = activeDimensions.width <= 40 ? '8px' : '9.5px';
-  const metaFontSize = activeDimensions.width <= 40 ? '7px' : '8.2px';
-  const codeFontSize = activeDimensions.width <= 40 ? '7.5px' : '8.5px';
-
   const renderLabelCardContent = () => {
-    const secretParts = [
-      showSupplierCode ? selectedItem.secretSupplierCode : null,
-      showSellingPrice ? selectedItem.secretSellingPrice : null,
-      showDiscount ? selectedItem.secretDiscount : null,
-      showPurchasePrice ? selectedItem.secretPurchasePrice : null,
-    ].filter((v) => v !== null && v !== '');
+    const purDiscParts = [];
+    if (showPurchasePrice) purDiscParts.push(selectedItem.secretPurchasePrice);
+    if (showDiscount) purDiscParts.push(`${selectedItem.secretDiscount}${selectedItem.secretDiscount !== 'N/A' ? '%' : ''}`);
 
     return (
-      <>
+      <div className="lbl-4030-card">
+        {/* 1. Top: Part Description (up to 2 lines, no overlap) */}
         {showDescription && (
-          <div className="lbl-sticker-desc" style={{ fontSize: descFontSize }}>
-            {selectedItem.description}
-          </div>
+          <div className="lbl-4030-desc">{selectedItem.description}</div>
         )}
-        <BarcodeSvg
-          value={barcodeValidation.value}
-          format={barcodeType}
-          widthMm={activeDimensions.width}
-          heightMm={Math.max(18, activeDimensions.height - 9)}
-        />
-        {secretParts.length > 0 && (
-          <div className="lbl-sticker-secrets" style={{ fontSize: metaFontSize }}>
-            {secretParts.join(' / ')}
-          </div>
-        )}
+
+        {/* 2. Second: Horizontal scannable barcode encoding actual Part Number */}
+        <div className="lbl-4030-barcode-wrap">
+          <BarcodeSvg
+            value={barcodeValidation.value}
+            format={barcodeType}
+            widthMm={activeDimensions.width}
+            heightMm={Math.max(10, activeDimensions.height - 16)}
+            displayValue={false}
+          />
+        </div>
+
+        {/* 3. Third: Actual Part Number below barcode */}
         {showCode && (
-          <div className="lbl-sticker-code" style={{ fontSize: codeFontSize }}>
-            {selectedItem.code}
-          </div>
+          <div className="lbl-4030-partno">{selectedItem.code}</div>
         )}
-      </>
+
+        {/* 4. Bottom: Left=Selling Price, Middle=GRN Date, Right=Purchasing Price/Disc% + Supplier Code */}
+        <div className="lbl-4030-bottom">
+          <div className="lbl-4030-col-left">
+            {showSellingPrice ? selectedItem.secretSellingPrice : ''}
+          </div>
+          <div className="lbl-4030-col-mid">
+            {showGrnDate ? (selectedItem.grnDate || 'N/A') : ''}
+          </div>
+          <div className="lbl-4030-col-right">
+            {purDiscParts.length > 0 && <span>{purDiscParts.join(' ')}</span>}
+            {showSupplierCode && <span>{selectedItem.secretSupplierCode}</span>}
+          </div>
+        </div>
+      </div>
     );
   };
 
@@ -664,6 +726,16 @@ function CreateLabel() {
       <div className="lbl-mode-bar no-print">
         <button
           type="button"
+          className={`lbl-mode-btn ${labelMode === 'single' ? 'active' : ''}`}
+          onClick={() => {
+            setLabelMode('single');
+            setNotification(null);
+          }}
+        >
+          Product Label (40mm × 30mm)
+        </button>
+        <button
+          type="button"
           className={`lbl-mode-btn ${labelMode === 'grn' ? 'active' : ''}`}
           onClick={() => {
             setLabelMode('grn');
@@ -671,16 +743,6 @@ function CreateLabel() {
           }}
         >
           GRN → A4 Barcode Sheet
-        </button>
-        <button
-          type="button"
-          className={`lbl-mode-btn ${labelMode === 'single' ? 'active' : ''}`}
-          onClick={() => {
-            setLabelMode('single');
-            setNotification(null);
-          }}
-        >
-          Single Item Label
         </button>
       </div>
 
@@ -1134,6 +1196,29 @@ function CreateLabel() {
                   />
                 </div>
               </div>
+
+              <div className="lbl-grid-2">
+                <div className="lbl-field">
+                  <label>Latest GRN Date</label>
+                  <input
+                    type="text"
+                    className="lbl-input"
+                    value={selectedItem ? selectedItem.grnDate : ''}
+                    readOnly
+                    placeholder="N/A if no GRN history"
+                  />
+                </div>
+                <div className="lbl-field">
+                  <label>Latest GRN No</label>
+                  <input
+                    type="text"
+                    className="lbl-input"
+                    value={selectedItem ? selectedItem.grnNumber : ''}
+                    readOnly
+                    placeholder="N/A if no GRN history"
+                  />
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1227,6 +1312,14 @@ function CreateLabel() {
                       onChange={(e) => setShowDescription(e.target.checked)}
                     />
                     Description
+                  </label>
+                  <label className="lbl-checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={showGrnDate}
+                      onChange={(e) => setShowGrnDate(e.target.checked)}
+                    />
+                    GRN Date
                   </label>
                   <label className="lbl-checkbox-label">
                     <input

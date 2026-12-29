@@ -668,6 +668,18 @@
 }
 
 @media print {
+  .csx-popup-overlay,
+  .csx-popup-overlay *,
+  .csx-popup-window,
+  .csx-popup-window *,
+  .settlement-page-wrapper.csx-modal-mode,
+  .settlement-page-wrapper.csx-modal-mode *,
+  .csx-modal-overlay,
+  .csx-modal-overlay * {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
   body:has(.settlement-page-wrapper:not(.csx-modal-mode)) * {
     visibility: hidden;
   }

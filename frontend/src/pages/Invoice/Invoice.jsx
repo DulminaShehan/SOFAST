@@ -3919,14 +3919,26 @@ function Invoice() {
 
         <div className="thermal-receipt-dashed"></div>
 
-        {/* Line Items (Two-row layout per item) */}
+        {/* Line Items (Two-row layout per item; fully returned items are hidden on printed bill) */}
         <div className="thermal-receipt-items">
-          {sortedPrintLineItems.length === 0 ? (
-            <div style={{ textAlign: 'center', color: '#555', fontStyle: 'italic', padding: '3px 0' }}>
-              No line items
-            </div>
-          ) : (
-            sortedPrintLineItems.map((item, idx) => {
+          {(() => {
+            const visiblePrintItems = sortedPrintLineItems.filter((item) => {
+              const qty = item.quantity !== undefined && item.quantity !== null && item.quantity !== ''
+                ? Number(item.quantity)
+                : (item.qty !== undefined && item.qty !== null && item.qty !== '' ? Number(item.qty) : 0);
+              const isRet = item.isFullyReturned || (Number(item.returnedQuantity || 0) > 0 && qty === 0);
+              return !isRet;
+            });
+
+            if (visiblePrintItems.length === 0) {
+              return (
+                <div style={{ textAlign: 'center', color: '#555', fontStyle: 'italic', padding: '3px 0' }}>
+                  No line items
+                </div>
+              );
+            }
+
+            return visiblePrintItems.map((item, idx) => {
               const itemQty = item.quantity !== undefined && item.quantity !== null && item.quantity !== ''
                 ? Number(item.quantity)
                 : (item.qty !== undefined && item.qty !== null && item.qty !== '' ? Number(item.qty) : 0);
@@ -3934,32 +3946,25 @@ function Invoice() {
               const itemTotal = parseFloat(item.value !== undefined && item.value !== '' ? item.value : (item.finalPrice !== undefined ? item.finalPrice : itemRate * itemQty)) || 0;
               const grossLine = itemRate * itemQty;
               const lineDisc = Math.max(0, parseFloat((grossLine - itemTotal).toFixed(2)));
-              const loc = String(item.rackBin || item.bin || item.location || '').trim();
-              const hasLoc = loc && loc !== '-' && loc.toLowerCase() !== 'main store';
               const code = String(item.code || item.itemCode || '').trim();
               const desc = String(item.description || item.name || '').trim();
-              const isRet = item.isFullyReturned || (item.returnedQuantity > 0 && itemQty === 0);
 
               // Row 1: [ItemCode] - [ItemDescription]
-              let row1Text = (item.jobType === 'Labour' || item.isService)
+              const row1Text = (item.jobType === 'Labour' || item.isService)
                 ? (desc || 'Delivery Charge')
                 : `${code ? `${code} - ` : ''}${desc}${item.color ? ` (${item.color})` : ''}`;
 
-              if (isRet) {
-                row1Text += ' [RETURNED]';
-              }
-
               return (
-                <div key={idx} className="thermal-item-block" style={{ marginBottom: '3px', opacity: isRet ? 0.75 : 1 }}>
+                <div key={idx} className="thermal-item-block" style={{ marginBottom: '3px' }}>
                   {/* Row 1 */}
-                  <div style={{ fontSize: '11px', fontWeight: 'bold', wordBreak: 'break-word', lineHeight: '1.2', color: isRet ? '#666' : '#000' }}>
+                  <div style={{ fontSize: '11px', fontWeight: 'bold', wordBreak: 'break-word', lineHeight: '1.2', color: '#000' }}>
                     {row1Text}
                   </div>
                   {/* Row 2: [Qty] x [Rate] (Dis: ...) (indented/centered) and [LineAmount] (right-aligned) */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', marginTop: '1px', color: isRet ? '#666' : '#000' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', marginTop: '1px', color: '#000' }}>
                     <span style={{ paddingLeft: '18px' }}>
                       {itemQty.toFixed(2)} &nbsp;&nbsp;x&nbsp;&nbsp; {itemRate.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      {lineDisc > 0 && !isRet && (
+                      {lineDisc > 0 && (
                         <span style={{ marginLeft: '6px', fontSize: '10px', color: '#222' }}>
                           (Dis: {lineDisc.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
                         </span>
@@ -3971,8 +3976,8 @@ function Invoice() {
                   </div>
                 </div>
               );
-            })
-          )}
+            });
+          })()}
         </div>
 
         <div className="thermal-receipt-dashed"></div>
@@ -4141,14 +4146,26 @@ function Invoice() {
               </tr>
             </thead>
             <tbody>
-              {sortedPrintLineItems.length === 0 ? (
-                <tr>
-                  <td colSpan="6" style={{ textAlign: 'center', padding: '16px 0', fontStyle: 'italic' }}>
-                    No line items
-                  </td>
-                </tr>
-              ) : (
-                sortedPrintLineItems.map((item, idx) => {
+              {(() => {
+                const visibleA4Items = sortedPrintLineItems.filter((item) => {
+                  const qty = item.quantity !== undefined && item.quantity !== null && item.quantity !== ''
+                    ? Number(item.quantity)
+                    : (item.qty !== undefined && item.qty !== null && item.qty !== '' ? Number(item.qty) : 0);
+                  const isRet = item.isFullyReturned || (Number(item.returnedQuantity || 0) > 0 && qty === 0);
+                  return !isRet;
+                });
+
+                if (visibleA4Items.length === 0) {
+                  return (
+                    <tr>
+                      <td colSpan="6" style={{ textAlign: 'center', padding: '16px 0', fontStyle: 'italic' }}>
+                        No line items
+                      </td>
+                    </tr>
+                  );
+                }
+
+                return visibleA4Items.map((item, idx) => {
                   const itemQty = item.quantity !== undefined && item.quantity !== null && item.quantity !== ''
                     ? Number(item.quantity)
                     : (item.qty !== undefined && item.qty !== null && item.qty !== '' ? Number(item.qty) : 0);
@@ -4161,21 +4178,19 @@ function Invoice() {
                   const hasLoc = loc && loc !== '-' && loc.toLowerCase() !== 'main store';
                   const code = String(item.code || item.itemCode || '').trim();
                   const desc = String(item.description || item.name || '').trim();
-                  const isRet = item.isFullyReturned || (item.returnedQuantity > 0 && itemQty === 0);
 
                   const locaDisplay = hasLoc ? `${loc} ${code}` : code;
-                  const descDisplay = isRet ? `${desc} [RETURNED]` : desc;
 
                   return (
-                    <tr key={idx} className="a4-tr-item" style={isRet ? { color: '#666' } : {}}>
+                    <tr key={idx} className="a4-tr-item">
                       <td className="a4-td-loca">{locaDisplay}</td>
-                      <td className="a4-td-desc">{descDisplay}</td>
+                      <td className="a4-td-desc">{desc}</td>
                       <td className="a4-td-qty">{itemQty.toFixed(2)}</td>
                       <td className="a4-td-rate">
                         {itemRate.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                       <td className="a4-td-disc">
-                        {lineDisc > 0 && !isRet
+                        {lineDisc > 0
                           ? lineDisc.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
                           : '0.00'}
                       </td>
@@ -4184,8 +4199,8 @@ function Invoice() {
                       </td>
                     </tr>
                   );
-                })
-              )}
+                });
+              })()}
             </tbody>
           </table>
 
@@ -6944,12 +6959,22 @@ function Invoice() {
                 refundMode={Boolean(settlementTarget.refundMode)}
                 refundData={settlementTarget.refundData || null}
                 onClose={() => setSettlementModalOpen(false)}
-                onSettlementSaved={(resData) => {
-                  const invNum = resData?.invoice?.invoiceNumber || settlementTarget.invoiceNumber;
+                onSettlementSaved={async (resData) => {
+                  const savedInv = resData?.invoice || settlementTarget.invoice;
+                  const invNum = savedInv?.invoiceNumber || settlementTarget.invoiceNumber;
+                  setSettlementModalOpen(false);
                   showNotification(
-                    `Settlement saved${invNum ? ` for Invoice #${invNum}` : ''}!`,
+                    `Settlement saved${invNum ? ` for Invoice #${invNum}` : ''}. Printing Bill...`,
                     'success'
                   );
+                  const printRes = await handlePrint(null, {
+                    savedInvoice: savedInv || (invNum ? { invoiceNumber: invNum } : null),
+                    skipAutoSave: true,
+                    openNewAfterPrint: true,
+                  });
+                  if (printRes?.success) {
+                    showNotification('Bill printed successfully. Ready for next invoice.', 'success');
+                  }
                 }}
                 onRefundConfirmed={async (returnBillDoc) => {
                   setSettlementModalOpen(false);
