@@ -5794,13 +5794,14 @@ function Invoice() {
                   <table className="sofast-grid-table">
                     <thead>
                       <tr>
-                        <th style={{ width: '115px' }}>Code</th>
-                        <th>Description</th>
-                        <th style={{ width: '130px' }}>Location</th>
-                        <th style={{ width: '100px', textAlign: 'right' }}>Selling Price</th>
-                        <th style={{ width: '75px', textAlign: 'center' }}>Quantity</th>
-                        <th style={{ width: '75px', textAlign: 'center' }}>Discount</th>
-                        <th style={{ width: '105px', textAlign: 'right' }}>Value</th>
+                        {/* Description kept shorter (about 40%) so the number columns get more room */}
+                        <th style={{ width: '11%' }}>Code</th>
+                        <th style={{ width: '40%' }}>Description</th>
+                        <th style={{ width: '13%' }}>Location</th>
+                        <th style={{ width: '10%', textAlign: 'right' }}>Selling Price</th>
+                        <th style={{ width: '8%', textAlign: 'center' }}>Quantity</th>
+                        <th style={{ width: '8%', textAlign: 'center' }}>Discount</th>
+                        <th style={{ width: '10%', textAlign: 'right' }}>Value</th>
                       </tr>
                     </thead>
                     <tbody>
