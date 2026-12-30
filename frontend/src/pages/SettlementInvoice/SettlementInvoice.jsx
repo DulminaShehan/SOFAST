@@ -730,19 +730,18 @@ function SettlementInvoice({
               <span>Rs. {formatCurrency(invoiceReturnAmount)}</span>
             </div>
           )}
-          <div className="thermal-receipt-total-row">
-            <span>Total Settled:</span>
-            <span style={{ fontWeight: 'bold' }}>Rs. {formatCurrency(previouslyAppliedPayments)}</span>
-          </div>
-          {hasTypedPayment && typedAmount > 0 && (
+          {previouslyAppliedPayments > 0 && (
+            <div className="thermal-receipt-total-row">
+              <span>Paid Before:</span>
+              <span style={{ fontWeight: 'bold' }}>Rs. {formatCurrency(previouslyAppliedPayments)}</span>
+            </div>
+          )}
+          {/* Paid now: counts a payment typed in Amount or only in Received (e.g. bill 25,000, paid 20,000) */}
+          {amountReceivedVal > 0 && (
             <>
               <div className="thermal-receipt-total-row">
-                <span>Payment Received:</span>
-                <span>Rs. {formatCurrency(amountReceivedVal)}</span>
-              </div>
-              <div className="thermal-receipt-total-row">
-                <span>Amount Applied:</span>
-                <span style={{ fontWeight: 'bold' }}>Rs. {formatCurrency(amountAppliedVal)}</span>
+                <span>Paid Amount:</span>
+                <span style={{ fontWeight: 'bold' }}>Rs. {formatCurrency(amountReceivedVal)}</span>
               </div>
               {changeCashReturnVal > 0 && (
                 <div className="thermal-receipt-total-row">
@@ -752,10 +751,11 @@ function SettlementInvoice({
               )}
             </>
           )}
-          <div className="thermal-receipt-total-row">
-            <span>{hasTypedPayment && typedAmount > 0 ? 'Balance After Payment:' : 'Current Balance:'}</span>
-            <span style={{ fontWeight: 'bold', color: '#b30000' }}>
-              Rs. {formatCurrency(hasTypedPayment && typedAmount > 0 ? balanceAfterVal : currentBalance)}
+          {/* Amount the customer still owes on this bill */}
+          <div className="thermal-receipt-total-row thermal-receipt-total-main">
+            <span>Balance:</span>
+            <span style={{ fontWeight: 'bold' }}>
+              Rs. {formatCurrency(amountReceivedVal > 0 ? balanceAfterVal : currentBalance)}
             </span>
           </div>
         </div>

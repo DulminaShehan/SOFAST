@@ -6,6 +6,13 @@ import api from '../../services/api';
 import { encodeMotherland, encodeMotherlandNumber } from '../../utils/motherland';
 import './CreateLabel.css';
 
+// Supplier codes are saved as "SUP-001": the label shows only the encoded number part (001 -> DDM), not "SUP-"
+const encodeSupplierCode = (code) => {
+  const raw = String(code || '').trim();
+  const stripped = raw.replace(/^SUP[\s\-_]*/i, '');
+  return encodeMotherland(stripped || raw);
+};
+
 const LABEL_SIZE_PRESETS = [
   { id: '40x30', label: '40mm × 30mm (4cm × 3cm Landscape)', width: 40, height: 30 },
   { id: '38x25', label: '38mm × 25mm (Standard Thermal)', width: 38, height: 25 },
@@ -293,7 +300,7 @@ function CreateLabel() {
           discount: discountVal,
           purchasePrice: purchasePriceVal,
           grnDate: formatGrnDate(grn.date || grn.createdAt),
-          secretSupplierCode: supplierCodeVal ? encodeMotherland(supplierCodeVal) : '-',
+          secretSupplierCode: supplierCodeVal ? encodeSupplierCode(supplierCodeVal) : '-',
           secretSellingPrice: encodeMotherlandNumber(sellingPriceVal),
           secretDiscount: encodeMotherlandNumber(discountVal),
           secretPurchasePrice: encodeMotherlandNumber(purchasePriceVal),
@@ -572,7 +579,7 @@ function CreateLabel() {
       sellingPrice: sellingPriceVal,
       location: item.location || item.rackBin || 'Main Store',
       // Pre-computed MOTHERLAND secret-coded strings (GRN Date & Part Number stay normal)
-      secretSupplierCode: supplierCodeVal ? encodeMotherland(supplierCodeVal) : 'N/A',
+      secretSupplierCode: supplierCodeVal ? encodeSupplierCode(supplierCodeVal) : 'N/A',
       secretSellingPrice: encodeMotherlandNumber(sellingPriceVal),
       secretDiscount: hasDiscount ? encodeMotherlandNumber(discountVal) : 'N/A',
       secretPurchasePrice: hasPurchasePrice ? encodeMotherlandNumber(purchasePriceVal) : 'N/A',
