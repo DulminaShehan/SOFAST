@@ -11,7 +11,8 @@ import { displayCustomerName } from '../utils/dailySales.js';
  * Every stock movement of each item, with the bill number it came from:
  *   INV  = Invoice sale lines (OUT; not hold, not cancelled, not manual invoices: those never move stock)
  *   GRN  = Posted GRN lines (IN; an unposted GRN is a draft and never adds stock)
- *   RET  = Customer returns (IN; damaged returns go to damaged stock, so they do not change the balance)
+ *   RET  = Customer returns and Damage Claim exchange returns, CDR-xxxx (IN; damaged returns go to
+ *          damaged stock, so they do not change the balance; a replacement given out is OUT)
  *   GREN = Supplier returns / Good Return Notes (OUT)
  *   ADJ  = Stock adjustments (IN or OUT)
  *
@@ -226,6 +227,83 @@ export const getItemMovementReport = async (req, res, next) => {
           note: damaged ? 'Damaged' : '',
         });
       });
+    });
+
+    // ---- IN: Damage Claim / exchange returns (CDR-xxxx) ----------------------
+    // An Invoice Return also writes a copy here ("RET-0022-<code>"): those are
+    // already shown above, so only the Damage Claim's own records are added.
+    const invoiceReturnNos = new Set(
+      returns.map((r) => String(r.returnNumber || r.returnId || '').trim().toUpperCase()).filter(Boolean)
+    );
+    const damageReturns = await mongoose.connection.db
+      .collection('customerdamagereturns')
+      .find(
+        { status: { $nin: ['CANCELLED', 'REJECTED', 'cancelled', 'rejected'] }, stockUpdated: { $ne: false } },
+        {
+          projection: {
+            returnNumber: 1, claimNumber: 1, claimDate: 1, date: 1, createdAt: 1, invoiceNumber: 1,
+            customerName: 1, returnedItem: 1, itemCondition: 1, workflowType: 1, inspection: 1,
+            replacement: 1, refundAmount: 1,
+          },
+        }
+      )
+      .toArray();
+
+    damageReturns.forEach((d) => {
+      const billNo = String(d.returnNumber || d.claimNumber || '').trim();
+      const upper = billNo.toUpperCase();
+      if ([...invoiceReturnNos].some((n) => upper === n || upper.startsWith(`${n}-`))) return;
+      const ri = d.returnedItem || {};
+      const qty = num(ri.returnedQuantity ?? ri.returnQuantity ?? ri.quantity);
+      if (qty <= 0 || !ri.itemCode) return;
+      const key = dayKey(d.claimDate || d.date || d.createdAt);
+      const ts = timeOf(d.createdAt, d.claimDate || d.date);
+      const rate = num(ri.unitPrice);
+      // Same rule as the Damage Claim save: exchange or sellable = back to stock
+      const good =
+        String(d.workflowType || '').toUpperCase() === 'EXCHANGE' ||
+        d.inspection?.conditionResult === 'SELLABLE_STOCK' ||
+        (String(d.itemCondition || ri.itemCondition || '').toUpperCase() === 'GOOD');
+      addMovement({
+        date: key,
+        ts,
+        type: 'RETURN',
+        direction: 'IN',
+        billNo: billNo || '-',
+        reference: d.invoiceNumber ? `Inv ${d.invoiceNumber}` : '',
+        party: displayCustomerName(d.customerName),
+        code: ri.itemCode,
+        description: ri.description || '',
+        qty,
+        stockQty: good ? qty : 0,
+        discount: 0,
+        rate: round2(rate),
+        value: -round2(num(d.refundAmount) || rate * qty),
+        note: good ? 'Damage Claim' : 'Damaged',
+      });
+      // A replacement item given out leaves sellable stock
+      const rp = d.replacement || {};
+      const rq = num(rp.quantity);
+      if (rp.issued && rp.itemCode && rq > 0) {
+        const rr = num(rp.unitPrice);
+        addMovement({
+          date: key,
+          ts,
+          type: 'INVOICE',
+          direction: 'OUT',
+          billNo: billNo || '-',
+          reference: d.invoiceNumber ? `Inv ${d.invoiceNumber}` : '',
+          party: displayCustomerName(d.customerName),
+          code: rp.itemCode,
+          description: rp.description || '',
+          qty: -rq,
+          stockQty: -rq,
+          discount: 0,
+          rate: round2(rr),
+          value: round2(rr * rq),
+          note: 'Replacement',
+        });
+      }
     });
 
     // ---- OUT: supplier returns (Good Return Note) ---------------------------
