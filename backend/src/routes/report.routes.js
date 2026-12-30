@@ -19,6 +19,7 @@ import {
   createPurchaseOrder,
 } from '../controllers/reportController.js';
 import { getManualItems } from '../controllers/manualItemController.js';
+import { getItemMovementReport } from '../controllers/itemMovementReportController.js';
 
 const router = Router();
 
@@ -47,6 +48,10 @@ router.use((req, res, next) => {
  * - GET /api/reports/most-used-products
  * - GET /api/reports/manual-stock
  */
+// Bin Card: item wise In / Out (GRN + customer returns in, invoice sales out) with bill numbers
+router.get('/item-movement', getItemMovementReport);
+router.get('/item-in-out', getItemMovementReport);
+router.get('/bin-card', getItemMovementReport);
 router.get('/closing-stock', getClosingStockReport);
 router.get('/stock', getClosingStockReport);
 router.get('/daily-sales', getDailySalesReport);

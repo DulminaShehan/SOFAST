@@ -165,6 +165,16 @@ function ManagementSystem({ defaultModule }) {
       description: 'Supplier-wise out-of-stock & low-stock reorder report with PDF, Excel (.xlsx), Print, and PO creation.',
       auditScope: 'Supplier Master item stock status, reorder levels, suggested purchase quantities, and PO preparation.',
     },
+    {
+      code: 'REP-13',
+      id: 'item_movement',
+      label: 'Bin Card',
+      category: 'stock',
+      categoryName: 'Stock & Inventory Audit',
+      path: '/reports?tab=item_movement',
+      description: 'Every bill that moved each item: IN from GRN and customer returns, OUT from invoice sales.',
+      auditScope: 'Item wise GRN, return and invoice numbers with in / out quantities, item totals and net movement.',
+    },
   ];
 
   const filteredReports = useMemo(() => {

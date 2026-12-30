@@ -504,6 +504,9 @@ function SettlementInvoice({
         showNotification(res.data.message || 'Settlement saved successfully!', 'success');
         if (onSettlementSaved) {
           onSettlementSaved(res.data);
+          // Opened from Create Invoice: that page closes this window and prints the one bill.
+          // Stop here so the "print this settlement receipt?" prompt below never prints a second copy.
+          if (isModal) return;
         }
 
         // From Create Invoice full-page navigation: print the bill and return to a new invoice.

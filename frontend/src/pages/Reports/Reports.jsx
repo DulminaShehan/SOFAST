@@ -12,6 +12,7 @@ import GrnGrenCombinedReportView from './GrnGrenCombinedReportView';
 import WarrantyClaimReportView from './WarrantyClaimReportView';
 import StockAdjustmentReportView from './StockAdjustmentReportView';
 import PurchaseOrderReportView from './PurchaseOrderReportView';
+import ItemMovementReportView from './ItemMovementReportView';
 import './Reports.css';
 
 /**
@@ -92,6 +93,7 @@ function Reports() {
     { id: 'goods_return_notes', label: 'Goods Return Notes (G.RE.N)', icon: '↩️' },
     { id: 'grn_gren_combined', label: 'GRN & G.R.E.N. Report', icon: '🔁' },
     { id: 'warranty_claims', label: 'Warranty Claim Report', icon: '🛡️' },
+    { id: 'item_movement', label: 'Bin Card', icon: '🗂️' },
     { id: 'stock_adjustments', label: 'Stock Adjustment Report', icon: '🔧' },
     { id: 'purchase_order', label: 'Purchase Order Report', icon: '🛒' },
   ];
@@ -1882,6 +1884,11 @@ function Reports() {
       {/* =========================================================================
           FEATURE: STOCK ADJUSTMENT REPORT (Manual Stock Additions & Removals)
           ========================================================================= */}
+      {/* Bin Card (item wise in / out): GRN + returns in, invoice sales out, with bill numbers */}
+      {activeReportTab === 'item_movement' && (
+        <ItemMovementReportView />
+      )}
+
       {activeReportTab === 'stock_adjustments' && (
         <StockAdjustmentReportView />
       )}
