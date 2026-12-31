@@ -271,6 +271,8 @@ function Invoice() {
   // Input Refs
   const itemCodeInputRef = useRef(null);
   const paidAmountInputRef = useRef(null);
+  // Payments saved from the Customer Settlement popup (e.g. Cash 7,000 + Online Transfer 3,000), shown on the printed bill
+  const [billPayments, setBillPayments] = useState(null);
   const dateInputRef = useRef(null);
 
   // Menubar items
@@ -4011,16 +4013,34 @@ function Invoice() {
 
           <div className="thermal-receipt-dashed"></div>
 
+          {/* Paid in the Customer Settlement popup: one line per method (Cash, Card, Cheque, Online Transfer) */}
+          {billPayments?.payments?.length > 0 &&
+            billPayments.payments.map((p, idx) => (
+              <div key={`${p.method}-${idx}`} className="thermal-receipt-total-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px' }}>
+                <span>Paid - {p.method}:</span>
+                <span>
+                  {Number(p.method === 'Cash' ? p.received || p.amount : p.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+            ))}
           <div className="thermal-receipt-total-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px' }}>
             <span>Amount Received:</span>
             <span style={{ fontWeight: 'bold' }}>
-              {Number(amountReceivedVal || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {Number(billPayments?.received ?? amountReceivedVal ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
           </div>
+          {Number(billPayments?.change || 0) > 0 && (
+            <div className="thermal-receipt-total-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px' }}>
+              <span>Change :</span>
+              <span style={{ fontWeight: 'bold' }}>
+                {Number(billPayments.change).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+          )}
           <div className="thermal-receipt-total-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px' }}>
             <span>Balance :</span>
             <span style={{ fontWeight: 'bold' }}>
-              {Number(dueAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {Number(billPayments?.balance ?? dueAmount ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
           </div>
         </div>
@@ -6964,6 +6984,16 @@ function Invoice() {
                   const savedInv = resData?.invoice || settlementTarget.invoice;
                   const invNum = savedInv?.invoiceNumber || settlementTarget.invoiceNumber;
                   setSettlementModalOpen(false);
+                  setBillPayments(
+                    Array.isArray(resData?.payments) && resData.payments.length > 0
+                      ? {
+                          payments: resData.payments,
+                          received: Number(resData.invoice?.received ?? 0),
+                          change: Number(resData.invoice?.change ?? 0),
+                          balance: Number(resData.invoice?.remainingBalance ?? 0),
+                        }
+                      : null
+                  );
                   showNotification(
                     `Settlement saved${invNum ? ` for Invoice #${invNum}` : ''}. Printing Bill...`,
                     'success'
@@ -6973,6 +7003,7 @@ function Invoice() {
                     skipAutoSave: true,
                     openNewAfterPrint: true,
                   });
+                  setBillPayments(null);
                   if (printRes?.success) {
                     showNotification('Bill printed successfully. Ready for next invoice.', 'success');
                   }

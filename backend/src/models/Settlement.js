@@ -57,7 +57,8 @@ const settlementSchema = new mongoose.Schema(
     method: {
       type: String,
       trim: true,
-      enum: ['Cash', 'Cheque', 'Credit Note', 'Bank', 'Other'],
+      // 'Bank' and 'Bank Transfer' are older names for an online transfer (kept so old rows still load)
+      enum: ['Cash', 'Card', 'Cheque', 'Online Transfer', 'Bank Transfer', 'Bank', 'Credit Note', 'Other'],
       default: 'Cash',
     },
     received: {

@@ -14,6 +14,7 @@ import AdjustmentType from '../models/AdjustmentType.js';
 import PurchaseOrder from '../models/PurchaseOrder.js';
 import { getItemLocationStocks } from '../utils/locationStock.js';
 import { displayCustomerName, isDailySalesName } from '../utils/dailySales.js';
+import { normalizePayMethod, PAY_METHODS } from '../utils/payMethod.js';
 
 // Report rows use upper-case 'DAILY SALES' for bills without a registered customer
 // (including older bills saved as 'Walk In Customer').
@@ -1423,8 +1424,10 @@ export const getDailySettlementsReport = async (req, res, next) => {
           const rawDate = doc.date || doc.createdAt;
           const dateStr = rawDate ? new Date(rawDate).toLocaleDateString('en-GB') : '';
           const invVal = Number(doc.amount || doc.invValue || doc.total || 0);
-          const methodStr = String(doc.method || doc.settlementType || 'Cash').toLowerCase();
-          const isCheque = methodStr.includes('cheque');
+          const payMethod = normalizePayMethod(doc.method || doc.settlementType || 'Cash');
+          const isCheque = payMethod === 'Cheque';
+          // Card / Online Transfer / Credit Note / Other get their own column (they used to be counted as cash)
+          const isCashLike = payMethod === 'Cash';
           const isNeg = invVal < 0 || String(doc.customer || '').toLowerCase().includes('refund');
           const isAdvance = String(doc.customer || '').toUpperCase().includes('ADVANCE');
 
@@ -1436,15 +1439,20 @@ export const getDailySettlementsReport = async (req, res, next) => {
             rawDate: rawDate ? new Date(rawDate).toISOString().slice(0, 10) : '',
             customer: isAdvance && !(doc.customer || doc.customerName) ? 'ADVANCE BILL' : reportCustomerName(doc.customer || doc.customerName),
             invValue: isNeg ? 0.0 : Math.abs(invVal),
-            cash: isNeg ? invVal : (isCheque ? 0.0 : invVal),
-            cheque: isCheque ? Math.abs(invVal) : 0.0,
+            cash: isNeg ? invVal : (isCashLike ? invVal : 0.0),
+            cheque: !isNeg && isCheque ? Math.abs(invVal) : 0.0,
+            card: !isNeg && payMethod === 'Card' ? Math.abs(invVal) : 0.0,
+            online: !isNeg && payMethod === 'Online Transfer' ? Math.abs(invVal) : 0.0,
+            other: !isNeg && (payMethod === 'Credit Note' || payMethod === 'Other') ? Math.abs(invVal) : 0.0,
+            receiptNo: doc.receiptNo || '',
+            receiptGroup: doc.receiptGroup || doc.receiptNo || '',
             discount: Number(doc.specialDiscount || doc.discount || 0),
             balance: Number(doc.balance || doc.balanceAfter || 0),
             isNegative: isNeg,
             isAdvance: isAdvance,
             chequeNo: doc.chequeNo || '',
             bank: doc.bank || '',
-            method: doc.method || doc.settlementType || (isCheque ? 'Cheque' : 'Cash'),
+            method: payMethod,
           };
         });
       } catch (dbErr) {
@@ -1464,6 +1472,10 @@ export const getDailySettlementsReport = async (req, res, next) => {
         settlements = settlements.filter((s) => s.cash > 0);
       } else if (paymentMethod === 'cheque') {
         settlements = settlements.filter((s) => s.cheque > 0);
+      } else if (paymentMethod === 'card') {
+        settlements = settlements.filter((s) => s.card > 0);
+      } else if (paymentMethod === 'online') {
+        settlements = settlements.filter((s) => s.online > 0);
       } else if (paymentMethod === 'negative' || paymentMethod === 'adjustment') {
         settlements = settlements.filter((s) => s.cash < 0 || s.isNegative);
       } else if (paymentMethod === 'advance') {
@@ -1512,7 +1524,19 @@ export const getDailySettlementsReport = async (req, res, next) => {
     // Calculate Summary Stats directly from database settlements
     const totalCash = settlements.reduce((sum, s) => sum + (s.cash || 0), 0);
     const totalCheque = settlements.reduce((sum, s) => sum + (s.cheque || 0), 0);
-    const netTotal = totalCash + totalCheque;
+    const totalCard = settlements.reduce((sum, s) => sum + (s.card || 0), 0);
+    const totalOnline = settlements.reduce((sum, s) => sum + (s.online || 0), 0);
+    const totalOther = settlements.reduce((sum, s) => sum + (s.other || 0), 0);
+    const netTotal = totalCash + totalCheque + totalCard + totalOnline + totalOther;
+    const totalInvValue = settlements.reduce((sum, s) => sum + (s.invValue || 0), 0);
+    // How many payments and how much by each method
+    const byMethod = PAY_METHODS.map((m) => {
+      const rows = settlements.filter((s) => s.method === m && !s.isNegative);
+      return { method: m, count: rows.length, amount: Number(rows.reduce((sum, s) => sum + Math.abs(s.invValue || 0), 0).toFixed(2)) };
+    });
+    const splitBills = new Set(
+      settlements.filter((s) => s.receiptGroup && s.receiptGroup !== s.receiptNo).map((s) => s.receiptGroup)
+    ).size;
     const totalDiscount = settlements.reduce((sum, s) => sum + (s.discount || 0), 0);
     const negativeCount = settlements.filter((s) => s.cash < 0 || s.isNegative).length;
     const chequeCount = settlements.filter((s) => s.cheque > 0).length;
@@ -1530,6 +1554,17 @@ export const getDailySettlementsReport = async (req, res, next) => {
         totalSettlements: totalRecords,
         totalCash: Number(totalCash.toFixed(2)),
         totalCheque: Number(totalCheque.toFixed(2)),
+        totalCard: Number(totalCard.toFixed(2)),
+        totalOnline: Number(totalOnline.toFixed(2)),
+        totalOther: Number(totalOther.toFixed(2)),
+        totalInvValue: Number(totalInvValue.toFixed(2)),
+        totalRecords,
+        countCash: byMethod[0].count,
+        countCard: byMethod[1].count,
+        countCheque: byMethod[2].count,
+        countOnline: byMethod[3].count,
+        byMethod,
+        splitBills,
         netTotal: Number(netTotal.toFixed(2)),
         totalDiscount: Number(totalDiscount.toFixed(2)),
         negativeCount,

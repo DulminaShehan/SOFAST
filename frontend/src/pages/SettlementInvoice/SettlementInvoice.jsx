@@ -61,6 +61,8 @@ function SettlementInvoice({
   const [dateRealized, setDateRealized] = useState(new Date().toISOString().split('T')[0]);
   const [bank, setBank] = useState('');
   const [receiptNo, setReceiptNo] = useState('');
+  // One bill paid with more than one method (e.g. Cash 7,000 + Online Transfer 3,000): payments added with "+ Add"
+  const [pendingPayments, setPendingPayments] = useState([]);
 
   // Selected settlement in History table for editing/deletion
   const [selectedSettlementId, setSelectedSettlementId] = useState(null);
@@ -171,6 +173,7 @@ function SettlementInvoice({
       setBank('');
       setSelectedSettlementId(null);
       setSettlementsList([]);
+      setPendingPayments([]);
       return;
     }
 
@@ -198,6 +201,7 @@ function SettlementInvoice({
     setDateRealized(new Date().toISOString().split('T')[0]);
     setBank('');
     setSelectedSettlementId(null);
+    setPendingPayments([]);
 
     fetchInvoiceSettlements(inv.invoiceNumber || String(inv.no));
     setInvoiceLookupOpen(false);
@@ -207,6 +211,14 @@ function SettlementInvoice({
   // CORE BUSINESS CALCULATIONS
   // =========================================================================
   const round2 = (val) => Math.round((Number(val) || 0) * 100) / 100;
+
+  // Older rows were saved as 'Bank' / 'Bank Transfer': show them as Online Transfer
+  const methodLabel = (m) => {
+    const v = String(m || '').trim();
+    if (!v) return 'Cash';
+    if (/^bank( transfer)?$|online/i.test(v)) return 'Online Transfer';
+    return v;
+  };
 
   const formatCurrency = (val) => {
     if (val === undefined || val === null || val === '') return '';
@@ -260,6 +272,13 @@ function SettlementInvoice({
                 : amountToBePaid)))
     : 0;
 
+  // 4b. Payments already added with "+ Add" for this receipt (not saved yet)
+  const pendingTotal = round2(pendingPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0));
+  const pendingReceived = round2(pendingPayments.reduce((sum, p) => sum + (Number(p.received) || Number(p.amount) || 0), 0));
+  const fullBalance = currentBalance;
+  // What is still to pay for the row being typed now
+  const rowBalance = round2(Math.max(0, fullBalance - pendingTotal));
+
   // 5. Current Typed Payment Calculations
   const hasTypedPayment = paymentAmount !== '' && !isNaN(parseFloat(paymentAmount));
   const typedAmount = hasTypedPayment ? round2(parseFloat(paymentAmount)) : 0;
@@ -267,8 +286,8 @@ function SettlementInvoice({
   const typedReceived = hasTypedReceived ? round2(parseFloat(receivedInput)) : 0;
 
   const amountAppliedVal = hasTypedPayment && typedAmount > 0
-    ? round2(Math.min(typedAmount, currentBalance))
-    : (hasTypedReceived && typedReceived > 0 ? round2(Math.min(typedReceived, currentBalance)) : 0);
+    ? round2(Math.min(typedAmount, rowBalance))
+    : (hasTypedReceived && typedReceived > 0 ? round2(Math.min(typedReceived, rowBalance)) : 0);
   const amountReceivedVal = hasTypedReceived && typedReceived > 0
     ? typedReceived
     : (hasTypedPayment && typedAmount > 0 ? typedAmount : 0);
@@ -278,12 +297,12 @@ function SettlementInvoice({
 
   const totalAmountReceivedVal = round2(previouslyAppliedPayments + amountAppliedVal);
   const balanceAfterVal = (hasTypedPayment && typedAmount > 0) || (hasTypedReceived && typedReceived > 0)
-    ? round2(Math.max(0, currentBalance - amountAppliedVal))
-    : currentBalance;
+    ? round2(Math.max(0, rowBalance - amountAppliedVal))
+    : rowBalance;
 
   // Signed Balance = Amount Received - Remaining Bill Value (positive = excess/credit, 0 = settled, negative = owes)
   const signedBalanceBefore = selectedInvoice ? round2(-currentBalance) : 0;
-  const signedBalanceAfter = selectedInvoice ? round2(amountReceivedVal - currentBalance) : 0;
+  const signedBalanceAfter = selectedInvoice ? round2(pendingReceived + amountReceivedVal - fullBalance) : 0;
 
   // Inject zero-margin 80mm @page rule so browsers suppress URL/date/title/page headers & footers
   const injectThermalPageStyle = () => {
@@ -374,7 +393,8 @@ function SettlementInvoice({
       }
     }
     setPaymentAmount(st.received !== undefined && st.received !== null ? String(st.received) : String(st.amount || ''));
-    setPaymentMethod(st.method || 'Cash');
+    setPaymentMethod(methodLabel(st.method));
+    setPendingPayments([]);
     setChequeNo(st.chequeNo || '');
     setDateRealized(st.dateRealized || '');
     setBank(st.bank || '');
@@ -392,6 +412,7 @@ function SettlementInvoice({
     setChequeNo('');
     setDateRealized(new Date().toISOString().split('T')[0]);
     setBank('');
+    setPendingPayments([]);
     showNotification('Payment fields cleared', 'info');
   };
 
@@ -404,6 +425,7 @@ function SettlementInvoice({
     setChequeNo('');
     setDateRealized(new Date().toISOString().split('T')[0]);
     setBank('');
+    setPendingPayments([]);
     setPaymentDate(new Date().toISOString().split('T')[0]);
 
     try {
@@ -418,12 +440,93 @@ function SettlementInvoice({
     showNotification('Ready for new settlement entry', 'info');
   };
 
+  // Checks the typed row; returns an error message or ''
+  const validatePaymentRow = (method) => {
+    if (method === 'Cheque') {
+      if (!chequeNo.trim()) return 'Please enter the Cheque Number for cheque payment';
+      if (!bank.trim()) return 'Please select or enter the Bank for cheque payment';
+    } else if (method === 'Credit Note' && !chequeNo.trim()) {
+      return 'Please enter the Credit Note number';
+    }
+    return '';
+  };
+
+  const currentRowAsPayment = () => {
+    const method = paymentMethod || 'Cash';
+    return {
+      method,
+      amount: amountAppliedVal,
+      received: method === 'Cash' ? amountReceivedVal : amountAppliedVal,
+      chequeNo: method === 'Cheque' || method === 'Credit Note' ? chequeNo.trim() : '',
+      bank: method === 'Cheque' || method === 'Online Transfer' ? bank.trim() : '',
+      dateRealized: method === 'Cheque' && dateRealized ? dateRealized.trim() : '',
+    };
+  };
+
+  // Button: + Add  (keep this payment and type the next one, e.g. Cash 7,000 then Online Transfer 3,000)
+  const handleAddPaymentLine = () => {
+    if (!selectedInvoice || !selectedInvoiceNumber) {
+      showNotification('Please select an Invoice first', 'error');
+      return;
+    }
+    if (selectedSettlementId) {
+      showNotification('Click New first: "+ Add" is for a new receipt, not for editing a saved payment', 'error');
+      return;
+    }
+    if (rowBalance <= 0) {
+      showNotification('The full bill value is already added', 'error');
+      return;
+    }
+    if (!hasTypedPayment || typedAmount <= 0) {
+      showNotification('Type the Amount for this payment method first', 'error');
+      return;
+    }
+    const method = paymentMethod || 'Cash';
+    const err = validatePaymentRow(method);
+    if (err) {
+      showNotification(err, 'error');
+      return;
+    }
+    if (method !== 'Cash' && typedAmount > rowBalance) {
+      showNotification(`${method} amount is more than the balance (Rs. ${formatCurrency(rowBalance)}). Only cash can be more than the bill.`, 'error');
+      return;
+    }
+    const line = currentRowAsPayment();
+    setPendingPayments((prev) => [...prev, line]);
+    setPaymentAmount('');
+    setReceivedInput('');
+    setChequeNo('');
+    setBank('');
+    // Next payment is usually the other method
+    setPaymentMethod(method === 'Cash' ? 'Online Transfer' : 'Cash');
+    showNotification(`${method} Rs. ${formatCurrency(line.amount)} added. Balance to pay: Rs. ${formatCurrency(round2(rowBalance - line.amount))}`, 'info');
+  };
+
+  const handleRemovePaymentLine = (idx) => {
+    setPendingPayments((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   // Button: Save Payment (Create or Update with Confirmation)
   const handleSavePayment = async () => {
     if (isSubmitting || loading) return;
 
     if (!selectedInvoice || !selectedInvoiceNumber) {
       showNotification('Please select an Invoice first', 'error');
+      return;
+    }
+
+    // Split payment: the "+ Add" lines plus the row still typed (if any)
+    if (pendingPayments.length > 0 && !selectedSettlementId) {
+      const lines = [...pendingPayments];
+      if (hasTypedPayment && typedAmount > 0) {
+        const err = validatePaymentRow(paymentMethod || 'Cash');
+        if (err) {
+          showNotification(err, 'error');
+          return;
+        }
+        lines.push(currentRowAsPayment());
+      }
+      await saveSplitPayments(lines);
       return;
     }
 
@@ -440,17 +543,9 @@ function SettlementInvoice({
     const method = paymentMethod || 'Cash';
 
     // Only require cheque details when the selected payment method requires them
-    if (method === 'Cheque') {
-      if (!chequeNo.trim()) {
-        showNotification('Please enter the Cheque Number for cheque payment', 'error');
-        return;
-      }
-      if (!bank.trim()) {
-        showNotification('Please select or enter the Bank for cheque payment', 'error');
-        return;
-      }
-    } else if (method === 'Credit Note' && !chequeNo.trim()) {
-      showNotification('Please enter the Credit Note number', 'error');
+    const rowErr = validatePaymentRow(method);
+    if (rowErr) {
+      showNotification(rowErr, 'error');
       return;
     }
 
@@ -579,6 +674,86 @@ function SettlementInvoice({
     }
   };
 
+  // Saves every payment of a split bill in one go (backend saves all or nothing)
+  const saveSplitPayments = async (lines) => {
+    const total = round2(lines.reduce((sum, l) => sum + (Number(l.amount) || 0), 0));
+    const listText = lines.map((l) => `${l.method} Rs. ${formatCurrency(l.amount)}`).join(' + ');
+    const confirmed = await confirm({
+      title: 'SOFAST POS - Save Payment',
+      message: `Save these payments?\n${listText}\nTotal: Rs. ${formatCurrency(total)}`,
+      icon: 'question',
+      defaultFocus: 'yes',
+    });
+    if (!confirmed) return;
+
+    try {
+      setIsSubmitting(true);
+      setLoading(true);
+      const res = await api.post('/settlements', {
+        invoiceNumber: selectedInvoiceNumber,
+        date: paymentDate,
+        receiptNo: receiptNo.trim(),
+        payments: lines,
+      });
+      if (!res.data?.success) return;
+
+      showNotification(res.data.message || 'Payments saved successfully!', 'success');
+      if (onSettlementSaved) {
+        onSettlementSaved(res.data);
+        if (isModal) return;
+      }
+      if (returnToInvoice && !isModal) {
+        // Load the saved payments first so the printed bill lists each method
+        await fetchInvoiceSettlements(selectedInvoiceNumber);
+        setPendingPayments([]);
+        setPaymentAmount('');
+        setReceivedInput('');
+        printBillAndReturnToInvoice();
+        return;
+      }
+      if (res.data.invoice) {
+        setSelectedInvoice((prev) =>
+          prev
+            ? {
+                ...prev,
+                dueAmount: res.data.invoice.remainingBalance,
+                paidAmount: res.data.invoice.totalPaid,
+                amountReceived: res.data.invoice.totalPaid,
+                paymentStatus: res.data.invoice.paymentStatus,
+                isSettled: res.data.invoice.isSettled,
+              }
+            : null
+        );
+      }
+      await fetchInvoiceSettlements(selectedInvoiceNumber);
+      const recRes = await api.get('/settlements/next-receipt').catch(() => null);
+      if (recRes?.data?.data?.receiptNo) setReceiptNo(recRes.data.data.receiptNo);
+      setPendingPayments([]);
+      setSelectedSettlementId(null);
+      setPaymentAmount('');
+      setReceivedInput('');
+      setPaymentMethod('Cash');
+      setChequeNo('');
+      setBank('');
+      setDateRealized(new Date().toISOString().split('T')[0]);
+
+      setTimeout(async () => {
+        const shouldPrint = await confirm({
+          title: 'SOFAST POS - Print Settlement',
+          message: 'Do you wish to print this settlement receipt?',
+          icon: 'print',
+          defaultFocus: 'yes',
+        });
+        if (shouldPrint) handlePrintBill();
+      }, 150);
+    } catch (err) {
+      showNotification(err.response?.data?.message || 'Failed to save payments', 'error');
+    } finally {
+      setIsSubmitting(false);
+      setLoading(false);
+    }
+  };
+
   // Button: Delete Settlement (with Confirmation)
   const handleDeleteSettlement = async () => {
     if (!selectedSettlementId) {
@@ -643,6 +818,15 @@ function SettlementInvoice({
         inv.date?.toLowerCase().includes(q)
       );
     });
+
+  // Saved payments of this bill, added up by method, for the printed bill
+  const paidByMethod = Object.entries(
+    settlementsList.reduce((acc, st) => {
+      const m = methodLabel(st.method);
+      acc[m] = round2((acc[m] || 0) + (Number(st.amount) || 0));
+      return acc;
+    }, {})
+  );
 
   // Reusable Compact Thermal Receipt Component
   const renderThermalReceiptContent = () => {
@@ -734,10 +918,19 @@ function SettlementInvoice({
             </div>
           )}
           {previouslyAppliedPayments > 0 && (
-            <div className="thermal-receipt-total-row">
-              <span>Paid Before:</span>
-              <span style={{ fontWeight: 'bold' }}>Rs. {formatCurrency(previouslyAppliedPayments)}</span>
-            </div>
+            <>
+              {/* Each payment method on this bill (e.g. Cash 7,000 + Online Transfer 3,000) */}
+              {paidByMethod.map(([m, amt]) => (
+                <div className="thermal-receipt-total-row" key={m}>
+                  <span>Paid - {m}:</span>
+                  <span>Rs. {formatCurrency(amt)}</span>
+                </div>
+              ))}
+              <div className="thermal-receipt-total-row">
+                <span>Total Paid:</span>
+                <span style={{ fontWeight: 'bold' }}>Rs. {formatCurrency(previouslyAppliedPayments)}</span>
+              </div>
+            </>
           )}
           {/* Paid now: counts a payment typed in Amount or only in Received (e.g. bill 25,000, paid 20,000) */}
           {amountReceivedVal > 0 && (
@@ -775,7 +968,7 @@ function SettlementInvoice({
   // Cheque-related fields follow the selected payment method
   const chequeNoEnabled = paymentMethod === 'Cheque' || paymentMethod === 'Credit Note';
   const dateRealizedEnabled = paymentMethod === 'Cheque';
-  const bankEnabled = paymentMethod === 'Cheque' || paymentMethod === 'Bank Transfer';
+  const bankEnabled = paymentMethod === 'Cheque' || paymentMethod === 'Online Transfer';
   const chequeNoLabel = paymentMethod === 'Credit Note' ? 'Credit Note No' : 'Cheque No';
 
   // Changing the method clears the fields that no longer apply, so a cash payment never carries old cheque data
@@ -1017,7 +1210,7 @@ function SettlementInvoice({
           <div className="csx-th">Amount</div>
           <div className="csx-th">Method</div>
           <div className="csx-th">Received</div>
-          <div className="csx-th">Cheque No / CN</div>
+          <div className="csx-th">Cheque No</div>
           <div className="csx-th">Date Realized</div>
 
           <input
@@ -1034,7 +1227,7 @@ function SettlementInvoice({
             inputMode="decimal"
             className="csx-cell csx-cell-input csx-num"
             aria-label="Amount"
-            placeholder={selectedInvoice ? formatCurrency(currentBalance) : '0.00'}
+            placeholder={selectedInvoice ? formatCurrency(rowBalance) : '0.00'}
             value={paymentAmount}
             onChange={(e) => {
               const raw = e.target.value.replace(/[^0-9.]/g, '');
@@ -1051,11 +1244,9 @@ function SettlementInvoice({
             onChange={(e) => handleMethodChange(e.target.value)}
           >
             <option value="Cash">Cash</option>
-            <option value="Cheque">Cheque</option>
-            <option value="Bank Transfer">Bank Transfer</option>
             <option value="Card">Card</option>
-            <option value="Credit Note">Credit Note</option>
-            <option value="Other">Other</option>
+            <option value="Online Transfer">Online Transfer</option>
+            <option value="Cheque">Cheque</option>
           </select>
           <input
             id="csx-pay-received"
@@ -1077,7 +1268,7 @@ function SettlementInvoice({
             type="text"
             className="csx-cell csx-cell-input"
             aria-label={chequeNoLabel}
-            placeholder="Cheque No / CN"
+            placeholder="Cheque No"
             value={chequeNo}
             onChange={(e) => setChequeNo(e.target.value)}
           />
@@ -1101,6 +1292,17 @@ function SettlementInvoice({
             >
               Save
             </button>
+            {!selectedSettlementId && (
+              <button
+                type="button"
+                className="csx-btn csx-btn-add"
+                onClick={handleAddPaymentLine}
+                disabled={loading || isSubmitting}
+                title="Keep this payment and type the next method (e.g. Cash 7,000 + Online Transfer 3,000)"
+              >
+                + Add
+              </button>
+            )}
             {!isModal && (
               <button
                 type="button"
@@ -1174,6 +1376,53 @@ function SettlementInvoice({
           </div>
         </div>
 
+        {/* ---------- Payments added for this receipt (split payment, not saved yet) ---------- */}
+        {pendingPayments.length > 0 && (
+          <div className="csx-split" aria-label="Payments for this receipt">
+            <div className="csx-split-title">
+              Payments for this bill (press Save to save all)
+            </div>
+            <table className="csx-table csx-split-table">
+              <thead>
+                <tr>
+                  <th>Method</th>
+                  <th className="csx-num">Amount</th>
+                  <th>Cheque No / Bank</th>
+                  <th style={{ width: '40px' }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendingPayments.map((p, idx) => (
+                  <tr key={idx}>
+                    <td>{p.method}</td>
+                    <td className="csx-num">{formatCurrency(p.amount)}</td>
+                    <td>{[p.chequeNo, p.bank].filter(Boolean).join(' / ') || '-'}</td>
+                    <td style={{ textAlign: 'center' }}>
+                      <button
+                        type="button"
+                        className="csx-split-remove"
+                        onClick={() => handleRemovePaymentLine(idx)}
+                        title="Remove this payment"
+                        aria-label={`Remove ${p.method} payment`}
+                      >
+                        &#x2715;
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                <tr className="csx-split-total">
+                  <td>Total</td>
+                  <td className="csx-num">{formatCurrency(pendingTotal + amountAppliedVal)}</td>
+                  <td colSpan={2}>
+                    {amountAppliedVal > 0 ? `incl. ${paymentMethod} ${formatCurrency(amountAppliedVal)} typed now · ` : ''}
+                    Still to pay: Rs. {formatCurrency(balanceAfterVal)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+
         {/* ---------- Payment history (Date, Amount, Method, Cheque No., Refund) ---------- */}
         <div className="csx-history">
           <table className="csx-table">
@@ -1206,7 +1455,7 @@ function SettlementInvoice({
                   >
                     <td>{formatHistoryDate(st.date || st.createdAt)}</td>
                     <td className="csx-num">{formatCurrency(Number(st.amount || 0))}</td>
-                    <td>{st.method || 'Cash'}</td>
+                    <td title={st.receiptNo ? `Receipt ${st.receiptNo}` : undefined}>{methodLabel(st.method)}</td>
                     <td title={st.bank ? `Bank: ${st.bank}` : undefined}>
                       {st.chequeNo && String(st.chequeNo).trim() !== '' ? st.chequeNo : '-'}
                     </td>

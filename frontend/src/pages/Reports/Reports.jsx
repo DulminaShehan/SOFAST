@@ -1466,6 +1466,51 @@ function Reports() {
   };
 
   // CSV Export
+  // Daily Settlements: how many payments and how much by each method
+  const renderPaymentMethodSummary = () => {
+    const rows = (dsdReportData?.summary?.byMethod || []).filter(
+      (m) => m.count > 0 || ['Cash', 'Card', 'Cheque', 'Online Transfer'].includes(m.method)
+    );
+    if (rows.length === 0) return null;
+    const totalCount = rows.reduce((s, m) => s + m.count, 0);
+    const totalAmount = rows.reduce((s, m) => s + m.amount, 0);
+    const fmt = (n) => Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const cell = { border: '1px solid #000', padding: '3px 8px', fontSize: '11.5px' };
+    return (
+      <div style={{ marginTop: '12px', breakInside: 'avoid', pageBreakInside: 'avoid' }}>
+        <div style={{ fontWeight: 900, fontSize: '12px', marginBottom: '4px' }}>Payment Method Summary</div>
+        <table style={{ borderCollapse: 'collapse', minWidth: '360px' }}>
+          <thead>
+            <tr>
+              <th style={{ ...cell, textAlign: 'left' }}>Method</th>
+              <th style={{ ...cell, textAlign: 'right' }}>No. of Payments</th>
+              <th style={{ ...cell, textAlign: 'right' }}>Amount (Rs.)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((m) => (
+              <tr key={m.method}>
+                <td style={cell}>{m.method}</td>
+                <td style={{ ...cell, textAlign: 'right' }}>{m.count}</td>
+                <td style={{ ...cell, textAlign: 'right' }}>{fmt(m.amount)}</td>
+              </tr>
+            ))}
+            <tr>
+              <td style={{ ...cell, fontWeight: 900 }}>Total</td>
+              <td style={{ ...cell, textAlign: 'right', fontWeight: 900 }}>{totalCount}</td>
+              <td style={{ ...cell, textAlign: 'right', fontWeight: 900 }}>{fmt(totalAmount)}</td>
+            </tr>
+          </tbody>
+        </table>
+        {dsdReportData?.summary?.splitBills > 0 && (
+          <div style={{ fontSize: '11px', marginTop: '3px' }}>
+            {dsdReportData.summary.splitBills} bill(s) paid with more than one method.
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const handleExportCSV = () => {
     if (activeReportTab === 'alternative_products') {
       if (!displayAltProducts || displayAltProducts.length === 0) return;
@@ -1506,15 +1551,20 @@ function Reports() {
       document.body.removeChild(link);
     } else if (activeReportTab === 'settlements') {
       if (!dsdReportData?.data || dsdReportData.data.length === 0) return;
-      const headers = ['In No', 'Job No', 'Date', 'Customer', 'Inv. Value', 'Cash', 'Cheque', 'Discount', 'Balance'];
+      const headers = ['In No', 'Receipt No', 'Job No', 'Date', 'Customer', 'Method', 'Inv. Value', 'Cash', 'Card', 'Cheque', 'Online Transfer', 'Other', 'Discount', 'Balance'];
       const rows = dsdReportData.data.map((item) => [
         `"${item.inNo || ''}"`,
+        `"${item.receiptNo || ''}"`,
         `"${item.jobNo || ''}"`,
         `"${item.date || ''}"`,
         `"${(item.customer || '').replace(/"/g, '""')}"`,
+        `"${item.method || ''}"`,
         item.invValue ? Number(item.invValue).toFixed(2) : '',
         item.cash !== undefined && item.cash !== null && item.cash !== 0 ? Number(item.cash).toFixed(2) : '',
+        item.card ? Number(item.card).toFixed(2) : '',
         item.cheque ? Number(item.cheque).toFixed(2) : '',
+        item.online ? Number(item.online).toFixed(2) : '',
+        item.other ? Number(item.other).toFixed(2) : '',
         item.discount ? Number(item.discount).toFixed(2) : '',
         item.balance ? Number(item.balance).toFixed(2) : '',
       ]);
@@ -2340,40 +2390,51 @@ function Reports() {
                 <div className="reports-kpi-card">
                   <span className="reports-kpi-label">TOTAL INVOICE VALUE</span>
                   <span className="reports-kpi-val highlight">
-                    Rs. {Number(dsdReportData?.summary?.totalInvValue || 101374).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    Rs. {Number(dsdReportData?.summary?.totalInvValue ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </span>
                   <span className="reports-kpi-sub">
-                    Across {dsdReportData?.summary?.totalRecords || 46} Settlements
+                    Across {dsdReportData?.summary?.totalRecords ?? 0} Payments
                   </span>
                 </div>
 
                 <div className="reports-kpi-card">
                   <span className="reports-kpi-label">CASH COLLECTED</span>
                   <span className="reports-kpi-val" style={{ color: '#16a34a' }}>
-                    Rs. {Number(dsdReportData?.summary?.totalCash || 91344).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    Rs. {Number(dsdReportData?.summary?.totalCash ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </span>
                   <span className="reports-kpi-sub">
-                    Net cash intake (incl. adj.)
+                    {dsdReportData?.summary?.countCash ?? 0} Cash payment(s)
                   </span>
                 </div>
 
                 <div className="reports-kpi-card">
                   <span className="reports-kpi-label">CHEQUE PAYMENTS</span>
                   <span className="reports-kpi-val" style={{ color: '#0284c7' }}>
-                    Rs. {Number(dsdReportData?.summary?.totalCheque || 8920).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    Rs. {Number(dsdReportData?.summary?.totalCheque ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </span>
                   <span className="reports-kpi-sub">
-                    {dsdReportData?.summary?.countCheque || 3} Cheques Cleared
+                    {dsdReportData?.summary?.countCheque ?? 0} Cheque payment(s)
                   </span>
                 </div>
 
                 <div className="reports-kpi-card">
-                  <span className="reports-kpi-label">ADVANCE / ADJUSTMENT</span>
-                  <span className="reports-kpi-val" style={{ color: '#dc2626' }}>
-                    -Rs. 1,110.00
+                  <span className="reports-kpi-label">CARD PAYMENTS</span>
+                  <span className="reports-kpi-val" style={{ color: '#7c3aed' }}>
+                    Rs. {Number(dsdReportData?.summary?.totalCard ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </span>
                   <span className="reports-kpi-sub">
-                    Row 1 Adj &bull; Advance Bill: Rs. 1,110
+                    {dsdReportData?.summary?.countCard ?? 0} Card payment(s)
+                  </span>
+                </div>
+
+                <div className="reports-kpi-card">
+                  <span className="reports-kpi-label">ONLINE TRANSFER</span>
+                  <span className="reports-kpi-val" style={{ color: '#0f766e' }}>
+                    Rs. {Number(dsdReportData?.summary?.totalOnline ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  </span>
+                  <span className="reports-kpi-sub">
+                    {dsdReportData?.summary?.countOnline ?? 0} Online payment(s)
+                    {dsdReportData?.summary?.splitBills ? ` · ${dsdReportData.summary.splitBills} split bill(s)` : ''}
                   </span>
                 </div>
               </div>
@@ -2415,7 +2476,7 @@ function Reports() {
                 className={`reports-pill ${dsdSelectedPaymentMethod === 'cheque' ? 'active' : ''}`}
                 onClick={() => handleApplySettlementsPreset('cheque_only')}
               >
-                🏦 Cheque Payments (3)
+                🏦 Cheque Payments ({dsdReportData?.summary?.countCheque ?? 0})
               </button>
               <button
                 type="button"
@@ -2498,7 +2559,9 @@ function Reports() {
               >
                 <option value="All">All Payment Methods</option>
                 <option value="cash">💵 Cash Payments</option>
+                <option value="card">💳 Card Payments</option>
                 <option value="cheque">🏦 Cheque Payments</option>
+                <option value="online">🌐 Online Transfer</option>
                 <option value="advance">📑 Advance Bills</option>
                 <option value="negative">⚠️ Negative Cash Adjustments</option>
                 <option value="named_customer">👥 Named Customers</option>
@@ -2631,7 +2694,9 @@ function Reports() {
                       <th className="settlements-th-customer col-left">Customer</th>
                       <th className="settlements-th-invval col-right">Inv. Value</th>
                       <th className="settlements-th-cash col-right">Cash</th>
+                      <th className="settlements-th-cash col-right">Card</th>
                       <th className="settlements-th-cheque col-right">Cheque</th>
+                      <th className="settlements-th-cheque col-right">Online</th>
                       <th className="settlements-th-disc col-right">Discount</th>
                       <th className="settlements-th-bal col-right">Balance</th>
                     </tr>
@@ -2665,9 +2730,15 @@ function Reports() {
                             )}
                           </td>
                           <td style={{ textAlign: 'right', fontWeight: '800' }}>
+                            {item.card > 0 ? Number(item.card).toLocaleString(undefined, { minimumFractionDigits: 2 }) : ''}
+                          </td>
+                          <td style={{ textAlign: 'right', fontWeight: '800' }}>
                             {item.cheque && item.cheque > 0
                               ? Number(item.cheque).toLocaleString(undefined, { minimumFractionDigits: 2 })
                               : ''}
+                          </td>
+                          <td style={{ textAlign: 'right', fontWeight: '800' }}>
+                            {item.online > 0 ? Number(item.online).toLocaleString(undefined, { minimumFractionDigits: 2 }) : ''}
                           </td>
                           <td style={{ textAlign: 'right' }}>
                             {item.discount && item.discount > 0
@@ -2683,7 +2754,7 @@ function Reports() {
                       ))
                     ) : (
                       <tr>
-                        <td colSpan={9} style={{ textAlign: 'center', padding: '30px', color: '#64748b' }}>
+                        <td colSpan={11} style={{ textAlign: 'center', padding: '30px', color: '#64748b' }}>
                           No settlement records found matching your filters.
                         </td>
                       </tr>
@@ -2693,19 +2764,28 @@ function Reports() {
                     <tr className="settlements-totals-row">
                       <td colSpan={4} style={{ textAlign: 'right', fontWeight: '900' }}></td>
                       <td style={{ textAlign: 'right', fontWeight: '900' }}>
-                        {Number(dsdReportData?.summary?.totalInvValue || 101374).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        {Number(dsdReportData?.summary?.totalInvValue ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                       </td>
                       <td style={{ textAlign: 'right', fontWeight: '900' }}>
-                        {Number(dsdReportData?.summary?.totalCash || 91344).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        {Number(dsdReportData?.summary?.totalCash ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                       </td>
                       <td style={{ textAlign: 'right', fontWeight: '900' }}>
-                        {Number(dsdReportData?.summary?.totalCheque || 8920).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        {Number(dsdReportData?.summary?.totalCard ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      </td>
+                      <td style={{ textAlign: 'right', fontWeight: '900' }}>
+                        {Number(dsdReportData?.summary?.totalCheque ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      </td>
+                      <td style={{ textAlign: 'right', fontWeight: '900' }}>
+                        {Number(dsdReportData?.summary?.totalOnline ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                       </td>
                       <td></td>
                       <td></td>
                     </tr>
                   </tbody>
                 </table>
+
+                {/* How many paid by each method (Cash, Card, Cheque, Online Transfer) */}
+                {renderPaymentMethodSummary()}
 
                 {/* Footer matching PDF */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px', borderTop: '1px solid #000000', paddingTop: '6px' }}>
@@ -2727,7 +2807,9 @@ function Reports() {
                       <th>Customer / Account</th>
                       <th style={{ textAlign: 'right' }}>Invoice Value</th>
                       <th style={{ textAlign: 'right' }}>Cash Settled</th>
+                      <th style={{ textAlign: 'right' }}>Card</th>
                       <th style={{ textAlign: 'right' }}>Cheque Payment</th>
+                      <th style={{ textAlign: 'right' }}>Online Transfer</th>
                       <th style={{ textAlign: 'center' }}>Method</th>
                     </tr>
                   </thead>
@@ -2767,15 +2849,35 @@ function Reports() {
                             ) : '-'}
                           </td>
                           <td style={{ textAlign: 'right' }}>
+                            {item.card > 0 ? (
+                              <span style={{ fontWeight: '800', color: '#7c3aed' }}>
+                                Rs. {Number(item.card).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                              </span>
+                            ) : '-'}
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
                             {item.cheque > 0 ? (
                               <span style={{ fontWeight: '800', color: '#0284c7' }}>
                                 Rs. {Number(item.cheque).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                               </span>
                             ) : '-'}
                           </td>
+                          <td style={{ textAlign: 'right' }}>
+                            {item.online > 0 ? (
+                              <span style={{ fontWeight: '800', color: '#0f766e' }}>
+                                Rs. {Number(item.online).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                              </span>
+                            ) : '-'}
+                          </td>
                           <td style={{ textAlign: 'center' }}>
                             {item.isNegative || item.cash < 0 ? (
                               <span className="stock-badge out-of-stock">⚠️ Adjustment</span>
+                            ) : item.card > 0 ? (
+                              <span className="stock-badge low-stock" style={{ background: '#ede9fe', color: '#6d28d9' }}>💳 Card</span>
+                            ) : item.online > 0 ? (
+                              <span className="stock-badge low-stock" style={{ background: '#ccfbf1', color: '#0f766e' }}>🌐 Online</span>
+                            ) : item.other > 0 ? (
+                              <span className="stock-badge low-stock">{item.method}</span>
                             ) : item.cheque > 0 ? (
                               <span className="stock-badge low-stock">🏦 Cheque</span>
                             ) : item.customer === 'ADVANCE BILL' ? (
@@ -2788,13 +2890,14 @@ function Reports() {
                       ))
                     ) : (
                       <tr>
-                        <td colSpan={8} style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
+                        <td colSpan={10} style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
                           No settlements found matching query.
                         </td>
                       </tr>
                     )}
                   </tbody>
                 </table>
+                {renderPaymentMethodSummary()}
               </div>
             )}
           </div>

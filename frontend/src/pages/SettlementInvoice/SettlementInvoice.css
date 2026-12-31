@@ -699,3 +699,42 @@
     padding: 0;
   }
 }
+
+/* ---------- Split payment ("+ Add": Cash 7,000 + Online Transfer 3,000) ---------- */
+.csx-btn-add {
+  font-weight: 700;
+}
+
+.csx-split {
+  margin: 10px 1.2% 0 0;
+  border: 1px solid #646464;
+  background-color: #ffffff;
+}
+
+.csx-split-title {
+  padding: 3px 8px;
+  background-color: #c8c8c8;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.csx-split-table td,
+.csx-split-table th {
+  padding: 3px 8px;
+}
+
+.csx-split-total td {
+  font-weight: 700;
+  border-top: 1px solid #646464;
+}
+
+.csx-split-remove {
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid #c8c8c8;
+  border-radius: 3px;
+  background-color: #fdfdfd;
+  color: #b91c1c;
+  cursor: pointer;
+}
