@@ -26,7 +26,7 @@ function StockAdjustment() {
   // Header state
   const [adjustmentId, setAdjustmentId] = useState(null);
   const [adjustmentNumber, setAdjustmentNumber] = useState('');
-  const [adjustDate, setAdjustDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [adjustDate, setAdjustDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [adjustType, setAdjustType] = useState('Manual Stock Add');
   const [adjustDirection, setAdjustDirection] = useState('add');
   const [remark, setRemark] = useState('');
@@ -445,7 +445,7 @@ function StockAdjustment() {
   const handleNewForm = () => {
     setAdjustmentId(null);
     setIsSavedRecord(false);
-    setAdjustDate(new Date().toISOString().split('T')[0]);
+    setAdjustDate(new Date().toLocaleDateString('en-CA'));
     setRemark('');
     setLineItems([]);
     setSelectedRowIdx(-1);
@@ -526,7 +526,7 @@ function StockAdjustment() {
   const loadAdjustmentRecord = (rec) => {
     setAdjustmentId(rec._id);
     setAdjustmentNumber(rec.adjustmentNumber);
-    setAdjustDate(rec.date || new Date().toISOString().split('T')[0]);
+    setAdjustDate(rec.date || new Date().toLocaleDateString('en-CA'));
     setAdjustType(rec.adjustType || 'Manual Stock Add');
     setAdjustDirection(rec.adjustDirection === 'deduct' ? 'deduct' : 'add');
     setRemark(rec.remark || '');

@@ -7,8 +7,7 @@ import { useAuth } from '../../context/AuthContext';
  * - Petty Cash
  * - Leave Request
  */
-function ApprovementDropdown({ isOpen = true, onItemClick, activePath = '' }) {
-  if (isOpen === false) return null;
+function ApprovementDropdownBody({ isOpen = true, onItemClick, activePath = '' }) {
   const { hasPermission, isAdmin } = useAuth();
 
   const approvementItems = [
@@ -86,6 +85,13 @@ function ApprovementDropdown({ isOpen = true, onItemClick, activePath = '' }) {
       ))}
     </ul>
   );
+}
+
+// Hooks must run in the same order every render, so the closed check lives here,
+// outside the component that uses them.
+function ApprovementDropdown(props) {
+  if (props.isOpen === false) return null;
+  return <ApprovementDropdownBody {...props} />;
 }
 
 export default ApprovementDropdown;

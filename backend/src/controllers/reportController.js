@@ -75,13 +75,15 @@ const buildDateRangeQuery = (startDate, endDate, dateField = 'date') => {
     clauses.push({ [dateField]: dateObjFilter });
   }
 
-  // 2. Also match createdAt if dateField !== 'createdAt'
+  // 2. Fall back to createdAt only for records whose dateField is missing or not a real date.
+  //    (Matching createdAt for every record put a payment dated 30/12 but typed in at 1 AM on 31/12
+  //    into both days' reports.)
   if (dateField !== 'createdAt') {
     const createdFilter = {};
     if (startD) createdFilter.$gte = startD;
     if (endD) createdFilter.$lte = endD;
     if (Object.keys(createdFilter).length > 0) {
-      clauses.push({ createdAt: createdFilter });
+      clauses.push({ [dateField]: { $not: { $type: 'date' } }, createdAt: createdFilter });
     }
   }
 

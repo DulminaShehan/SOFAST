@@ -14,7 +14,7 @@ function ReportsDashboardView({ onNavigateTab }) {
   const [error, setError] = useState(null);
   const [dashboardData, setDashboardData] = useState({
     dateInfo: {
-      currentDate: new Date().toISOString().slice(0, 10),
+      currentDate: new Date().toLocaleDateString('en-CA'),
       timezone: 'Asia/Colombo (UTC+05:30)',
       asOfTime: new Date().toLocaleTimeString(),
     },

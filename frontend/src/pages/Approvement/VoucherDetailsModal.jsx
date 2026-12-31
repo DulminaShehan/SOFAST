@@ -8,7 +8,7 @@ import './PaymentVoucherModal.css';
  * For Admin: provides the Approve / Reject action bar with optional remarks.
  * For Normal User: provides approval status verification and printing.
  */
-function VoucherDetailsModal({
+function VoucherDetailsModalBody({
   isOpen,
   onClose,
   voucher,
@@ -17,7 +17,6 @@ function VoucherDetailsModal({
   onReject,
   isProcessing,
 }) {
-  if (!isOpen || !voucher) return null;
 
   const [activeTab, setActiveTab] = useState('sheet'); // 'sheet' or 'attachments'
   const [adminRemarks, setAdminRemarks] = useState(voucher.adminRemarks || '');
@@ -275,6 +274,13 @@ function VoucherDetailsModal({
       </div>
     </div>
   );
+}
+
+// Hooks must run in the same order every render, so the closed check lives here,
+// outside the component that uses them.
+function VoucherDetailsModal(props) {
+  if (!props.isOpen || !props.voucher) return null;
+  return <VoucherDetailsModalBody {...props} />;
 }
 
 export default VoucherDetailsModal;

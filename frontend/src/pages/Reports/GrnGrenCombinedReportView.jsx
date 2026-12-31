@@ -9,7 +9,7 @@ import './GrnGrenCombinedReportView.css';
  * Uses the existing /reports/grn and /reports/goods-return-notes endpoints (read only).
  */
 
-const todayIso = () => new Date().toISOString().split('T')[0];
+const todayIso = () => new Date().toLocaleDateString('en-CA');
 const firstOfMonthIso = () => {
   const d = new Date();
   return new Date(d.getFullYear(), d.getMonth(), 1, 12).toISOString().split('T')[0];

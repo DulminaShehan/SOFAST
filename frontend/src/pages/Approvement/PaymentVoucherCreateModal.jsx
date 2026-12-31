@@ -12,8 +12,7 @@ import { handleEnterNavigation } from '../../hooks/useEnterKeyNavigation';
  * Users fill in the voucher directly on the dotted lines and ledger table cells.
  * Attached bills (Pages 2-4: CEB, SLT, SMS photo, etc.) are stapled below the bill.
  */
-function PaymentVoucherCreateModal({ isOpen, onClose, onSuccess, currentUser }) {
-  if (!isOpen) return null;
+function PaymentVoucherCreateModalBody({ isOpen, onClose, onSuccess, currentUser }) {
 
   // Form State
   const [payeeName, setPayeeName] = useState('');
@@ -780,6 +779,13 @@ function PaymentVoucherCreateModal({ isOpen, onClose, onSuccess, currentUser }) 
       </div>
     </div>
   );
+}
+
+// Hooks must run in the same order every render, so the closed check lives here,
+// outside the component that uses them.
+function PaymentVoucherCreateModal(props) {
+  if (!props.isOpen) return null;
+  return <PaymentVoucherCreateModalBody {...props} />;
 }
 
 export default PaymentVoucherCreateModal;

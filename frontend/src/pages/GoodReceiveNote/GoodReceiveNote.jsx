@@ -34,7 +34,7 @@ function GoodReceiveNote() {
   const [grnHeader, setGrnHeader] = useState({
     no: '',
     grnNumber: '',
-    date: new Date().toISOString().split('T')[0],
+    date: new Date().toLocaleDateString('en-CA'),
     supplierCode: '',
     supplierName: '',
     paidBy: 'Cash',
@@ -1219,7 +1219,7 @@ function GoodReceiveNote() {
         setGrnHeader({
           no: nextNumRes.data.data.no,
           grnNumber: String(nextNumRes.data.data.grnNumber),
-          date: new Date().toISOString().split('T')[0],
+          date: new Date().toLocaleDateString('en-CA'),
           supplierCode: '',
           supplierName: '',
           paidBy: 'Cash',
@@ -1234,7 +1234,7 @@ function GoodReceiveNote() {
       setGrnHeader({
         no: 0,
         grnNumber: '0',
-        date: new Date().toISOString().split('T')[0],
+        date: new Date().toLocaleDateString('en-CA'),
         supplierCode: '',
         supplierName: '',
         paidBy: 'Cash',

@@ -59,7 +59,7 @@ function Damage() {
     confirm({ title: `SOFAST POS - ${title}`, message, icon, okOnly: true });
 
   // Header State
-  const [damageDate, setDamageDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [damageDate, setDamageDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [damageNumber, setDamageNumber] = useState('');
   const [allDamagesList, setAllDamagesList] = useState([]);
   const [isSavedRecord, setIsSavedRecord] = useState(false);
@@ -463,7 +463,7 @@ function Damage() {
     setSelectedSupplier(null);
     setNoteText('');
     setSavedQtyByCode({});
-    setDamageDate(new Date().toISOString().split('T')[0]);
+    setDamageDate(new Date().toLocaleDateString('en-CA'));
     setIsSavedRecord(false);
     await fetchNextDamageNumber();
     showNotification('info', 'Started new damage record');

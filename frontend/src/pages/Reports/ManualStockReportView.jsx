@@ -76,7 +76,7 @@ function ManualStockReportView({ onNavigateTab }) {
     description: '',
     supplier: '',
     supplierCode: '',
-    date: new Date().toISOString().split('T')[0],
+    date: new Date().toLocaleDateString('en-CA'),
     quantity: '',
     costPrice: '',
     sellingPrice: '',
@@ -286,7 +286,7 @@ function ManualStockReportView({ onNavigateTab }) {
         description: item.description,
         supplier: item.supplier || '',
         supplierCode: item.supplierCode || '',
-        date: new Date().toISOString().split('T')[0],
+        date: new Date().toLocaleDateString('en-CA'),
         quantity: '',
         costPrice: item.costPrice > 0 ? String(item.costPrice) : '',
         sellingPrice: item.sellingPrice > 0 ? String(item.sellingPrice) : '',
@@ -301,7 +301,7 @@ function ManualStockReportView({ onNavigateTab }) {
         description: '',
         supplier: '',
         supplierCode: '',
-        date: new Date().toISOString().split('T')[0],
+        date: new Date().toLocaleDateString('en-CA'),
         quantity: '',
         costPrice: '',
         sellingPrice: '',
@@ -585,7 +585,7 @@ function ManualStockReportView({ onNavigateTab }) {
       const encodedUri = encodeURI(csvContent);
       const link = document.createElement('a');
       link.setAttribute('href', encodedUri);
-      link.setAttribute('download', `SOFAST_Issued_Manual_Invoices_${new Date().toISOString().split('T')[0]}.csv`);
+      link.setAttribute('download', `SOFAST_Issued_Manual_Invoices_${new Date().toLocaleDateString('en-CA')}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -633,7 +633,7 @@ function ManualStockReportView({ onNavigateTab }) {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `SOFAST_Manual_Stock_Report_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `SOFAST_Manual_Stock_Report_${new Date().toLocaleDateString('en-CA')}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

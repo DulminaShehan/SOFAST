@@ -7,8 +7,7 @@ import './ExpensesReimbursementSheet.css';
  * Allows adding multiple expenses in one go, typing directly on the paper sheet lines,
  * attaching receipts/bills, and submitting for approval with automatic spendable fund balance tracking.
  */
-function PettyCashCreateModal({ isOpen, onClose, onSubmit, currentUser, spendableLimit }) {
-  if (!isOpen) return null;
+function PettyCashCreateModalBody({ isOpen, onClose, onSubmit, currentUser, spendableLimit }) {
 
   const todayStr = new Date().toLocaleDateString('en-GB');
 
@@ -768,6 +767,13 @@ function PettyCashCreateModal({ isOpen, onClose, onSubmit, currentUser, spendabl
       </div>
     </div>
   );
+}
+
+// Hooks must run in the same order every render, so the closed check lives here,
+// outside the component that uses them.
+function PettyCashCreateModal(props) {
+  if (!props.isOpen) return null;
+  return <PettyCashCreateModalBody {...props} />;
 }
 
 export default PettyCashCreateModal;

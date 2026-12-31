@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import './DamageClaim.css';
 import { displayCustomerName } from '../../utils/dailySales';
+import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 
 /**
  * Same-Day Return Policy Validator:

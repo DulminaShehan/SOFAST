@@ -210,7 +210,7 @@ function StockReportView({ initialStockStatus = 'all', onNavigateTab }) {
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      const dateStr = new Date().toISOString().slice(0, 10);
+      const dateStr = new Date().toLocaleDateString('en-CA');
       link.setAttribute('href', url);
       link.setAttribute('download', `SOFAST_Stock_Report_${dateStr}.csv`);
       document.body.appendChild(link);

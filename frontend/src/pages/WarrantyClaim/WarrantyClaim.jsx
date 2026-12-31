@@ -37,7 +37,7 @@ const fmtQty = (n) => {
   const v = Number(n || 0);
   return Number.isInteger(v) ? String(v) : v.toFixed(2);
 };
-const today = () => new Date().toISOString().split('T')[0];
+const today = () => new Date().toLocaleDateString('en-CA');
 const toInputDate = (d) => {
   if (!d) return '';
   const x = new Date(d);

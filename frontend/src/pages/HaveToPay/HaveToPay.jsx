@@ -37,7 +37,7 @@ const statusBadgeClass = (status) => {
 };
 
 function HaveToPay() {
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = new Date().toLocaleDateString('en-CA');
 
   const [rows, setRows] = useState([]);
   const [suppliers, setSuppliers] = useState([]);

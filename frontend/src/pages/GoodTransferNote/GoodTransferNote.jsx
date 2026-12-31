@@ -23,7 +23,7 @@ function GoodTransferNote() {
   // Header State
   const [gtnId, setGtnId] = useState(null);
   const [gtnNumber, setGtnNumber] = useState('');
-  const [gtnDate, setGtnDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [gtnDate, setGtnDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [referenceNumber, setReferenceNumber] = useState('');
   const [remarks, setRemarks] = useState('');
   const [isSavedRecord, setIsSavedRecord] = useState(false);
@@ -466,7 +466,7 @@ function GoodTransferNote() {
     setGtnId(null);
     setIsSavedRecord(false);
     setSavedStatus('Posted');
-    setGtnDate(new Date().toISOString().split('T')[0]);
+    setGtnDate(new Date().toLocaleDateString('en-CA'));
     setReferenceNumber('');
     setRemarks('');
     setLineItems([]);

@@ -318,7 +318,7 @@ function UpdateNewPrice() {
       { wch: 18 },
     ];
     XLSX.utils.book_append_sheet(wb, ws, 'Price Update Results');
-    const outName = `SOFAST_Price_Update_Results_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const outName = `SOFAST_Price_Update_Results_${new Date().toLocaleDateString('en-CA')}.xlsx`;
     XLSX.writeFile(wb, outName);
   };
 

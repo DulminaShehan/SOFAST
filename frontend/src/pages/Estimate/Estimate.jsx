@@ -30,7 +30,7 @@ function Estimate() {
   // Header State
   const [estimateId, setEstimateId] = useState(null);
   const [estimateNumber, setEstimateNumber] = useState('');
-  const [estimateDate, setEstimateDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [estimateDate, setEstimateDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [selectedCustomerId, setSelectedCustomerId] = useState(null);
   const [customerCode, setCustomerCode] = useState('');
   const [customerName, setCustomerName] = useState('');
@@ -384,7 +384,7 @@ function Estimate() {
   const handleNewEstimate = () => {
     setEstimateId(null);
     setIsSavedRecord(false);
-    setEstimateDate(new Date().toISOString().split('T')[0]);
+    setEstimateDate(new Date().toLocaleDateString('en-CA'));
     setSelectedCustomerId(null);
     setCustomerCode('');
     setCustomerName('');
@@ -500,7 +500,7 @@ function Estimate() {
   const loadEstimateRecord = (rec, printAfter = false) => {
     setEstimateId(rec._id);
     setEstimateNumber(rec.estimateNumber);
-    setEstimateDate(rec.date || new Date().toISOString().split('T')[0]);
+    setEstimateDate(rec.date || new Date().toLocaleDateString('en-CA'));
     setSelectedCustomerId(rec.customerId || null);
     setCustomerCode(rec.customerCode || '');
     setCustomerName(rec.customerName || '');

@@ -338,7 +338,7 @@ function PurchaseOrderReportView() {
         supplierId: selectedSupplier._id,
         supplierCode: selectedSupplier.code,
         supplierName: selectedSupplier.name,
-        date: new Date().toISOString().split('T')[0],
+        date: new Date().toLocaleDateString('en-CA'),
         remarks: poRemarks,
         lineItems: selectedLines,
       });
@@ -650,7 +650,7 @@ function PurchaseOrderReportView() {
                 </div>
               </div>
               <div style={{ textAlign: 'right', fontSize: '11.5px', color: '#475569' }}>
-                <div><strong>Report Date:</strong> {new Date().toISOString().slice(0, 10)}</div>
+                <div><strong>Report Date:</strong> {new Date().toLocaleDateString('en-CA')}</div>
                 <div><strong>Showing:</strong> {items.length} item(s)</div>
               </div>
             </div>

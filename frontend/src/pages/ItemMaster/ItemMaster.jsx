@@ -837,7 +837,7 @@ function ItemMaster() {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `SOFAST_Item_Master_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `SOFAST_Item_Master_${new Date().toLocaleDateString('en-CA')}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1371,7 +1371,7 @@ function ItemMaster() {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `SOFAST_ClosingStock_Import_Audit_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `SOFAST_ClosingStock_Import_Audit_${new Date().toLocaleDateString('en-CA')}.csv`);
     document.body.appendChild(link);
     link.click();
   };
@@ -2108,7 +2108,7 @@ function ItemMaster() {
                     type="button"
                     className="btn-lookup"
                     onClick={() => {
-                      const today = new Date().toISOString().split('T')[0];
+                      const today = new Date().toLocaleDateString('en-CA');
                       setIsDirty(true);
                       setFormData((prev) => ({ ...prev, lastGrnDate: prev.lastGrnDate || today }));
                     }}

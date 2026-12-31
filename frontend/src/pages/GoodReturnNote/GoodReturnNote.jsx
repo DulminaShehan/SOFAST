@@ -50,7 +50,7 @@ function GoodReturnNote() {
 
   // Form Header State
   const [grenNumber, setGrenNumber] = useState('');
-  const [returnDate, setReturnDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [returnDate, setReturnDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [selectedGrnNumber, setSelectedGrnNumber] = useState('');
   const [note, setNote] = useState('');
 
@@ -145,7 +145,7 @@ function GoodReturnNote() {
       setLoading(false);
     }
 
-    setReturnDate(new Date().toISOString().split('T')[0]);
+    setReturnDate(new Date().toLocaleDateString('en-CA'));
     setSelectedGrnNumber('');
     setGrnSearch('');
     setGrnSearchOpen(false);

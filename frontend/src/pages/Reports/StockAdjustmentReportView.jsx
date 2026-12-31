@@ -98,7 +98,7 @@ function StockAdjustmentReportView() {
     const csv = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...csvRows.map((x) => x.join(','))].join('\n');
     const link = document.createElement('a');
     link.setAttribute('href', encodeURI(csv));
-    link.setAttribute('download', `SOFAST_Stock_Adjustment_Report_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `SOFAST_Stock_Adjustment_Report_${new Date().toLocaleDateString('en-CA')}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

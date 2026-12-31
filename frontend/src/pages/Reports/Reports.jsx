@@ -26,6 +26,16 @@ import './Reports.css';
  * 6. ALTERNATIVE PRODUCTS REPORT (Catalog of substitutes and replacement parts)
  * Features quick filters, instant sorting by Most Used/Received Products, Staff, Category, and Profit.
  */
+// Local (not UTC) YYYY-MM-DD, so reports open on today's date
+const localDateStr = (d = new Date()) => {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+const monthStartStr = () => {
+  const d = new Date();
+  return localDateStr(new Date(d.getFullYear(), d.getMonth(), 1));
+};
+
 function Reports() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -150,109 +160,6 @@ function Reports() {
   const [altStockFilter, setAltStockFilter] = useState('all');
   const [altSortBy, setAltSortBy] = useState('default');
 
-  const FALLBACK_ALT_PRODUCTS = [
-    {
-      _id: 'alt-1',
-      mainItemCode: '01100342',
-      description: 'BEARING BALL [6204]',
-      mainItemDescription: 'BEARING BALL [6204]',
-      mainItemStock: 8,
-      mainItemPrice: 850.0,
-      alternativeCount: 2,
-      alternativeItemCodes: ['01100342K', '01100355'],
-      alternativeItems: [
-        {
-          code: '01100342K',
-          description: 'REAR WHEEL BEARING KIT - 3W',
-          category: '3W-BODY',
-          location: 'Main Store',
-          stock: 3,
-          price: 2144.0,
-        },
-        {
-          code: '01100355',
-          description: 'OIL SEAL [ MAGENTO ]',
-          category: '2W-BODY',
-          location: 'Main Store',
-          stock: 1,
-          price: 424.0,
-        },
-      ],
-      status: 'Active',
-      remark: 'Primary Bajaj substitute',
-      updatedAt: '2026-10-09T18:50:00.007Z',
-    },
-    {
-      _id: 'alt-2',
-      mainItemCode: 'SF24170508',
-      description: 'COIL SPRING (DUPLICATE PART)',
-      mainItemDescription: 'COIL SPRING (DUPLICATE PART)',
-      mainItemStock: 0,
-      mainItemPrice: 2405.0,
-      alternativeCount: 1,
-      alternativeItemCodes: ['SF24170508-O'],
-      alternativeItems: [
-        {
-          code: 'SF24170508-O',
-          description: 'GENUINE COIL SPRING BAJAJ OEM',
-          category: 'SUSPENSION',
-          location: 'Rack 4-B',
-          stock: 5,
-          price: 3200.0,
-        },
-      ],
-      status: 'Active',
-      remark: 'OEM replacement in stock',
-      updatedAt: '2026-10-15T12:00:00.000Z',
-    },
-    {
-      _id: 'alt-3',
-      mainItemCode: 'SF36AA4117',
-      description: 'ASSLY CYL. HEAD_VALVE 4S- 175 (DUPLICATE)',
-      mainItemDescription: 'ASSLY CYL. HEAD_VALVE 4S- 175 (DUPLICATE)',
-      mainItemStock: 1,
-      mainItemPrice: 16058.0,
-      alternativeCount: 1,
-      alternativeItemCodes: ['SF36AA4117-OEM'],
-      alternativeItems: [
-        {
-          code: 'SF36AA4117-OEM',
-          description: 'CYLINDER HEAD VALVE 4S 175cc GENUINE',
-          category: 'ENGINE',
-          location: 'Rack 12-A',
-          stock: 2,
-          price: 18500.0,
-        },
-      ],
-      status: 'Active',
-      remark: 'Compatible valve assembly',
-      updatedAt: '2026-10-18T09:30:00.000Z',
-    },
-    {
-      _id: 'alt-4',
-      mainItemCode: 'SFAA101033',
-      description: 'CRANK SHAFT ASSY 4S (DUPLICATE PART)',
-      mainItemDescription: 'CRANK SHAFT ASSY 4S (DUPLICATE PART)',
-      mainItemStock: 0,
-      mainItemPrice: 14587.0,
-      alternativeCount: 1,
-      alternativeItemCodes: ['SFAA101033-G'],
-      alternativeItems: [
-        {
-          code: 'SFAA101033-G',
-          description: 'CRANK SHAFT ASSY 4S HEAVY DUTY STD',
-          category: 'ENGINE',
-          location: 'Rack 15-C',
-          stock: 4,
-          price: 16200.0,
-        },
-      ],
-      status: 'Active',
-      remark: 'Heavy duty alternative',
-      updatedAt: '2026-10-20T14:15:00.000Z',
-    },
-  ];
-
   // ---------------------------------------------------------------------------
   // REPORT 5: Daily Settlements Details (Daily Setelments Deatils - ) States
   // ---------------------------------------------------------------------------
@@ -260,8 +167,8 @@ function Reports() {
   // ---------------------------------------------------------------------------
   const [dsdLoading, setDsdLoading] = useState(true);
   const [dsdReportData, setDsdReportData] = useState(null);
-  const [dsdStartDate, setDsdStartDate] = useState('2026-08-06');
-  const [dsdEndDate, setDsdEndDate] = useState('2026-08-06');
+  const [dsdStartDate, setDsdStartDate] = useState(localDateStr);
+  const [dsdEndDate, setDsdEndDate] = useState(localDateStr);
   const [dsdSelectedCustomer, setDsdSelectedCustomer] = useState('All');
   const [dsdSelectedPaymentMethod, setDsdSelectedPaymentMethod] = useState('All');
   const [dsdSearch, setDsdSearch] = useState('');
@@ -296,8 +203,8 @@ function Reports() {
   // ---------------------------------------------------------------------------
   const [irLoading, setIrLoading] = useState(false);
   const [irReportData, setIrReportData] = useState(null);
-  const [irStartDate, setIrStartDate] = useState('2026-08-01');
-  const [irEndDate, setIrEndDate] = useState('2026-10-31');
+  const [irStartDate, setIrStartDate] = useState(monthStartStr);
+  const [irEndDate, setIrEndDate] = useState(localDateStr);
   const [irSelectedStaff, setIrSelectedStaff] = useState('All');
   const [irSearch, setIrSearch] = useState('');
   const [irSortBy, setIrSortBy] = useState('default');
@@ -340,8 +247,8 @@ function Reports() {
   // ---------------------------------------------------------------------------
   const [spLoading, setSpLoading] = useState(false);
   const [spReportData, setSpReportData] = useState(null);
-  const [spStartDate, setSpStartDate] = useState('2026-08-01');
-  const [spEndDate, setSpEndDate] = useState('2026-10-31');
+  const [spStartDate, setSpStartDate] = useState(monthStartStr);
+  const [spEndDate, setSpEndDate] = useState(localDateStr);
   const [spSelectedSupplier, setSpSelectedSupplier] = useState('All');
   const [spSearch, setSpSearch] = useState('');
   const [spHasReturns, setSpHasReturns] = useState('all');
@@ -451,7 +358,7 @@ function Reports() {
 
   // Filtered & Sorted Alternative Products
   const displayAltProducts = useMemo(() => {
-    let list = altReportData && altReportData.length > 0 ? altReportData : FALLBACK_ALT_PRODUCTS;
+    let list = Array.isArray(altReportData) ? altReportData : [];
     if (altSearch.trim()) {
       const q = altSearch.toLowerCase().trim();
       list = list.filter((r) =>
@@ -1117,8 +1024,8 @@ function Reports() {
     setDsdPage(1);
     setDsdJumpPage('1');
     if (presetType === 'audit') {
-      setDsdStartDate('2026-08-06');
-      setDsdEndDate('2026-08-06');
+      setDsdStartDate(localDateStr());
+      setDsdEndDate(localDateStr());
       setDsdSelectedCustomer('All');
       setDsdSelectedPaymentMethod('All');
       setDsdSortBy('default');
@@ -1154,8 +1061,8 @@ function Reports() {
     setGrnPage(1);
     setGrnJumpPage('1');
     if (presetType === 'audit') {
-      setGrnStartDate('2026-08-01');
-      setGrnEndDate('2026-10-31');
+      setGrnStartDate('');
+      setGrnEndDate('');
       setGrnSelectedSupplier('All');
       setGrnSelectedUser('All');
       setGrnSortBy('default');
@@ -1191,8 +1098,8 @@ function Reports() {
     setIrPage(1);
     setIrJumpPage('1');
     if (presetType === 'audit') {
-      setIrStartDate('2026-08-01');
-      setIrEndDate('2026-10-31');
+      setIrStartDate(monthStartStr());
+      setIrEndDate(localDateStr());
       setIrSortBy('default');
       setIrSelectedStaff('All');
       setIrSearch('');
@@ -1203,7 +1110,7 @@ function Reports() {
       setIrSelectedStaff('All');
       setIrSearch('');
     } else if (presetType === 'today') {
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = new Date().toLocaleDateString('en-CA');
       setIrStartDate(todayStr);
       setIrEndDate(todayStr);
       setIrSortBy('default');
@@ -1228,8 +1135,8 @@ function Reports() {
     setDsPage(1);
     setDsJumpPage('1');
     if (presetType === 'audit') {
-      setDsStartDate('2026-08-06');
-      setDsEndDate('2026-08-06');
+      setDsStartDate(localDateStr());
+      setDsEndDate(localDateStr());
       setDsSortBy('default');
       setDsSelectedStaff('All');
       setDsSelectedSection('all');
@@ -1242,7 +1149,7 @@ function Reports() {
       setDsSelectedSection('all');
       setDsSearch('');
     } else if (presetType === 'today') {
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = new Date().toLocaleDateString('en-CA');
       setDsStartDate(todayStr);
       setDsEndDate(todayStr);
       setDsSortBy('default');
@@ -1316,8 +1223,8 @@ function Reports() {
   // Presets for Supplier Wise Purchases
   const handleApplySpPreset = (presetType) => {
     if (presetType === 'audit') {
-      setSpStartDate('2026-08-01');
-      setSpEndDate('2026-10-31');
+      setSpStartDate(monthStartStr());
+      setSpEndDate(localDateStr());
       setSpSelectedSupplier('All');
       setSpSearch('');
       setSpHasReturns('all');
@@ -1421,8 +1328,8 @@ function Reports() {
     setGrenGrnSearch('');
     if (presetType === 'all') {
       setGrenNumberSearch('');
-      setGrenStartDate('2026-08-01');
-      setGrenEndDate('2026-10-31');
+      setGrenStartDate('');
+      setGrenEndDate('');
       setGrenSelectedSupplier('All');
       setGrenSelectedNote('All');
       setGrenSearch('');
@@ -1545,7 +1452,7 @@ function Reports() {
       const encodedUri = encodeURI(csvContent);
       const link = document.createElement('a');
       link.setAttribute('href', encodedUri);
-      link.setAttribute('download', `SOFAST_Alternative_Products_Report_${new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute('download', `SOFAST_Alternative_Products_Report_${new Date().toLocaleDateString('en-CA')}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -1606,7 +1513,7 @@ function Reports() {
       const encodedUri = encodeURI(csvContent);
       const link = document.createElement('a');
       link.setAttribute('href', encodedUri);
-      link.setAttribute('download', `SOFAST_GRN_Report_${new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute('download', `SOFAST_GRN_Report_${new Date().toLocaleDateString('en-CA')}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -1700,7 +1607,7 @@ function Reports() {
       const encodedUri = encodeURI(csvContent);
       const link = document.createElement('a');
       link.setAttribute('href', encodedUri);
-      link.setAttribute('download', `SOFAST_Top_Selling_Items_Report_${new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute('download', `SOFAST_Top_Selling_Items_Report_${new Date().toLocaleDateString('en-CA')}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -1718,7 +1625,7 @@ function Reports() {
       const encodedUri = encodeURI(csvContent);
       const link = document.createElement('a');
       link.setAttribute('href', encodedUri);
-      link.setAttribute('download', `SOFAST_Non_Moving_Report_${new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute('download', `SOFAST_Non_Moving_Report_${new Date().toLocaleDateString('en-CA')}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -1753,7 +1660,7 @@ function Reports() {
       const encodedUri = encodeURI(csvContent);
       const link = document.createElement('a');
       link.setAttribute('href', encodedUri);
-      link.setAttribute('download', `SOFAST_Goods_Return_Notes_${new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute('download', `SOFAST_Goods_Return_Notes_${new Date().toLocaleDateString('en-CA')}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -1781,7 +1688,7 @@ function Reports() {
       const encodedUri = encodeURI(csvContent);
       const link = document.createElement('a');
       link.setAttribute('href', encodedUri);
-      link.setAttribute('download', `SOFAST_Closing_Stock_Report_${new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute('download', `SOFAST_Closing_Stock_Report_${new Date().toLocaleDateString('en-CA')}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -2452,10 +2359,10 @@ function Reports() {
               </button>
               <button
                 type="button"
-                className={`reports-pill ${dsdStartDate === '2026-08-06' && dsdSortBy === 'default' && dsdSelectedPaymentMethod === 'All' ? 'active' : ''}`}
+                className={`reports-pill ${dsdStartDate === localDateStr() && dsdEndDate === localDateStr() && dsdSortBy === 'default' && dsdSelectedPaymentMethod === 'All' ? 'active' : ''}`}
                 onClick={() => handleApplySettlementsPreset('audit')}
               >
-                📋 Settlement Audit (06/08/2026)
+                📋 Today
               </button>
               <button
                 type="button"
@@ -2976,14 +2883,14 @@ function Reports() {
               </button>
               <button
                 type="button"
-                className={`reports-pill ${grnStartDate === '2026-10-01' && grnEndDate === '2026-10-31' ? 'active' : ''}`}
+                className={`reports-pill ${grnStartDate === monthStartStr() && grnEndDate === localDateStr() ? 'active' : ''}`}
                 onClick={() => {
-                  setGrnStartDate('2026-10-01');
-                  setGrnEndDate('2026-10-31');
+                  setGrnStartDate(monthStartStr());
+                  setGrnEndDate(localDateStr());
                   setGrnPage(1);
                 }}
               >
-                📋 October 2026 (Recent)
+                📋 This Month
               </button>
               <button
                 type="button"
@@ -4258,10 +4165,10 @@ function Reports() {
               </button>
               <button
                 type="button"
-                className={`reports-pill ${irStartDate === '2026-08-01' && irEndDate === '2026-10-31' && irSortBy === 'default' ? 'active' : ''}`}
+                className={`reports-pill ${irStartDate === monthStartStr() && irEndDate === localDateStr() && irSortBy === 'default' ? 'active' : ''}`}
                 onClick={() => handleApplyIrPreset('audit')}
               >
-                📋 All Active Returns
+                📋 This Month's Returns
               </button>
               <button
                 type="button"
@@ -4702,10 +4609,10 @@ function Reports() {
               </button>
               <button
                 type="button"
-                className={`reports-pill ${dsStartDate === '2026-08-06' && dsSortBy === 'default' && dsSelectedSection === 'all' ? 'active' : ''}`}
+                className={`reports-pill ${dsStartDate === localDateStr() && dsEndDate === localDateStr() && dsSortBy === 'default' && dsSelectedSection === 'all' ? 'active' : ''}`}
                 onClick={() => handleApplyDsPreset('audit')}
               >
-                📋 6/8/2026 (Audit Day)
+                📋 Today
               </button>
               <button
                 type="button"
@@ -5922,10 +5829,10 @@ function Reports() {
               </button>
               <button
                 type="button"
-                className={`reports-pill ${spStartDate === '2026-08-01' && spEndDate === '2026-10-31' && spSelectedSupplier === 'All' && spHasReturns === 'all' && !spSearch && spSortBy === 'default' ? 'active' : ''}`}
+                className={`reports-pill ${spStartDate === monthStartStr() && spEndDate === localDateStr() && spSelectedSupplier === 'All' && spHasReturns === 'all' && !spSearch && spSortBy === 'default' ? 'active' : ''}`}
                 onClick={() => handleApplySpPreset('audit')}
               >
-                📋 All Active Purchases
+                📋 This Month's Purchases
               </button>
               <button
                 type="button"

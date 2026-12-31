@@ -572,7 +572,7 @@ function Invoice() {
     setInvoiceHeader({
       no: inv.no !== undefined ? inv.no : '',
       invoiceNumber: inv.invoiceNumber || '',
-      date: inv.date ? new Date(inv.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+      date: inv.date ? new Date(inv.date).toISOString().split('T')[0] : new Date().toLocaleDateString('en-CA'),
       customerCode: inv.customerCode || inv.cuscode || '',
       customerName: inv.customerName || inv.cusname || 'Walk In Customer',
       customerAddress: inv.customerAddress || 'No Address',
@@ -3118,7 +3118,7 @@ function Invoice() {
         setInvoiceHeader({
           no: numData.no || 1,
           invoiceNumber: invNum,
-          date: new Date().toISOString().split('T')[0],
+          date: new Date().toLocaleDateString('en-CA'),
           customerCode: '',
           customerName: 'Walk In Customer',
           customerAddress: '',
@@ -3136,7 +3136,7 @@ function Invoice() {
       setInvoiceHeader({
         no: 1,
         invoiceNumber: '0001',
-        date: new Date().toISOString().split('T')[0],
+        date: new Date().toLocaleDateString('en-CA'),
         customerCode: '',
         customerName: 'Walk In Customer',
         customerAddress: '',

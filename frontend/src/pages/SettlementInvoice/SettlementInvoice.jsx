@@ -47,18 +47,18 @@ function SettlementInvoice({
   const [selectedInvoiceNumber, setSelectedInvoiceNumber] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
-  const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split('T')[0]);
+  const [invoiceDate, setInvoiceDate] = useState(new Date().toLocaleDateString('en-CA'));
   const [cashierUser, setCashierUser] = useState(
     localStorage.getItem('username') || localStorage.getItem('userCode') || 'Admin'
   );
 
   // Section 2: Payment / Settlement Inputs
-  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split('T')[0]);
+  const [paymentDate, setPaymentDate] = useState(new Date().toLocaleDateString('en-CA'));
   const [paymentAmount, setPaymentAmount] = useState('');
   const [receivedInput, setReceivedInput] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [chequeNo, setChequeNo] = useState('');
-  const [dateRealized, setDateRealized] = useState(new Date().toISOString().split('T')[0]);
+  const [dateRealized, setDateRealized] = useState(new Date().toLocaleDateString('en-CA'));
   const [bank, setBank] = useState('');
   const [receiptNo, setReceiptNo] = useState('');
   // One bill paid with more than one method (e.g. Cash 7,000 + Online Transfer 3,000): payments added with "+ Add"
@@ -169,7 +169,7 @@ function SettlementInvoice({
       setReceivedInput('');
       setPaymentMethod('Cash');
       setChequeNo('');
-      setDateRealized(new Date().toISOString().split('T')[0]);
+      setDateRealized(new Date().toLocaleDateString('en-CA'));
       setBank('');
       setSelectedSettlementId(null);
       setSettlementsList([]);
@@ -189,7 +189,7 @@ function SettlementInvoice({
       try {
         setInvoiceDate(new Date(inv.date).toISOString().split('T')[0]);
       } catch (e) {
-        setInvoiceDate(new Date().toISOString().split('T')[0]);
+        setInvoiceDate(new Date().toLocaleDateString('en-CA'));
       }
     }
 
@@ -198,7 +198,7 @@ function SettlementInvoice({
     setReceivedInput('');
     setPaymentMethod('Cash');
     setChequeNo('');
-    setDateRealized(new Date().toISOString().split('T')[0]);
+    setDateRealized(new Date().toLocaleDateString('en-CA'));
     setBank('');
     setSelectedSettlementId(null);
     setPendingPayments([]);
@@ -389,7 +389,7 @@ function SettlementInvoice({
       try {
         setPaymentDate(new Date(st.date).toISOString().split('T')[0]);
       } catch (e) {
-        setPaymentDate(new Date().toISOString().split('T')[0]);
+        setPaymentDate(new Date().toLocaleDateString('en-CA'));
       }
     }
     setPaymentAmount(st.received !== undefined && st.received !== null ? String(st.received) : String(st.amount || ''));
@@ -410,7 +410,7 @@ function SettlementInvoice({
     setReceivedInput('');
     setPaymentMethod('Cash');
     setChequeNo('');
-    setDateRealized(new Date().toISOString().split('T')[0]);
+    setDateRealized(new Date().toLocaleDateString('en-CA'));
     setBank('');
     setPendingPayments([]);
     showNotification('Payment fields cleared', 'info');
@@ -423,10 +423,10 @@ function SettlementInvoice({
     setReceivedInput('');
     setPaymentMethod('Cash');
     setChequeNo('');
-    setDateRealized(new Date().toISOString().split('T')[0]);
+    setDateRealized(new Date().toLocaleDateString('en-CA'));
     setBank('');
     setPendingPayments([]);
-    setPaymentDate(new Date().toISOString().split('T')[0]);
+    setPaymentDate(new Date().toLocaleDateString('en-CA'));
 
     try {
       const recRes = await api.get('/settlements/next-receipt');
@@ -649,7 +649,7 @@ function SettlementInvoice({
         setPaymentAmount('');
         setReceivedInput('');
         setChequeNo('');
-        setDateRealized(new Date().toISOString().split('T')[0]);
+        setDateRealized(new Date().toLocaleDateString('en-CA'));
         setBank('');
 
         // Prompt: "Do you wish to print this settlement receipt?" (Standard Windows Yes/No dialog)
@@ -735,7 +735,7 @@ function SettlementInvoice({
       setPaymentMethod('Cash');
       setChequeNo('');
       setBank('');
-      setDateRealized(new Date().toISOString().split('T')[0]);
+      setDateRealized(new Date().toLocaleDateString('en-CA'));
 
       setTimeout(async () => {
         const shouldPrint = await confirm({
@@ -975,7 +975,7 @@ function SettlementInvoice({
   const handleMethodChange = (value) => {
     setPaymentMethod(value);
     if (!dateRealized) {
-      setDateRealized(new Date().toISOString().split('T')[0]);
+      setDateRealized(new Date().toLocaleDateString('en-CA'));
     }
   };
 

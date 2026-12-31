@@ -8,7 +8,7 @@ import './PaymentVoucherModal.css';
  * Allows Admin to approve (deducting from spendable limit) or reject.
  * Allows viewing attached bill receipts and printing the exact sheet.
  */
-function PettyCashDetailsModal({
+function PettyCashDetailsModalBody({
   isOpen,
   onClose,
   voucher,
@@ -18,7 +18,6 @@ function PettyCashDetailsModal({
   isProcessing,
   spendableLimit,
 }) {
-  if (!isOpen || !voucher) return null;
 
   const [activeViewTab, setActiveViewTab] = useState('sheet'); // 'sheet' | 'bills'
   const [adminRemarks, setAdminRemarks] = useState(voucher.remarks || '');
@@ -401,6 +400,13 @@ function PettyCashDetailsModal({
       </div>
     </div>
   );
+}
+
+// Hooks must run in the same order every render, so the closed check lives here,
+// outside the component that uses them.
+function PettyCashDetailsModal(props) {
+  if (!props.isOpen || !props.voucher) return null;
+  return <PettyCashDetailsModalBody {...props} />;
 }
 
 export default PettyCashDetailsModal;

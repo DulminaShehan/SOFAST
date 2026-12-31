@@ -51,7 +51,7 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
   // Invoice Header State
   const [invoiceHeader, setInvoiceHeader] = useState({
     invoiceNumber: '',
-    invoiceDate: new Date().toISOString().split('T')[0],
+    invoiceDate: new Date().toLocaleDateString('en-CA'),
     customerCode: '',
     customerName: 'Walk In Customer',
     customerAddress: '',
@@ -512,7 +512,7 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
     setActiveInvoiceId(null);
     setInvoiceHeader({
       invoiceNumber: '',
-      invoiceDate: new Date().toISOString().split('T')[0],
+      invoiceDate: new Date().toLocaleDateString('en-CA'),
       customerCode: '',
       customerName: 'Walk In Customer',
       customerAddress: '',
@@ -779,7 +779,7 @@ function ManualInvoice({ isModal = false, onClose, onInvoiceSaved } = {}) {
     setActiveInvoiceId(inv._id);
     setInvoiceHeader({
       invoiceNumber: inv.invoiceNumber || '',
-      invoiceDate: inv.date ? String(inv.date).split('T')[0] : new Date().toISOString().split('T')[0],
+      invoiceDate: inv.date ? String(inv.date).split('T')[0] : new Date().toLocaleDateString('en-CA'),
       customerCode: inv.customerCode || inv.cuscode || '',
       customerName: inv.customerName || inv.cusname || 'Walk In Customer',
       customerAddress: inv.customerAddress || '',

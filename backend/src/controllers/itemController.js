@@ -724,7 +724,6 @@ export const createItem = async (req, res, next) => {
       masterPack: (masterPack || '').trim(),
       quantity: stockQty,
       stockInHand: stockQty,
-      roundOff: Number(roundOff) || 0,
       costChange: Boolean(costChange),
       status: (status || 'A').trim(),
       averageCost: Number(averageCost) || 0,

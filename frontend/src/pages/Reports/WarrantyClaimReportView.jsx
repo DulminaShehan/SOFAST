@@ -24,7 +24,7 @@ const showDate = (d) => {
   return s ? s.split('-').reverse().join('/') : '';
 };
 const firstOfYear = () => `${new Date().getFullYear()}-01-01`;
-const todayIso = () => new Date().toISOString().split('T')[0];
+const todayIso = () => new Date().toLocaleDateString('en-CA');
 const statusClass = (s) => `wc-status wc-status-${String(s || '').toLowerCase().replace(/\s+/g, '-')}`;
 
 function WarrantyClaimReportView({ refreshKey }) {
